@@ -275,6 +275,27 @@ browser client can't download it. Host it on our own origin instead (2026-11-20)
   which reads these yml files over the `/gamedata26` mount and gives via RCON.
 - Backup of the untouched QA config + guns: `/home/ubuntu/qa-backup-20261120.tgz`.
 
+## Homeland nether (26 only, 2026-11-27)
+
+Without a linking plugin, nether portals in any non-lobby world go to the lobby's
+nether and come back out in the lobby. `multiverse-netherportals-5.1.0.jar`
+(pinned in `server26/scripts/fetch-plugins.sh`) fixes that per world.
+
+- World + links (already done; re-run only on a fresh box):
+  `rcon-cli "mv create homeland_nether nether"`,
+  `rcon-cli "mvnp link nether homeland homeland_nether"`,
+  `rcon-cli "mvnp link nether homeland_nether homeland"`,
+  `rcon-cli "mv modify homeland_nether set difficulty easy"`. Links live in
+  `data/plugins/Multiverse-NetherPortals/links.yml`.
+- `homeland_nether` is a Multiverse world only (not in the panel DB), so the build
+  tool cannot touch it; edit it over RCON (`execute in minecraft:homeland_nether run ...`).
+- Built there: the lodge-to-castle blue-ice boat road. West station portal at
+  x -91, z 68-69 (lodge cave clearing portal, overworld -700..-699 / 547); east
+  station portal at x 19-20, z 28 (War Room portal, overworld 159..160 / 279).
+  All four legs were traversal-tested with a mob on 2026-11-27.
+- Portal links rely on distance: keep other overworld portals more than 128 blocks
+  from the lodge clearing and the War Room, or arrivals can land at the wrong one.
+
 ## BlueMap (3D map behind the Map tab, 26 only)
 
 - Jar: pinned in `server26/scripts/fetch-plugins.sh` (BlueMap 5.29, paper).

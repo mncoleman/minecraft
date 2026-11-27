@@ -13,6 +13,8 @@
 #   BlockShips (+ Mechanism, DefCoreLib)  block-built ships/airships.
 #   Windfarer      player-built moving crafts (planes, airships).
 #   packetevents   packet library; installed with the above as boot-tested.
+#   Multiverse-NetherPortals  links each world's nether portals to its own nether
+#                  (homeland <-> homeland_nether), see DEPLOY.md.
 #
 # EaglerJwtAuth (plugin/build.sh) and ClaudeBuild-26 (build-plugin-26/build.sh)
 # are built separately.
@@ -41,6 +43,8 @@ PINNED=(
   "e84d9fab0301ed29917b0e85dc9af745b19dc9f5aa6b6b8bf3ae3798c22ece66  defCoreLib-0.5.0.jar  https://cdn.modrinth.com/data/4DETv3sR/versions/1dTGzsnn/defCoreLib-0.5.0.jar"
   "35220ea164b44e99b25c80a37220b94d425460d89bf080e1cf020181948e9d4f  Windfarer-8.14.0-TTE.jar  https://cdn.modrinth.com/data/FDPk3UZI/versions/QVsioDhu/Windfarer-8.14.0-TTE.jar"
   "060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7  packetevents-spigot-2.14.0.jar  https://cdn.modrinth.com/data/HYKaKraK/versions/m78nFxYg/packetevents-spigot-2.14.0.jar"
+  # Per-world nether linking (2026-11-27; boot-tested on Paper 26.3 build 249 with Multiverse-Core 5.8.2).
+  "a4b3750970b5b710aa942baaff07a8fcef56802cf286b9dcda7e69dd904492cc  multiverse-netherportals-5.1.0.jar  https://cdn.modrinth.com/data/vtawPsTo/versions/RRa80eDI/multiverse-netherportals-5.1.0.jar"
 )
 
 echo "Downloading 26.x plugins (SHA-256 verified) -> $DEST"
