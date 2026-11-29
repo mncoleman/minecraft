@@ -1,141 +1,59 @@
-# minecraft.mncoleman.com — private Eaglercraft server
+# Legacy 1.8 server
 
-Browser-based Minecraft (Eaglercraft) for a private group, hosted free on the
-Oracle ARM box (`n8n-arm`, `161.153.110.196`), behind the existing Caddy reverse
-proxy, with custom Telegram / Google / email auth controlling who gets in.
+Paper 1.12.2 server for the Eaglercraft 1.8 clients (`clients/wasm/`,
+`clients/js/`). The production server stopped it in November 2026. A new
+installation does not need it. See the main `README.md` for the 26 server.
 
-Nobody needs to own Minecraft or install anything — friends open a link in Chrome
-/ Firefox / Safari and play.
+## Components
 
----
+| Item | Value |
+| --- | --- |
+| Container | `mc-eagler`, image `itzg/minecraft-server:java17` |
+| Limits | 2 CPU, 5 GB memory, 3 GB heap |
+| Game port | `127.0.0.1:25569` (Caddy `@ws` block) |
+| Plugins | EaglerXServer 1.1.1, ViaVersion, ViaBackwards, ViaRewind, ViaRewind-Legacy-Support, SkinsRestorer, Multiverse-Core 2.5.0, WorldEdit 6.1.9, WorldGuard 6.2.2, LuckPerms 5.5.55 |
+| Custom plugins | EaglerJwtAuth (`bash plugin/build.sh`), ClaudeBuild (`bash build-plugin/build.sh`) |
 
-## Architecture
+The Via plugins change the 1.12.2 protocol to 1.8 for the Eaglercraft client.
 
-```
-                          minecraft.mncoleman.com  (Caddy, auto-TLS :443)
-                                      │
-            ┌─────────────────────────┴───────────────────────────┐
-            │ (WebSocket upgrade?)                  (everything else)
-            ▼                                                       ▼
-   reverse_proxy 127.0.0.1:25569                        reverse_proxy 127.0.0.1:7900
-   + X-Forwarded-For + X-Eagler-Secret                  (mc-auth service)
-            │                                                       │
-            ▼                                          ┌────────────┴───────────┐
-   ┌──────────────────┐                                │  Telegram / Google /   │
-   │  mc-eagler        │  Docker, capped 4G/2cpu        │  email login           │
-   │  Paper 1.12.2     │  127.0.0.1:25569 only          │  → signs JWT cookie    │
-   │  + EaglerXServer  │                                │  (SameSite=Lax) on     │
-   │  + Via* chain     │◄──── validates JWT cookie ─────│  minecraft domain      │
-   │  + auth plugin    │      at WS handshake,          │  → serves gated client │
-   │  + SkinsRestorer  │      locks username            │  (WASM-GC + JS builds) │
-   └──────────────────┘                                │  SQLite allowlist      │
-                                                        └────────────────────────┘
-```
+## Installation
 
-### Why each piece
+1. Install the 26 server first (main `README.md`, section 5).
+2. The `server_default` network exists from step 5.7. Tell Compose to use it.
+   Add this to the end of `docker-compose.yml`:
 
-- **Paper 1.12.2 + Via\* chain** — the maintained, officially-templated Eaglercraft
-  backend. The Via chain (ViaVersion → ViaBackwards → ViaRewind → Legacy-Support)
-  downgrades 1.12.2 so the **1.8 Eaglercraft client** connects. EaglerXServer adds
-  the browser WebSocket protocol and protocol-detects WS vs raw TCP on one port.
-- **Docker with hard caps** — crash isolation. A JVM leak or runaway farm is
-  contained to 4G/2cpu; the 21 other production containers are unaffected. The
-  listener is published to `127.0.0.1` only, so it is never publicly reachable.
-- **Custom auth (mc-auth)** — Eaglercraft has **no Mojang authentication**, so
-  usernames are self-chosen and spoofable. We gate access with our own identity:
-  - Telegram (reuses the artifacts.mncoleman.com pattern),
-  - Google OAuth,
-  - email + password,
-  all minting **one signed JWT** stored as a `SameSite=Lax` cookie on the
-  `minecraft.mncoleman.com` domain.
-- **JWT-validation plugin** — the real security boundary. Because the login page
-  and the game socket are the same site, the browser **auto-sends the JWT cookie
-  on the WebSocket handshake**. The plugin validates it (signature, expiry,
-  allowlist) and **locks the in-game username** to the authenticated identity via
-  EaglerXServer's auth-event API (`enable_authentication_events: true`). Page-level
-  auth alone is NOT enough (the socket is separately dialable), so enforcement
-  lives here. The lock is **transparent**: in the auth-check event the plugin
-  verifies the cookie *and* that `getAuthUsername()` equals the account name (the
-  offline UUID, `MD5("OfflinePlayer:"+name)`, derives from it under online-mode
-  off), disables nickname selection, then returns `SKIP` — so there is **no
-  in-game password/code prompt** and click-to-play auto-connect just works. (It
-  does NOT use `REQUIRE`+plaintext auth, which forces EaglercraftX's manual
-  plaintext-confirmation screen on every join. The `AuthCookie`/`AuthPassword`
-  handlers remain as defense-in-depth but never trust the typed password.)
-  `lock-mode: skip` in the plugin config is an emergency, **insecure** fallback
-  that admits without the name check — do not use it while worlds are shared.
-- **Self-contained SQLite user store** — deliberately NOT Supabase, even though
-  Supabase runs on the box. Keeping the user/allowlist store inside the mc-auth
-  container means the Minecraft stack has zero runtime coupling to core infra.
+   ```yaml
+   networks:
+     default:
+       name: server_default
+       external: true
+   ```
+3. Make `server/.env` from `.env.example`. Use the same `MC_JWT_SECRET` and
+   `MC_PRESENCE_TOKEN` as the 26 server. Make a new `RCON_PASSWORD`.
+4. Download the plugins, build the custom plugins and start:
 
-### Decisions locked in (validated against current sources, June 2026)
+   ```bash
+   cd server
+   bash scripts/fetch-plugins.sh
+   bash ../plugin/build.sh
+   bash ../build-plugin/build.sh
+   docker compose up -d
+   ```
 
-- ❌ **NOT** EaglerXVelocity / EaglerXBungee — deprecated by lax1dude. Use the
-  unified **EaglerXServer** plugin directly on Paper (no separate proxy for a
-  small server).
-- ✅ Client stays **1.8.8**; backend **1.12.2** + Via chain.
-- ✅ Serve **both** clients: WASM-GC (Chrome 137+/Firefox 139+, fastest) **and**
-  a JS/TeaVM build (Safari / iPhone / iPad — WASM-GC needs JSPI, only in Safari 27
-  beta).
-- ✅ Caddy terminates TLS; EaglerXServer `enable_tls=false` (its default).
-- ✅ `forward_ip=true` + `forward_secret=true` so nobody can bypass Caddy and
-  spoof their IP / hit the backend directly.
-- ❌ **NOT** AuthMe — replaced by the JWT plugin. (Modern AuthMe dropped 1.8 anyway.)
+5. After the first start, edit `data/plugins/EaglercraftXServer/`:
+   - `listener.yml`: `forward_ip: true`, `forward_ip_header: 'X-Forwarded-For'`,
+     `forward_secret: true`, `require_tls: false`.
+   - `settings.yml`: `enable_authentication_events: true`.
+   - Copy `server26/data/eagler_forwarding.secret` to `data/`, so both servers
+     use the same proxy secret.
+6. In `data/plugins/Multiverse-Core/config.yml`, set `enforce-gamemode: false`.
+7. Run `docker compose restart`.
+8. In `auth/.env`, set `SERVER18_ENABLED=true` and `RCON_PASSWORD`. Recreate mc-auth.
+9. Keep the `@ws` block in the Caddyfile.
+10. Change `wss://minecraft.mncoleman.com/` to your panel host in
+    `clients/wasm/index.html`, `clients/js/index.html` and `clients/index.html`.
+    Do not run `clients/stage-clients.sh`. It removes these edits.
 
----
-
-## Repo layout
-
-```
-server/
-  docker-compose.yml        # isolated, capped game server (this dir)
-  scripts/fetch-plugins.sh  # pulls the tested-together plugin jars
-  data/                     # (created at runtime) world + plugins + configs
-  README.md                 # this file
-auth/                       # mc-auth service (Bun + Hono): login, panel, worlds,
-                            #   friends, admin tools, RCON control plane
-plugin/                     # EaglerXServer JWT plugin (Java/Maven): the in-game
-                            #   auth boundary (resolves current username, denies
-                            #   renamed-away / deleted accounts)
-clients/                    # staged WASM-GC + JS clients + launcher page
-deploy/                     # Caddy snippet + DEPLOY.md runbook
-```
-
----
-
-## Inputs needed from Matthew (for the deploy phase)
-
-1. **DNS** — a Namecheap A record: `minecraft` → `161.153.110.196`.
-2. **Telegram** — the bot token + allowed user ID(s) to authorize (same pattern as
-   the artifacts Worker).
-3. **Google OAuth** — a Google Cloud OAuth 2.0 Client ID + Secret, with redirect
-   URI `https://minecraft.mncoleman.com/auth/google/callback`.
-4. The initial **allowlist** — which emails / Telegram IDs / usernames are allowed.
-
-Secrets are runtime env only; none are committed.
-
----
-
-## Deploy (careful, staged — nothing touches the other containers)
-
-> Full step-by-step runbook lives in `deploy/DEPLOY.md` (being written). Summary:
-
-1. `rsync` this tree to `/home/ubuntu/minecraft/` on the box (SSH key).
-2. `bash scripts/fetch-plugins.sh` → game plugins.
-3. `docker compose up -d` the game server; **first run generates configs**, then
-   apply the EaglerXServer config patch (tls off, `127.0.0.1` bind, forward_ip +
-   forward_secret, `enable_authentication_events: true`).
-4. Build + drop in the auth plugin jar; restart the game container only.
-5. `docker compose up -d` the mc-auth service.
-6. Append the `minecraft.mncoleman.com` block to `/etc/caddy/Caddyfile`,
-   `sudo caddy validate`, `sudo systemctl reload caddy` — graceful, never drops
-   the other 5 sites.
-7. Verify: `ss -tlnp` shows the game port on `127.0.0.1` only; firewall unchanged
-   (22/80/443); smoke-test the full wss path from a fresh browser on another
-   network.
-
-Sources that informed this design:
-- [EaglercraftXServer (lax1dude)](https://github.com/lax1dude/eaglerxserver) · [CONFIG.md](https://github.com/lax1dude/eaglerxserver/blob/master/CONFIG.md)
-- [Eaglercraft-Server-Paper template](https://github.com/Eaglercraft-Templates/Eaglercraft-Server-Paper)
-- [ViaRewind](https://github.com/ViaVersion/ViaRewind) · [ViaBackwards](https://hangar.papermc.io/ViaVersion/ViaBackwards)
-- [itzg/minecraft-server](https://github.com/itzg/docker-minecraft-server)
+On the production server, this compose project owns `server_default`. There,
+stop the server with `docker compose stop`, not `down`. `down` removes the
+network that the other containers use.

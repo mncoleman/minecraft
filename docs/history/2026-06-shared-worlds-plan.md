@@ -2,7 +2,7 @@
 
 **Status:** Architecture locked, ready to build in phases.
 **Date:** 2026-06-17
-**Owner:** Matthew Coleman (mncoleman003@gmail.com) — server owner + sole bootstrap admin.
+**Owner:** the server owner — server owner + sole bootstrap admin.
 **Target stack (ground truth, design FOR this):** Oracle Cloud Ampere A1 (ARM64) · Ubuntu 24.04 · Docker · Paper 1.12.2 (Java 17) · EaglercraftXServer v1.1.0 · Via* chain · SkinsRestorer · Caddy (auto-TLS) · `mc-auth` (Bun + Hono + SQLite).
 
 > This document synthesizes five verified component designs (multiworld, userlock, permissions, panel, presence, worldconv) and folds in every adversarial-verification correction. Where verifiers **REFUTED** or flagged **UNCERTAIN** a claim, the plan adopts the corrected position and calls it out inline (look for **[CORRECTION]** and **[UNVERIFIED]** tags).
@@ -18,7 +18,7 @@ We are turning the single-world private Eaglercraft server into a **multi-world 
 1. **Multiple persistent, always-on worlds** on the one server — worlds keep ticking/saving even when the owner is offline, so people can build at any time.
 2. **Per-world access == can build.** There is exactly one role per world: if you can enter it, you can build in it. No view-only tier.
 3. **Two-tier sharing rights:**
-   - Only the **owner** (mncoleman003@gmail.com) and **admins** he designates can **INVITE new users** onto the server.
+   - Only the **owner**  and **admins** he designates can **INVITE new users** onto the server.
    - **Any existing user** can **SHARE their own worlds** with other **existing** users. Sharing can never pull a new person onto the server.
 4. **Username is bound (locked) to the account.** Per-world permissions are keyed on the in-game username, so the username MUST be unspoofable. This is the security keystone of the whole platform.
 5. **Web panel** (extend `mc-auth`): roster of users + their Minecraft usernames; invites (sent / accepted); bidirectional shares ("worlds I shared out" / "worlds shared with me"); who is online right now + which world they are in; one-click "hop into a world" (optionally next to a specific person).
@@ -115,7 +115,7 @@ Existing tables `users` and `allowlist` are kept **unchanged** so `resolveEmailL
 
 ### `users` (existing — no schema change required)
 `id` · `username` (locked MC name, UNIQUE — **make immutable once set**) · `display_name` · `email` · `password_hash` · `telegram_id` · `google_sub` · `google_email` · `is_admin` (0/1; 1 = owner-designated admin) · `created_at` · `last_login_at`. Optional add later: `last_seen_at`.
-- **Owner** is derived from the fixed constant email `mncoleman003@gmail.com` (NOT `ADMIN_EMAILS[0]` array index — **[CORRECTION]**, brittle to reorder). Owner is immutable and cannot be demoted.
+- **Owner** is derived from the fixed constant email `the owner` (NOT `ADMIN_EMAILS[0]` array index — **[CORRECTION]**, brittle to reorder). Owner is immutable and cannot be demoted.
 
 ### `worlds` (new)
 | col | type | notes |
@@ -348,7 +348,7 @@ The offline UUID is derived **once** from the handshake (typed) username, and on
 ## 11. What's Needed From Matthew
 
 1. **The cliff build as a vanilla ZIP.** In the client, open the world → Backup/Edit → **"Convert to Vanilla"** (download `<world>.zip`), and confirm the exact button label you see (so the upload UI/instructions match). Alternatively hand over `cliff build.epk` and we'll decode server-side.
-2. **Admin list.** Confirm the owner is `mncoleman003@gmail.com` (immutable) and name anyone you want as an initial **admin** (can invite + manage worlds globally). Everyone else starts as a plain user (can share their own worlds only).
+2. **Admin list.** Confirm the owner is `the owner` (immutable) and name anyone you want as an initial **admin** (can invite + manage worlds globally). Everyone else starts as a plain user (can share their own worlds only).
 3. **Whitelist policy (§7.4):** OK to **disable Paper's whitelist** and let the JWT plugin be the sole admission gate, or do you want `mc-auth` to RCON-manage the whitelist on invite-accept? (Default recommendation: disable Paper whitelist, JWT plugin is fail-closed.)
 4. **World limits.** A per-user world cap and total world cap (RAM budget). Default suggestion: cap ~6 always-on worlds total to start; raise after measuring.
 5. **Delete policy.** Confirm world "delete" should default to **archive** (reversible) and require explicit confirmation for true deletion. (Aligns with your file-safety rules.)

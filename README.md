@@ -1,472 +1,494 @@
-# Browser Minecraft, self-hosted
+# Private browser Minecraft server
 
-Run your own private, browser-based Minecraft server. Players open a link, sign
-in, and play in Chrome, Firefox, or Safari. Nobody needs to own Minecraft or
-install anything.
+This repository contains a private Minecraft server that players use in a web
+browser. Players sign in to a web panel, then play. They do not need a Minecraft
+account or a game installation.
 
-This README is a complete, copy-pasteable walkthrough for standing the whole
-stack up on your own Linux server with your own domain. It is written to be
-followed by a person or an AI agent end to end. Commands use the placeholder
-`play.example.com`; replace it with your domain everywhere.
+The game client is [Eaglercraft](https://eaglercraft.com/). The server is
+[Paper](https://papermc.io/) 26.3 in Docker. A login service (`mc-auth`) controls
+access and gives the web panel. A game plugin (`EaglerJwtAuth`) refuses each
+connection that does not have a valid login.
 
-The game itself is [Eaglercraft](https://eaglercraft.com/), a browser port of
-Minecraft 1.8 that runs over WebSockets. This project wraps a real Paper server
-with a custom login service so only people you invite can join, and so each
-player's in-game name is locked to their account.
+This document tells you how to install the full system on a new Linux server.
+`deploy/DEPLOY.md` is the operations log of the production server.
 
----
+## Contents
 
-## What you get
+1. [System overview](#1-system-overview)
+2. [Server specifications](#2-server-specifications)
+3. [Software versions](#3-software-versions)
+4. [Repository layout](#4-repository-layout)
+5. [Installation](#5-installation)
+6. [Values to change](#6-values-to-change)
+7. [Operation](#7-operation)
+8. [Optional features](#8-optional-features)
+9. [Legacy 1.8 server](#9-legacy-18-server)
+10. [Troubleshooting](#10-troubleshooting)
 
-- Browser Minecraft on your own domain, behind HTTPS.
-- Invite-only access with email/password login (Google and Telegram optional).
-- A web panel for players:
-  - **Self-serve worlds** — players create their own worlds (per-user cap), and
-    share build access by picking a friend (or any user, for admins) from a
-    dropdown. Worlds can be created, registered, or uploaded as a `.zip`.
-  - **Friends** — add someone by username (emails them an accept link) or a
-    shareable friend link. "Who's online" is limited to your friends and people
-    you share a world with, so playtime stays private (admins see everyone). The
-    Friends tab shows a dot when you have pending requests.
-  - **Command center** — teleport, gamemode, time, weather, difficulty, give, and
-    saved locations / teleport history, run over RCON. World owners also get
-    op-level slash commands **scoped to their own world** (LuckPerms world
-    context, never global `/op`).
-  - **Per-world notes**, a seed map link, and a "What's new" feed on the Play page.
-  - **Feedback** — a form for general feedback, feature requests, and bug reports.
-    Each submission DMs the owner over Telegram and is auto-filed as a labelled
-    GitHub issue in the project repo (best-effort; the form still works without
-    the GitHub token configured).
-- Account management: change username and email (confirm by link), password
-  reset, and transactional email via Resend.
-- Admin tools: invite links (optionally emailed), role management, user deletion
-  (which also revokes access and boots the user in-game), **world-ownership
-  reassignment**, and **world deletion** behind a type-to-confirm modal (full
-  teardown: live world, files, permissions, and DB).
-- Security: a renamed or deleted account takes effect immediately in-game (the
-  plugin resolves the current username from the account id and denies deleted
-  accounts), not just on the website.
-- Hard crash-isolation: the game runs in Docker under strict CPU/memory caps and
-  binds only to loopback, so it can never take down anything else on the box.
-
----
-
-## How it works
+## 1. System overview
 
 ```
-                     https://play.example.com
-                     Reverse proxy (Caddy, auto-TLS :443)
-                                |
-              +-----------------+------------------+
-              | WebSocket upgrade        everything else
-              v                                    v
-   reverse_proxy 127.0.0.1:25569      reverse_proxy 127.0.0.1:7900
-   (game server, loopback only)       (mc-auth service)
-              |                                    |
-              v                                    v
-   +----------------------+            +---------------------------+
-   |  mc-eagler (Docker)  |            |  mc-auth (Docker)         |
-   |  Paper 1.12.2        |            |  Bun + Hono               |
-   |  + EaglerXServer     |  validates |  login + JWT cookie       |
-   |  + ViaVersion chain  |<-- JWT  ---|  web panel                |
-   |  + EaglerJwtAuth     |  cookie at |  SQLite user/world store  |
-   |  + SkinsRestorer     |  handshake |  serves the browser client|
-   +----------------------+            |  RCON bridge to the game  |
-                                       +---------------------------+
+Browser
+  |  HTTPS / WSS
+  v
+Caddy (TLS, ports 80 and 443)
+  |-- WebSocket /26 ----------> mc-eagler26   127.0.0.1:25570  (game)
+  |-- all other requests -----> mc-auth       127.0.0.1:7900   (panel, login, client files)
+
+Docker network "server_default":
+  mc-auth --RCON 25575--------> mc-eagler26
+  mc-auth --HTTP 25580--------> EaglerJwtAuth  (who is online)
+  mc-auth --HTTP 25581--------> ClaudeBuild    (build API)
+  mc-auth --HTTP 8100---------> BlueMap        (3D map, shown at /map/3d/)
+  EaglerJwtAuth --HTTP 7900---> mc-auth        (current user name of an account)
 ```
 
-Two security layers:
+| Container | Image | Function |
+| --- | --- | --- |
+| `mc-eagler26` | `itzg/minecraft-server:java25` | Paper 26.3 game server with the plugins in section 3. |
+| `mc-auth` | built from `auth/` (Bun) | Login, web panel, player data (SQLite), client files, RCON control. |
 
-1. **mc-auth** authenticates the user and issues one signed JWT, stored as a
-   same-site cookie on your domain. Unauthenticated visitors get the login page.
-2. **EaglerJwtAuth** (a Bukkit plugin) is the real boundary. Because the login
-   page and the game socket are the same site, the browser sends the JWT cookie
-   on the WebSocket handshake. The plugin validates it and locks the in-game
-   username to the authenticated identity. No valid cookie means the connection
-   is refused, and it fails closed (no secret configured means everything is
-   denied). Page-level gating alone is not enough because the socket is dialable
-   on its own, so enforcement lives in the plugin.
+Security model:
 
-The join is **transparent — no in-game password or code prompt**. The plugin
-validates the cookie and checks that the username you connect with equals your
-account name, then admits you with the handshake's `SKIP` response (online-mode
-is off, so the offline UUID derives from that name — enforcing it here is what
-keeps per-world build permissions tied to the right identity). If the names
-don't match you're kicked with *"Set your in-game username to: &lt;name&gt;"* — set it
-once under **Edit Profile → Username** and reconnect. (It does not force the
-EaglercraftX plaintext-auth prompt, which would otherwise require a manual
-confirmation click on every join and breaks click-to-play auto-connect.)
+1. `mc-auth` signs a JWT after login. The browser keeps it in the `mc_session` cookie.
+2. The browser sends the cookie when it opens the game WebSocket.
+3. `EaglerJwtAuth` validates the JWT. It sets the in-game name to the account name.
+4. A connection without a valid JWT is refused. If no secret is set, all connections are refused.
+5. The game port and RCON listen on the loopback address or the Docker network only.
 
-Paper runs 1.12.2 because that is the maintained Eaglercraft backend target. The
-Via chain (ViaVersion, ViaBackwards, ViaRewind, Legacy-Support) downgrades it so
-the 1.8 Eaglercraft client connects, and EaglerXServer adds the browser
-WebSocket protocol on top.
+Players do not get an in-game password prompt. If the client name is not the
+account name, the plugin kicks the player and shows the correct name.
 
----
+## 2. Server specifications
 
-## Prerequisites
+Production server:
 
-- A Linux server (x86_64 or ARM64) with about 5 GB RAM free for the game.
-- **Docker** and the **Docker Compose plugin**.
-- A **domain name** you control, with DNS pointing an A record at the server.
-- Ports **80 and 443** open to the internet. The game port stays on loopback and
-  is never exposed.
-- A **reverse proxy that terminates TLS**. This guide uses
-  [Caddy](https://caddyserver.com/) (automatic Let's Encrypt). nginx or Traefik
-  work too; replicate the routing in the Caddy step.
+| Item | Value |
+| --- | --- |
+| Host | Oracle Cloud Ampere A1 (arm64) |
+| CPU | 4 cores |
+| Memory | 24 GB |
+| Disk | 200 GB |
+| Operating system | Ubuntu 24.04 LTS |
+| Docker | 29.x with the Compose plugin v5 |
+| Reverse proxy | Caddy 2.11 (on the host, not in Docker) |
 
-You do NOT need Bun, Java, or Maven installed on the host. The auth service runs
-in a Bun container and the plugin builds inside a throwaway Maven container.
+Container limits (set in `server26/docker-compose.yml` and the `mc-auth` run command):
 
----
+| Container | CPU | Memory | Java heap |
+| --- | --- | --- | --- |
+| `mc-eagler26` | 3.0 | 6 GB | 4 GB |
+| `mc-auth` | 1.0 | 512 MB | not applicable |
 
-## Repository layout
+Minimum for a small group: 4 CPU cores and 8 GB of memory. On a smaller server,
+decrease `cpus`, `mem_limit`, `MEMORY` and `VIEW_DISTANCE` in
+`server26/docker-compose.yml`. Keep `mem_limit` at least 2 GB more than `MEMORY`.
+
+Game settings (in `server26/docker-compose.yml`): creative mode, normal
+difficulty, 20 players, view distance 16, simulation distance 4, online mode off.
+
+## 3. Software versions
+
+Game server: Paper 26.3 build 249, Java 25. `server26/scripts/fetch-plugins.sh`
+downloads each plugin and checks its SHA-256.
+
+| Plugin | Version | Function |
+| --- | --- | --- |
+| EaglerXPaper | 1.1.1 Stable 2 | Eaglercraft WebSocket protocol. Plugin name: `EaglercraftXServer`. |
+| ViaVersion | 5.12.2 | Required by EaglerXPaper. |
+| ViaBackwards | 5.12.2 | Required by EaglerXPaper. |
+| Multiverse-Core | 5.8.2 | Worlds. The panel controls it over RCON. |
+| Multiverse-NetherPortals | 5.1.0 | Links the nether portals of each world to its own nether. |
+| WorldEdit | 7.4.6 | World editing. |
+| WorldGuard | 7.0.21 | Region protection. |
+| LuckPerms | 5.5.71 | Permissions. World owners get commands in their world only. |
+| Chunky | 1.5.66 | Generates chunks before players explore. |
+| BlueMap | 5.29 | 3D map. Configs in `server26/bluemap/`. |
+| QualityArmory | 2.2.1 | Guns. Its resource pack is in `clients/26/packs/`. |
+| BlockShips | 0.0.19 | Ships. Needs Mechanism 0.5.0 and DefCoreLib 0.5.0. |
+| Windfarer | 8.14.0 | Player-built aircraft and airships. |
+| packetevents | 2.14.0 | Packet library for the plugins above. |
+
+Plugins in this repository (built in Docker, no local Java or Maven necessary):
+
+| Plugin | Source | Build | Function |
+| --- | --- | --- | --- |
+| EaglerJwtAuth | `plugin/` | `bash plugin/build.sh 26` | Login check at the WebSocket handshake. |
+| ClaudeBuild | `build-plugin-26/` | `bash build-plugin-26/build.sh` | Build API for the panel and the MCP connector. |
+
+Web panel: Bun 1, Hono, SQLite, Python 3 (map tiles). See `auth/Dockerfile`.
+
+Browser client: Eaglercraft 26.3 (build `fe8f1237`), staged in `clients/26/`.
+The original single-file client has the SHA-256
+`acc1496a73588730d94b7b27cf01fb317dc2ea7a124dff72f4ed6890ae51a8d3`.
+
+## 4. Repository layout
 
 ```
-server/    Dockerized Paper 1.12.2 game server.
-           docker-compose.yml (hard CPU/mem caps, loopback bind),
-           scripts/fetch-plugins.sh (pulls pinned, checksum-verified plugins),
-           .env.example, data/ (created at runtime: worlds + plugins + configs).
-
-auth/      mc-auth: the login + panel service (Bun + Hono, TypeScript).
-           Dockerfile, src/, public/, .env.example.
-
-plugin/    EaglerJwtAuth: the Bukkit plugin (Java 17, Maven) that validates the
-           session JWT at the WebSocket handshake. build.sh builds it in Docker.
-
-clients/   The staged Eaglercraft browser clients, already committed:
-           wasm/ (WASM-GC build for Chrome/Firefox) and js/ (JS/TeaVM build for
-           Safari/iOS), plus the launcher page index.html. mc-auth serves these.
-
-deploy/    Caddyfile.snippet (the reverse-proxy block) and DEPLOY.md (the
-           original opinionated runbook this README generalizes).
+server26/         26.3 game server
+  docker-compose.yml      container, limits, game settings
+  .env.example            secrets template
+  scripts/fetch-plugins.sh  downloads the pinned plugins
+  scripts/configure.sh    applies the project settings to a new server
+  scripts/render-qa-icons.py  makes the gun icons for the panel
+  bluemap/                BlueMap configs
+  server-icon.png         server list icon
+auth/             mc-auth: login and web panel (Bun, TypeScript)
+  src/                    application code
+  public/                 login page and static files
+  map/                    map tile renderer (Python)
+  scripts/                one-time scripts for map data of the production worlds
+plugin/           EaglerJwtAuth (Java)
+build-plugin-26/  ClaudeBuild for 26.3 (Java)
+clients/          browser clients served by mc-auth
+  26/                     Eaglercraft 26.3, gun pack and icons
+  wasm/, js/, index.html  Eaglercraft 1.8 clients (legacy)
+deploy/           Caddyfile.snippet, DEPLOY.md (production operations log)
+server/           legacy 1.8 game server (Paper 1.12.2)
+build-plugin/     ClaudeBuild for 1.8 (legacy)
+docs/history/     old design documents
 ```
 
----
+The repository does not contain secrets, player data or worlds. Each service
+reads its secrets from a `.env` file that git ignores.
 
-## Setup walkthrough
+## 5. Installation
 
-### 1. DNS
+Do the steps in sequence. Commands start in the repository root unless a step
+says differently. In the examples, `minecraft.example.com` is the panel host and
+`play.minecraft.example.com` is the game socket host. Use your own host names.
 
-Point your domain at the server:
+### 5.1 Prerequisites
+
+- A Linux server (arm64 or x86_64) that agrees with section 2.
+- Docker with the Compose plugin.
+- Caddy on the host. Other reverse proxies can work if they send the same headers.
+- `git`, `openssl`, `python3` and `brotli` on the host.
+- Ports 80 and 443 open. Do not open other ports.
+- A domain name that you can edit.
+- A user with `sudo`. The containers write files as uid 1001.
+
+### 5.2 DNS
+
+Make two A records to the server IP address:
 
 ```
-A   play.example.com   ->   YOUR.SERVER.IP
+minecraft.example.com        A  <server IP>
+play.minecraft.example.com   A  <server IP>   (DNS only, not proxied)
 ```
 
-Verify before continuing:
+The second record is necessary only if Cloudflare proxies the first. See section 6.
+
+### 5.3 Get the repository
 
 ```bash
-dig +short play.example.com   # should print your server IP
-```
-
-### 2. Clone onto the server
-
-```bash
-git clone https://github.com/mncoleman/minecraft.git
+git clone https://github.com/<owner>/minecraft.git
 cd minecraft
 ```
 
-The browser clients are already committed under `clients/`, so you do not need to
-source them separately. (To refresh them from upstream originals later, see
-`clients/stage-clients.sh`.)
+### 5.4 Restore the client files
 
-### 3. Generate secrets
-
-You need four secrets. Generate them once and keep them safe:
+Git does not keep the decompressed `.wasm` files, because `classes.wasm` is
+larger than 100 MB. Make them from the committed `.br` files:
 
 ```bash
-openssl rand -hex 48   # MC_JWT_SECRET     (shared: auth service + game plugin)
-openssl rand -hex 24   # RCON_PASSWORD     (shared: game server + auth service)
-openssl rand -hex 24   # MC_PRESENCE_TOKEN (shared: game plugin + auth service)
-openssl rand -hex 24   # MC_FWD_SECRET     (shared: reverse proxy + EaglerXServer)
+cd clients/26
+for f in *.wasm.br; do brotli -d -f -o "${f%.br}" "$f"; touch "$f"; done
+cd ../..
 ```
 
-`MC_JWT_SECRET` must be byte-for-byte identical in the game container and the
-auth service, because both sign and validate the same session token. Likewise
-`RCON_PASSWORD` and `MC_PRESENCE_TOKEN` must match across the two services.
+The `touch` is necessary. `mc-auth` sends a `.br` file only if it is newer than
+the file it compresses.
 
-### 4. Configure and start the game server
+Set the game socket address in the client. Replace the second host name with yours:
 
 ```bash
-cd server
+sed -i 's#wss://play.minecraft.mncoleman.com/26#wss://play.minecraft.example.com/26#g' clients/26/index.html
+```
+
+Without the direct socket host, use `wss://minecraft.example.com/26`.
+
+### 5.5 Make the secrets
+
+```bash
+openssl rand -hex 48   # MC_JWT_SECRET
+openssl rand -hex 24   # MC_PRESENCE_TOKEN
+openssl rand -hex 24   # RCON_PASSWORD of the 26 server
+```
+
+Keep these values in a password manager. Section 7.4 lists where each value goes.
+
+### 5.6 Configure the game server
+
+```bash
+cd server26
 cp .env.example .env
 ```
 
-Edit `server/.env` so it contains the shared secrets:
+Put the three values from step 5.5 in `server26/.env`.
 
-```
-MC_JWT_SECRET=<the hex from step 3>
-RCON_PASSWORD=<the hex from step 3>
-MC_PRESENCE_TOKEN=<the hex from step 3>
-```
+Edit `server26/docker-compose.yml`:
 
-Review `server/docker-compose.yml`. It already:
-- runs `itzg/minecraft-server:java17` as `mc-eagler`,
-- caps memory and CPU and binds the game port to `127.0.0.1:25569` only,
-- enables RCON on the in-container port 25575 (never published),
-- runs as uid/gid 1001 so files in `./data` are owned by your shell user.
+1. Set `OPS` to the offline UUID of your in-game name (see section 6).
+2. Set `RESOURCE_PACK` to `https://minecraft.example.com/26/packs/qualityarmory.zip`.
+3. Set `MOTD` to your server name.
 
-Fetch the plugins (pinned versions, SHA-256 verified) and start it:
+### 5.7 Download and build the plugins
 
 ```bash
+docker network create server_default      # shared network for mc-auth and the game
 bash scripts/fetch-plugins.sh
+cd ..
+bash plugin/build.sh 26                   # EaglerJwtAuth
+bash build-plugin-26/build.sh             # ClaudeBuild
+```
+
+Change `audience` and `kick-message` in `plugin/src/main/resources/config.yml`
+to your host name before you build EaglerJwtAuth.
+
+### 5.8 Start the game server
+
+```bash
+cd server26
+bash scripts/configure.sh prepare         # BlueMap configs and server icon
 docker compose up -d
-docker compose logs -f      # wait for "Done (x.xxs)! For help, type help"
+docker compose logs -f                    # wait for "Done", then press Ctrl+C
 ```
 
-The first boot generates `data/plugins/EaglercraftXServer/` configs and the
-world. Stop tailing once it is up.
+The first start makes the plugin configs and the world.
 
-### 5. Patch the EaglerXServer config
-
-After the first boot, edit the EaglerXServer config under
-`server/data/plugins/EaglercraftXServer/` (exact filenames vary by version, for
-example `settings.yml` / `listener.yml`; verify what your version wrote) and set:
-
-- `enable_tls = false`            (the reverse proxy terminates TLS)
-- listener bind / inject address  = `127.0.0.1:25565`
-- `forward_ip = true`
-- `forward_ip_header = "X-Forwarded-For"`
-- `forward_secret = true` and set the secret value to your `MC_FWD_SECRET`
-  (this is also written to `data/eagler_forwarding.secret` depending on version)
-- `enable_authentication_events = true`   (REQUIRED; the JWT plugin is inert
-  without it)
-
-Then restart the game container:
+### 5.9 Apply the project settings
 
 ```bash
-docker compose restart mc-eagler
-ss -tlnp | grep 25569     # must show 127.0.0.1:25569 only, never 0.0.0.0
+bash scripts/configure.sh apply minecraft.example.com
+docker restart mc-eagler26
 ```
 
-### 6. Build the auth plugin
+The script does these changes:
 
-This compiles `EaglerJwtAuth` in a throwaway Maven container and drops the jar
-into the game server's plugins folder:
+| File (in `server26/data/`) | Change |
+| --- | --- |
+| `plugins/EaglercraftXServer/listener.yml` | Use the forwarded IP and secret from the proxy. TLS off. |
+| `plugins/EaglercraftXServer/settings.yml` | Authentication events on (necessary for EaglerJwtAuth). Voice chat on. |
+| `plugins/EaglercraftXServer/pause_menu.yml` | Pause menu buttons open the panel and the map. |
+| `config/paper-global.yml` | Chunk send rate 150 (default 75). |
+| `plugins/Multiverse-Core/config.yml` | `enforce-gamemode: false`. |
+| `plugins/QualityArmory/config.yml` | No shop. Visible tracers. The server sends the gun pack. |
+| `plugins/QualityArmory/newGuns/*.yml` | Yellow `DUST` tracers (`REDSTONE` does not show on 26.x). |
+| `eagler_forwarding.secret` | Makes the proxy secret if it does not exist. |
+
+Over RCON, it also gives all players the QualityArmory permissions and sets the
+`keep_inventory` and `players_sleeping_percentage 1` game rules in the lobby world.
+
+Make sure that the game port is on the loopback address only:
 
 ```bash
-cd ../plugin
-bash build.sh             # -> ../server/data/plugins/mc-eagler-auth.jar
-cd ../server && docker compose restart mc-eagler && cd ..
+ss -tlnp | grep 25570                     # must show 127.0.0.1:25570
 ```
 
-The plugin reads `MC_JWT_SECRET` and `MC_PRESENCE_TOKEN` from the game
-container's environment (set in `server/.env`). See `plugin/src/.../config.yml`
-for the defaults (cookie name `mc_session`, issuer `mc-auth`, audience =
-your domain).
-
-### 7. Configure and run the auth service
+### 5.10 Configure and start mc-auth
 
 ```bash
 cd auth
 cp .env.example .env
 ```
 
-Edit `auth/.env`. The important keys:
+Edit `auth/.env`. Set the host names, `MC_JWT_SECRET`, `MC_PRESENCE_TOKEN`,
+`RCON26_PASSWORD` (the game server `RCON_PASSWORD`), `ADMIN_EMAILS` and
+`ALLOWLIST`. Keep `SERVER18_ENABLED=false`.
 
-```
-PUBLIC_BASE_URL=https://play.example.com
-JWT_AUDIENCE=play.example.com
-MC_JWT_SECRET=<same as server/.env>
-RCON_PASSWORD=<same as server/.env>
-MC_PRESENCE_TOKEN=<same as server/.env>
-ADMIN_EMAILS=you@example.com           # gets the /admin panel + is_admin
-ALLOWLIST=email:you@example.com:YourName   # seeds the first allowed account
-# Optional providers and email (see Customizing below):
-# GOOGLE_CLIENT_ID= / GOOGLE_CLIENT_SECRET=
-# TELEGRAM_BOT_TOKEN= / TELEGRAM_BOT_USERNAME=
-# RESEND_API_KEY= / RESEND_FROM=
-```
-
-Build the image:
+Build the image and examine it:
 
 ```bash
 docker build -t mc-auth:latest .
+docker run --rm mc-auth:latest bun build src/index.ts --target bun --outfile /dev/null
 ```
 
-The auth container must share a Docker network with the game container so it can
-reach RCON at `mc-eagler:25575`. The compose project created one named
-`server_default`:
-
-```bash
-docker network ls | grep server     # confirm the network name
-```
-
-Named Docker volumes are created root-owned; since the container runs as uid 1001
-(hardened, non-root), initialize the data volume's ownership once:
+Give the data volume to uid 1001, then start the container:
 
 ```bash
 docker run --rm -v mc_auth_data:/data alpine chown -R 1001:1001 /data
-```
+mkdir -p ../server/data                   # empty mount point for the legacy 1.8 data
 
-Now run it (this is the full hardened command; adjust absolute paths to your
-clone location):
-
-```bash
 docker run -d --name mc-auth --restart unless-stopped \
   --memory=512m --cpus=1.0 \
   --user 1001:1001 --security-opt no-new-privileges:true --cap-drop ALL \
   --network server_default -p 127.0.0.1:7900:7900 \
   --env-file "$PWD/.env" \
   -e CLIENTS_DIR=/clients -e GAMEDATA_DIR=/gamedata -e PRESENCE_PORT=25580 \
+  -v mc_auth_data:/data \
   -v "$PWD/../clients:/clients:ro" \
   -v "$PWD/../server/data:/gamedata" \
-  -v mc_auth_data:/data \
+  -v "$PWD/../server26/data:/gamedata26" \
   mc-auth:latest
 
-docker logs -f mc-auth     # expect: "mc-auth listening on :7900"
+docker logs -f mc-auth                    # wait for "mc-auth listening on :7900"
 ```
 
-What the mounts do: `/clients` (read-only) is the browser client mc-auth serves;
-`/gamedata` is the game's `server/data` so world uploads and RCON-driven features
-work; `mc_auth_data` holds the SQLite user store so accounts survive redeploys.
+| Mount | Function |
+| --- | --- |
+| `mc_auth_data:/data` | SQLite database and map tiles. Back up this volume. |
+| `clients:/clients` (read-only) | Browser clients. |
+| `server26/data:/gamedata26` | 26 server data: world uploads, BlueMap map configs, gun data. |
+| `server/data:/gamedata` | Legacy 1.8 data. Can be empty. |
 
-### 8. Put it behind the reverse proxy
-
-The proxy routes by request type: WebSocket upgrades go to the game listener,
-everything else goes to mc-auth (which serves both the login/panel and the static
-client). Use `deploy/Caddyfile.snippet` as the template. Append a block like this
-to your Caddyfile, replacing the domain and the secret:
-
-```
-play.example.com {
-	encode zstd gzip
-
-	@ws {
-		header Connection *Upgrade*
-		header Upgrade    websocket
-	}
-	handle @ws {
-		reverse_proxy 127.0.0.1:25569 {
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Eagler-Secret "<your MC_FWD_SECRET>"
-		}
-	}
-
-	handle {
-		reverse_proxy 127.0.0.1:7900
-	}
-}
-```
-
-The `X-Eagler-Secret` value must equal the EaglerXServer `forward_secret` from
-step 5, so nobody can bypass the proxy and spoof their forwarded IP. Validate and
-reload:
+### 5.11 Configure Caddy
 
 ```bash
-caddy validate --config /etc/caddy/Caddyfile
-systemctl reload caddy
+sed -e "s/minecraft.example.com/minecraft.yourdomain.com/g" \
+    -e "s/__MC_FWD_SECRET__/$(sudo cat server26/data/eagler_forwarding.secret)/" \
+    deploy/Caddyfile.snippet > /tmp/minecraft.caddy
 ```
 
-### 9. First sign-in
+1. Read `/tmp/minecraft.caddy`. Remove the 1.8 `@ws` block if you do not run 1.8.
+2. Back up `/etc/caddy/Caddyfile`.
+3. Append `/tmp/minecraft.caddy` to `/etc/caddy/Caddyfile`.
+4. If Cloudflare proxies the panel host, add the global options from the top of the snippet.
+5. Validate and reload:
 
-`ALLOWLIST` from step 7 seeded your account on first boot. Open
-`https://play.example.com`, you will be sent to the login page. Sign in with the
-allowlisted email; the first email sign-in sets that account's password. Because
-`ADMIN_EMAILS` includes you, the Admin tab appears.
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+rm /tmp/minecraft.caddy
+```
 
-### 10. Verify end to end
+### 5.12 Sign in and test
 
-- `https://play.example.com` redirects to the login page.
-- After signing in, the client loads and auto-connects to the world.
-- Set your in-game username to match (the client prompts you); the plugin locks
-  it to your account.
-- From a fresh browser with no session, confirm you cannot reach the world even
-  with the `wss://` URL (the plugin denies it).
+1. Open `https://minecraft.example.com`. The login page shows.
+2. Sign in with the email in `ALLOWLIST`. The first sign-in sets the password.
+3. The Admin tab shows, because your email is in `ADMIN_EMAILS`.
+4. Select **Play 26**. The client opens and connects to the server.
+5. In a private browser window with no login, try to connect. The server must refuse the connection.
 
-You now invite others from the Admin tab: it generates an invite link (optionally
-emailed) and they pick their own username and password.
+To add players, use **Admin > Invites**.
 
----
+### 5.13 Generate the world chunks
 
-## Updating and redeploying
+Generate chunks around spawn one time for each new world:
 
-- **Browser client** (`clients/`): served from the read-only mount, so a `git
-  pull` (or rsync of the files) is enough; no restart needed.
-- **Auth service** (`auth/`): the source is baked into the image, so rebuild and
-  recreate the container with the same run command from step 7:
-  ```bash
-  cd auth && docker build -t mc-auth:latest . && \
-  docker rm -f mc-auth && docker run -d ...   # the full command from step 7
-  ```
-  Bun runs the TypeScript directly. To catch import/syntax errors before swapping
-  the live container, validate the freshly built image first:
-  ```bash
-  docker run --rm mc-auth:latest bun build src/index.ts --target bun --outfile /dev/null
-  ```
-- **Plugin** (`plugin/`): `bash plugin/build.sh` then
-  `docker compose restart mc-eagler`.
+```bash
+docker exec mc-eagler26 rcon-cli -- chunky world <world>
+docker exec mc-eagler26 rcon-cli -- chunky center <x> <z>
+docker exec mc-eagler26 rcon-cli -- chunky radius 512
+docker exec mc-eagler26 rcon-cli -- chunky start
+```
 
----
+A radius of 512 takes approximately 2 minutes. Set the two game rules from step 5.9
+in each new world: `execute in minecraft:<world> run gamerule ...`.
 
-## Customizing
+## 6. Values to change
 
-- **Branding**: the panel brand lives in `auth/src/layout.ts`, the login page in
-  `auth/public/login.html`, and the launcher in `clients/index.html`. Email
-  templates and the logo (`auth/public/email-logo.png`, served at
-  `/email-logo.png`) are in `auth/src/mailer.ts`.
-- **Email (Resend)**: set `RESEND_API_KEY` and `RESEND_FROM` in `auth/.env`.
-  Sending requires a domain verified in Resend (DKIM); until then the mailer
-  no-ops and logs what it would have sent, and the app still runs. Used for email
-  confirmation, password reset, and invite-by-email.
-- **Google login**: create an OAuth web client, set the redirect URI to
-  `https://play.example.com/auth/google/callback`, and set `GOOGLE_CLIENT_ID` /
-  `GOOGLE_CLIENT_SECRET`.
-- **Telegram login**: create a bot with @BotFather, set its domain, and set
-  `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME`.
-- **Game settings**: tune `server/docker-compose.yml` (gamemode, max players,
-  view distance, memory) and `server/data/server.properties` after first run.
+These values are specific to the production server. Change them for a new server.
 
----
+| Value | File | Change to |
+| --- | --- | --- |
+| Panel host name | `auth/.env` (`PUBLIC_BASE_URL`, `JWT_AUDIENCE`, `COOKIE_DOMAIN`) | Your host name. |
+| Game socket URL | `auth/.env` (`PLAY26_WS_URL`), `clients/26/index.html` | Your socket host (step 5.4). |
+| JWT audience, kick message | `plugin/src/main/resources/config.yml` | Your host name. Rebuild the plugin. |
+| Gun pack URL | `server26/docker-compose.yml` (`RESOURCE_PACK`) | `https://<panel host>/26/packs/qualityarmory.zip`. |
+| Operator | `server26/docker-compose.yml` (`OPS`) | Your offline UUID (see below). |
+| Server name | `server26/docker-compose.yml` (`MOTD`) | Your server name. |
+| Feedback repository | `auth/.env` (`GITHUB_REPO`) | Your repository. |
+| Email sender | `auth/.env` (`RESEND_FROM`) | An address on your verified domain. |
+| Page titles and brand | `auth/src/layout.ts`, `auth/public/login.html`, `auth/src/mailer.ts` | Your names. Some page titles in `auth/src/` contain the production host name. |
+| Server icon | `server26/server-icon.png` | A 64 x 64 PNG. |
 
-## Configuration and secrets reference
+The offline UUID is a version 3 UUID of `OfflinePlayer:<name>`. Use the name
+exactly as in your account. To calculate it:
 
-No secrets are committed. Each service reads its config from a runtime `.env`
-that is gitignored. See `server/.env.example` and `auth/.env.example`.
+```bash
+python3 -c 'import hashlib,uuid,sys; h=bytearray(hashlib.md5(b"OfflinePlayer:"+sys.argv[1].encode()).digest()); h[6]=h[6]&0x0f|0x30; h[8]=h[8]&0x3f|0x80; print(uuid.UUID(bytes=bytes(h)))' YourName
+```
 
-| Secret | Where it lives | Must match across |
-|--------|----------------|-------------------|
-| `MC_JWT_SECRET` | `server/.env`, `auth/.env` | game plugin + auth service |
-| `RCON_PASSWORD` | `server/.env`, `auth/.env` | game server + auth service |
-| `MC_PRESENCE_TOKEN` | `server/.env`, `auth/.env` | game plugin + auth service |
-| `MC_FWD_SECRET` | reverse proxy block + EaglerXServer config | proxy + game |
+Use a UUID, not a name. With online mode off, a name can resolve to a different UUID.
 
----
+## 7. Operation
 
-## Troubleshooting
+### 7.1 Update the code
 
-- **Login works but the world will not connect**: confirm
-  `enable_authentication_events = true` and that the `mc-eagler-auth.jar` is the
-  current build (a stale jar is the classic cause). Check `docker compose logs
-  mc-eagler` for the plugin loading.
-- **Connection times out through the proxy**: disable WebSocket compression on
-  the game listener (set the EaglerXServer websocket compression level to 0);
-  some proxies mangle compressed WASM client frames.
-- **auth container cannot reach RCON**: it must be on the same Docker network as
-  `mc-eagler` (`--network server_default`) and share the exact `RCON_PASSWORD`.
-- **auth container restarts or cannot write**: the `mc_auth_data` volume and
-  `server/data` must be writable by uid 1001 (see the chown in step 7).
-- **Everyone gets kicked even with a valid login**: keep the Paper whitelist OFF
-  (`ENABLE_WHITELIST=FALSE`); the JWT plugin is the sole admission gate.
-- **Game port is reachable publicly**: it must bind `127.0.0.1` only. Re-check
-  the compose `ports` mapping and your firewall (keep 22/80/443 only).
+| Part | Procedure |
+| --- | --- |
+| `auth/` | Rebuild the image, examine it (step 5.10), remove the container, then run the step 5.10 command again. |
+| `plugin/`, `build-plugin-26/` | Run the build script, then `docker restart mc-eagler26`. |
+| `clients/` | Copy the files. No restart is necessary. |
+| Plugin versions | Change the URL and SHA-256 in `fetch-plugins.sh`, run it, remove the old jar, restart. |
 
----
+### 7.2 Change configuration
+
+A change to `.env` or `docker-compose.yml` has no effect after a restart.
+Recreate the container:
+
+- Game server: `cd server26 && docker compose up -d`.
+- mc-auth: `docker rm -f mc-auth`, then the run command in step 5.10.
+
+### 7.3 Back up
+
+Back up these items regularly:
+
+| Item | Contents |
+| --- | --- |
+| `server26/data/` | Worlds, plugin configs, LuckPerms database. Stop the server or run `save-all flush` first. |
+| Volume `mc_auth_data` | Accounts, worlds list, friends, map data. Use `sqlite3 ... "VACUUM INTO '<file>'"` for a safe copy. |
+| `auth/.env`, `server26/.env` | Secrets. Keep them in a password manager. |
+| `server26/data/eagler_forwarding.secret` | Proxy secret. |
+
+### 7.4 Secrets
+
+| Secret | Where | Must agree with |
+| --- | --- | --- |
+| `MC_JWT_SECRET` | `server26/.env`, `auth/.env` | All game servers and mc-auth. |
+| `MC_PRESENCE_TOKEN` | `server26/.env`, `auth/.env` | All game servers and mc-auth. |
+| `RCON_PASSWORD` | `server26/.env` | `RCON26_PASSWORD` in `auth/.env`. |
+| Forwarding secret | `server26/data/eagler_forwarding.secret` | `X-Eagler-Secret` in the Caddyfile. |
+| ClaudeBuild API token | `server26/data/plugins/ClaudeBuild/config.yml` | The plugin makes it. mc-auth reads it from the mount. |
+
+## 8. Optional features
+
+| Feature | Configuration |
+| --- | --- |
+| Email (confirmation, password reset, invites) | `RESEND_API_KEY`, `RESEND_FROM`. Without a key, mc-auth only logs the email. |
+| Google login | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Redirect URI: `https://<panel host>/auth/google/callback`. |
+| Telegram login | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`. Set the bot domain with @BotFather. |
+| Owner notifications | `TELEGRAM_NOTIFY_BOT_TOKEN`, `TELEGRAM_NOTIFY_CHAT_ID`. Use a second bot. |
+| Feedback to GitHub issues | `GITHUB_ISSUES_TOKEN`, `GITHUB_REPO`. Make the labels `panel-feedback`, `feedback`, `enhancement`, `bug`, `complete`, `could-not-fulfil`, `in-progress`. |
+| Claude MCP connector | Endpoint `https://<panel host>/mcp`. Players make a token at `/claude`. |
+| 3D map | BlueMap. Turn on the map for each world in the panel. mc-auth writes `plugins/BlueMap/maps/<world>.conf`. |
+
+To update the gun icons after a change to the gun pack, see "Guns" in
+`deploy/DEPLOY.md`.
+
+## 9. Legacy 1.8 server
+
+The production server stopped the 1.8 server (Paper 1.12.2, container
+`mc-eagler`) in November 2026. Its files stay in `server/`, `build-plugin/` and
+`clients/wasm/`, `clients/js/`. It is not necessary for a new installation.
+
+To run it, see `server/README.md`. Then set `SERVER18_ENABLED=true` and
+`RCON_PASSWORD` in `auth/.env`, and keep the `@ws` block in the Caddyfile.
+
+## 10. Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| Login works, but the game does not connect. | Make sure `enable_authentication_events: true` in `settings.yml`. Rebuild EaglerJwtAuth and restart. |
+| All players are kicked. | Keep the whitelist off (`ENABLE_WHITELIST=FALSE`). The JWT plugin is the only gate. |
+| "Set your in-game username to: <name>" | The client name is not the account name. Change it in the client, or in **Edit Profile**. |
+| mc-auth cannot connect to RCON. | Both containers must be on `server_default`. `RCON26_PASSWORD` must equal the game `RCON_PASSWORD`. |
+| mc-auth cannot write files. | Give `mc_auth_data` and `server26/data` to uid 1001. |
+| Players disconnect together after some minutes. | Cloudflare closes long sockets. Use the DNS-only socket host (section 5.2). |
+| Guns show as crossbows. | The player refused the resource pack. Keep `RESOURCE_PACK_ENFORCE: "TRUE"`. |
+| Change to `.env` has no effect. | Recreate the container (section 7.2). |
+| `.wasm` file not found, or the client does not start. | Do step 5.4 again. |
 
 ## Credits
 
-Built on these projects:
-
-- [EaglercraftXServer](https://github.com/lax1dude/eaglerxserver) and the
-  [Eaglercraft-Server-Paper](https://github.com/Eaglercraft-Templates/Eaglercraft-Server-Paper) template
-- [ViaVersion / ViaBackwards / ViaRewind](https://github.com/ViaVersion)
-- [itzg/docker-minecraft-server](https://github.com/itzg/docker-minecraft-server)
-- [PaperMC](https://papermc.io/), [Multiverse](https://github.com/Multiverse),
-  [WorldGuard / WorldEdit](https://enginehub.org/),
-  [LuckPerms](https://luckperms.net/), [Caddy](https://caddyserver.com/),
-  [Bun](https://bun.sh/), [Hono](https://hono.dev/)
-
-This is a personal project shared as a reference for running Eaglercraft behind
-real authentication. Use it at your own risk and review the security model before
-exposing anything to the internet.
+[Eaglercraft](https://eaglercraft.com/),
+[EaglerXPaper](https://github.com/PlanetDogeCodes/EaglerXPaper),
+[EaglerXServer](https://github.com/lax1dude/eaglerxserver),
+[ViaVersion](https://github.com/ViaVersion),
+[itzg/docker-minecraft-server](https://github.com/itzg/docker-minecraft-server),
+[PaperMC](https://papermc.io/), [Multiverse](https://github.com/Multiverse),
+[EngineHub](https://enginehub.org/), [LuckPerms](https://luckperms.net/),
+[BlueMap](https://bluemap.bluecolored.de/),
+[QualityArmory](https://github.com/ZombieStriker/QualityArmory),
+[Caddy](https://caddyserver.com/), [Bun](https://bun.sh/), [Hono](https://hono.dev/).

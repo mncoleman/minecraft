@@ -37,7 +37,8 @@ PINNED=(
   "49cecb66fa1fd22a133039a490e9c1e5095a238e7cd66eb9d2a16fe6c897550d  LuckPerms-Bukkit-5.5.71.jar  https://cdn.modrinth.com/data/Vebnzrzj/versions/b0mk8uS6/LuckPerms-Bukkit-5.5.71.jar"
   "7bf475936c26107d476c63151c76d5b49e865eebeada12c9e7d92155de877b9f  bluemap-5.29-paper.jar  https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.29/bluemap-5.29-paper.jar"
   # Guns + vehicles (2026-11-20; boot-tested together on Paper 26.3 build 249).
-  "e3d872b720cb57c59842e72ee8f9770a16c87c1504528c42b128e698388e7733  QualityArmory-2.2.0.jar  https://cdn.modrinth.com/data/flkUwsSr/versions/8VkdT70f/QualityArmory.jar"
+  # QualityArmory 2.2.1 is the jar that runs live (it replaced 2.2.0 on the box).
+  "3bbf3a9f3794a4bfeec3ee8106859ed1c3e28e6b14100dbc47ceb426671d239e  QualityArmory-2.2.1.jar  https://cdn.modrinth.com/data/flkUwsSr/versions/Nyr2U0mp/QualityArmory.jar"
   "a3eed44326c6b9cc375e2a399d5f2e484174d90167376f4f1f124906062e1ce3  BlockShips-0.0.19.jar  https://cdn.modrinth.com/data/18sjyZwv/versions/c2z7kAVU/BlockShips-0.0.19.jar"
   "b5097f86e8a1fbd96645282edf6765947f76852316ba1fe1787e8290ad10a00a  Mechanism-0.5.0.jar  https://cdn.modrinth.com/data/bgtIsXbt/versions/JET5cGzX/Mechanism-0.5.0.jar"
   "e84d9fab0301ed29917b0e85dc9af745b19dc9f5aa6b6b8bf3ae3798c22ece66  defCoreLib-0.5.0.jar  https://cdn.modrinth.com/data/4DETv3sR/versions/1dTGzsnn/defCoreLib-0.5.0.jar"

@@ -7,7 +7,7 @@ node_modules/
 target/
 .m2*/
 
-# server runtime data — worlds, logs, generated plugin configs live on the box
+# server runtime data: worlds, logs and generated plugin configs live on the server
 server/data/
 
 # bulky upstream client downloads (re-obtainable; the staged copies under clients/ ARE committed)
@@ -23,8 +23,12 @@ cliff build*
 # ClaudeBuild compiles against the live server jar (copied by build-plugin/build.sh)
 build-plugin/lib/
 
-# The Minecraft 26 client (~78MB single HTML) is staged by clients/stage-client-26.sh, not committed
-clients/26/
+# The Minecraft 26 client is committed in its staged form (clients/26/), except
+# the decompressed .wasm files (classes.wasm is 108 MB, over GitHub's file limit)
+# and the page sidecars. Restore them after a clone: see README, "Client files".
+clients/26/*.wasm
+clients/26/index.html.br
+clients/26/index.html.gz
 
 # 26.x server runtime data + ClaudeBuild-26 build output
 server26/data/

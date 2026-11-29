@@ -19,8 +19,9 @@ Disable it by leaving `mc-auth-url` blank (the plugin then trusts the JWT name).
 
 ## Requirements / config
 
-- EaglercraftXServer **v1.1.0** installed, with `enable_authentication_events = true`
-  in its `settings.cfg` (default is false — the plugin is inert without it).
+- EaglercraftXServer 1.1.x (1.8 server) or EaglerXPaper 1.1.1 (26 server), with
+  `enable_authentication_events: true` in its `settings.yml`. The default is false,
+  and the plugin does nothing without it.
 - `MC_JWT_SECRET` env var on the game container = mc-auth's secret (preferred),
   or set `jwt-secret` in `config.yml`.
 - `MC_PRESENCE_TOKEN` env var (shared with mc-auth) — bearer for the current-
@@ -29,7 +30,7 @@ Disable it by leaving `mc-auth-url` blank (the plugin then trusts the JWT name).
 - Fails **closed**: if no JWT secret is configured, every connection is denied.
 
 `config.yml` keys: `cookie-name` (mc_session), `issuer` (mc-auth),
-`audience` (minecraft.mncoleman.com), `leeway-seconds`, `kick-message`,
+`audience` (the panel host, default minecraft.mncoleman.com), `leeway-seconds`, `kick-message`,
 `mc-auth-url` (e.g. `http://mc-auth:7900`, over the internal Docker network —
 for resolving the current username / denying deleted accounts; blank disables it),
 `presence-port` / `presence-token` (the who's-online feed mc-auth reads).
@@ -40,8 +41,11 @@ No local Maven/JDK needed — builds in a container and drops the jar into the
 game server's plugins folder:
 
 ```bash
-bash build.sh   # -> ../server/data/plugins/mc-eagler-auth.jar
+bash build.sh 26   # -> ../server26/data/plugins/mc-eagler-auth.jar
+bash build.sh      # -> ../server/data/plugins/mc-eagler-auth.jar (legacy 1.8)
 ```
+
+The same jar runs on both servers. Restart the game container after a build.
 
 Compiles against `net.lax1dude.eaglercraft.backend:api-bukkit:1.1.0` (Java 17).
 The JWT verifier uses the JDK for HMAC/Base64 and a shaded+relocated Gson for
