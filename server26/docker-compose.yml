@@ -1,23 +1,14 @@
-# Second game server: modern Minecraft 26.x for the "26" Eaglercraft client.
+# Minecraft 26.3 game server (container mc-eagler26).
 #
-# Runs side by side with the 1.8 stack (server/ → mc-eagler) and shares NOTHING
-# with it: own container, own ./data (worlds, plugins, configs), own loopback
-# port. It is a SEPARATE compose project on purpose — editing or `up`-ing this
-# file can never recreate mc-eagler.
+# Paper 26.3 on Java 25 speaks the same protocol as the Eaglercraft 26.3 client.
+# EaglerXPaper adds the browser WebSocket protocol (it needs ViaVersion and
+# ViaBackwards). EaglerJwtAuth checks each login.
 #
-# Same crash-isolation contract as server/docker-compose.yml: hard mem/cpu caps,
-# loopback-only publish, Caddy is the only way in (wss://…/26 → 127.0.0.1:25570).
+# Hard CPU and memory limits isolate the server from other services. The game
+# port is published on 127.0.0.1 only; Caddy is the only way in.
 #
-# Backend = Paper 26.3 (protocol 777) on Java 25 — the same protocol the 26.x
-# Eaglercraft client speaks, so no Via translation happens for it (on 26.2 every
-# packet was down-translated). EaglerXPaper (a fork of EaglerXServer that keeps
-# the EaglercraftXServer plugin name + API) adds the browser WebSocket protocol;
-# ViaVersion/ViaBackwards are still required by EaglerXPaper. The same EaglerJwtAuth jar as the 1.8 server
-# gates logins.
-#
-# It joins the 1.8 project's network (server_default) as an external network so
-# mc-auth can reach it by name (RCON, presence, ClaudeBuild API) exactly like it
-# reaches mc-eagler.
+# The container joins the external network server_default, so mc-auth reaches
+# it by name (RCON, who is online, ClaudeBuild API, BlueMap).
 
 services:
   minecraft26:
@@ -27,14 +18,14 @@ services:
     tty: true
     stdin_open: true
 
-    # MC_JWT_SECRET + MC_PRESENCE_TOKEN must equal mc-auth's (same values as
-    # server/.env). RCON_PASSWORD is this server's own (mc-auth: RCON26_PASSWORD).
+    # MC_JWT_SECRET and MC_PRESENCE_TOKEN must equal the values in auth/.env.
+    # RCON_PASSWORD must equal RCON26_PASSWORD in auth/.env.
     env_file:
       - .env
 
     # --- HARD resource caps (crash isolation) -------------------------------
-    # 2026-11-21: 2 -> 3 cores, 5 -> 6 GB (heap 3 -> 4 GB) for faster chunk load/gen;
-    # the box has 4 cores and ~17 GB free, and ticks were only ~7 ms.
+    # Production: 3 of 4 cores, 6 GB of 24 GB. Keep mem_limit at least 2 GB
+    # more than MEMORY (the Java heap).
     mem_limit: 6g
     memswap_limit: 6g
     cpus: 3.0
@@ -59,29 +50,25 @@ services:
       JVM_DD_OPTS: "paper.playerconnection.keepalive=180"
       MAX_PLAYERS: "20"
       MODE: "creative"
-      OPS: "3c22628f-78fc-3153-b588-6c5707ba00e8"  # owner's offline-mode UUID; see server/docker-compose.yml
+      OPS: "3c22628f-78fc-3153-b588-6c5707ba00e8"  # owner's offline UUID (README section 6), not a name
       DIFFICULTY: "normal"
       MOTD: "mncoleman private server (26)"
       ONLINE_MODE: "FALSE"      # identity is enforced by the JWT plugin
       ENABLE_WHITELIST: "FALSE"
       ENFORCE_WHITELIST: "FALSE"
       SPAWN_PROTECTION: "0"
-      # Browser clients: every chunk is sent over the WebSocket and meshed in
-      # WASM, so view distance costs the browser. It was 6 (13x13 chunks) but
-      # looked shorter than 1.8's 8; Matthew chose 10 (21x21) on 2026-11-17,
-      # then 16 (33x33) on 2026-11-19 (each player sets their own render
-      # distance in-game; this is the server's cap). Simulation 4 keeps
-      # ticking cheap.
+      # The browser meshes each chunk, so view distance costs the browser.
+      # 16 is the server maximum; each player sets a lower value in-game.
+      # Simulation distance 4 keeps the server tick cheap.
       VIEW_DISTANCE: "16"
       SIMULATION_DISTANCE: "4"
       SYNC_CHUNK_WRITES: "false"
-      # QualityArmory gun pack, sent by the server WITH its SHA-1 so the client
-      # caches it (QA itself sends no hash, so it re-downloaded every join; QA's
-      # own sending is off: useDefaultResourcepack: false). Update the SHA-1 if
+      # Gun pack. The server sends it with its SHA-1, so the client keeps it in
+      # cache. Change the URL to your panel host. Change the SHA-1 if
       # clients/26/packs/qualityarmory.zip changes.
       RESOURCE_PACK: "https://minecraft.mncoleman.com/26/packs/qualityarmory.zip"
       RESOURCE_PACK_SHA1: "3a2d248860719674412cf60ae0f2a30de60ddd57"
-      RESOURCE_PACK_ENFORCE: "TRUE"   # required (2026-11-21): otherwise others see guns as crossbows
+      RESOURCE_PACK_ENFORCE: "TRUE"   # without the pack, guns show as crossbows
       RESOURCE_PACK_PROMPT: '{"text":"This server needs its gun pack so weapons look right. Click Yes to download it (once)."}'
       TZ: "UTC"
 

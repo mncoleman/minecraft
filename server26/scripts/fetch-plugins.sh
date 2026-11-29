@@ -23,6 +23,7 @@
 set -euo pipefail
 
 DEST="$(cd "$(dirname "$0")/.." && pwd)/data/plugins"
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 mkdir -p "$DEST"
 
 # Format: "<sha256>  <filename>  <url>"
@@ -53,7 +54,7 @@ for entry in "${PINNED[@]}"; do
   read -r sha name url <<<"$entry"
   echo "  - $name"
   curl -fsSL "$url" -o "$DEST/$name"
-  got="$(shasum -a 256 "$DEST/$name" | awk '{print $1}')"
+  got="$(sha256 "$DEST/$name" | awk '{print $1}')"
   if [ "$got" != "$sha" ]; then
     echo "    !! SHA-256 MISMATCH for $name (expected $sha, got $got)" >&2
     exit 1
@@ -61,5 +62,5 @@ for entry in "${PINNED[@]}"; do
   echo "    sha256 ok"
 done
 
-( cd "$DEST" && shasum -a 256 *.jar | tee SHA256SUMS )
+( cd "$DEST" && sha256 *.jar | tee SHA256SUMS )
 echo "Done. Next: plugin/build.sh 26 and build-plugin-26/build.sh."

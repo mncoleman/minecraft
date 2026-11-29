@@ -6,14 +6,16 @@
 #       icon into data/. (BlueMap must not start with its default configs.)
 #
 #   bash scripts/configure.sh apply <panel-host>
-#       Run AFTER the first start, with the container running. <panel-host> is
-#       the host name of the panel, for example minecraft.example.com.
-#       Edits the generated plugin configs, then sets permissions and game rules
-#       over RCON. Restart the container when it finishes.
+#       Run AFTER the first start, with the server STOPPED (plugins can write
+#       their configs on shutdown). <panel-host> is the panel host name, for
+#       example minecraft.example.com. Edits the generated plugin configs.
 #
-# Both commands are safe to run again. Run them from the server26/ directory.
-# Set DATA=<dir> to work on a different data directory, and NO_RCON=1 to skip
-# the RCON step (used for tests).
+#   bash scripts/configure.sh rcon
+#       Run after `apply`, with the server running. Sets permissions and game
+#       rules over RCON.
+#
+# All commands are safe to run again. Run them from the server26/ directory.
+# Set DATA=<dir> to work on a different data directory (used for tests).
 set -euo pipefail
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
@@ -42,6 +44,9 @@ prepare)
 
 apply)
   HOST="${2:?usage: configure.sh apply <panel-host>, for example minecraft.example.com}"
+  if [ "${DATA}" = "$PWD/data" ] && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER"; then
+    echo "Stop the server first: docker compose stop" >&2; exit 1
+  fi
   for f in plugins/EaglercraftXServer/listener.yml plugins/EaglercraftXServer/settings.yml \
            plugins/EaglercraftXServer/pause_menu.yml config/paper-global.yml \
            plugins/Multiverse-Core/config.yml plugins/QualityArmory/config.yml; do
@@ -130,23 +135,22 @@ EOF
   fi
   own "$DATA/plugins" "$DATA/config" "$DATA/eagler_forwarding.secret"
 
-  if [ "${NO_RCON:-}" = "1" ]; then
-    echo "NO_RCON=1: skipped the RCON step."
-  else
-    rcon() { echo "rcon: $*"; docker exec "$CONTAINER" rcon-cli "$@"; }
-    # QualityArmory permissions default to op. Let all players shoot and craft.
-    rcon lp group default permission set qualityarmory.default true
-    rcon lp group default permission set qualityarmory.craftgun true
-    # Game rules for the lobby world. Set the same rules in each new world.
-    rcon execute in minecraft:overworld run gamerule keep_inventory true
-    rcon execute in minecraft:overworld run gamerule players_sleeping_percentage 1
-    rcon mv reload
-  fi
-  echo "Done. Restart the server to load the changes: docker restart $CONTAINER"
+  echo "Done. Start the server: docker compose up -d. Then run: bash scripts/configure.sh rcon"
+  ;;
+
+rcon)
+  rcon() { echo "rcon: $*"; docker exec "$CONTAINER" rcon-cli "$@"; }
+  # QualityArmory permissions default to op. Let all players shoot and craft.
+  rcon lp group default permission set qualityarmory.default true
+  rcon lp group default permission set qualityarmory.craftgun true
+  # Game rules for the lobby world. Set the same rules in each new world.
+  rcon execute in minecraft:overworld run gamerule keep_inventory true
+  rcon execute in minecraft:overworld run gamerule players_sleeping_percentage 1
+  echo "Done."
   ;;
 
 *)
-  sed -n '2,17p' "$SELF" | sed 's/^# \{0,1\}//'
+  awk 'NR>1 && /^set -euo/ {exit} NR>1 {sub(/^# ?/, ""); print}' "$SELF"
   exit 1
   ;;
 esac

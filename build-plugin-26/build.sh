@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build ClaudeBuild for Paper 26.2 (Java 25) in a throwaway Maven container against
+# Build ClaudeBuild for Paper 26.x (Java 25) in a throwaway Maven container against
 # paper-api from repo.papermc.io, then drop it into the 26 server's plugins folder.
 # A server restart is needed to load a new jar.
 set -euo pipefail

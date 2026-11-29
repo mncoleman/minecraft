@@ -154,8 +154,7 @@ reads its secrets from a `.env` file that git ignores.
 
 ## 5. Installation
 
-Do the steps in sequence. Commands start in the repository root unless a step
-says differently. In the examples, `minecraft.example.com` is the panel host and
+Do the steps in sequence. Each step starts in the repository root. In the examples, `minecraft.example.com` is the panel host and
 `play.minecraft.example.com` is the game socket host. Use your own host names.
 
 ### 5.1 Prerequisites
@@ -166,7 +165,7 @@ says differently. In the examples, `minecraft.example.com` is the panel host and
 - `git`, `openssl`, `python3` and `brotli` on the host.
 - Ports 80 and 443 open. Do not open other ports.
 - A domain name that you can edit.
-- A user with `sudo`. The containers write files as uid 1001.
+- A user with `sudo` who is in the `docker` group. The containers write files as uid 1001.
 
 ### 5.2 DNS
 
@@ -177,7 +176,12 @@ minecraft.example.com        A  <server IP>
 play.minecraft.example.com   A  <server IP>   (DNS only, not proxied)
 ```
 
-The second record is necessary only if Cloudflare proxies the first. See section 6.
+The second record is necessary only if Cloudflare proxies the first (Cloudflare
+closes long game sockets). If you do not use it:
+
+- In step 5.4, use `wss://minecraft.example.com/26`.
+- In step 5.10, leave `PLAY26_WS_URL` and `COOKIE_DOMAIN` empty.
+- In step 5.11, remove the `play.minecraft.example.com` block.
 
 ### 5.3 Get the repository
 
@@ -200,13 +204,11 @@ cd ../..
 The `touch` is necessary. `mc-auth` sends a `.br` file only if it is newer than
 the file it compresses.
 
-Set the game socket address in the client. Replace the second host name with yours:
+Set the game socket address in the client. Replace the second URL with yours:
 
 ```bash
 sed -i 's#wss://play.minecraft.mncoleman.com/26#wss://play.minecraft.example.com/26#g' clients/26/index.html
 ```
-
-Without the direct socket host, use `wss://minecraft.example.com/26`.
 
 ### 5.5 Make the secrets
 
@@ -221,8 +223,7 @@ Keep these values in a password manager. Section 7.4 lists where each value goes
 ### 5.6 Configure the game server
 
 ```bash
-cd server26
-cp .env.example .env
+cp server26/.env.example server26/.env
 ```
 
 Put the three values from step 5.5 in `server26/.env`.
@@ -237,8 +238,7 @@ Edit `server26/docker-compose.yml`:
 
 ```bash
 docker network create server_default      # shared network for mc-auth and the game
-bash scripts/fetch-plugins.sh
-cd ..
+bash server26/scripts/fetch-plugins.sh
 bash plugin/build.sh 26                   # EaglerJwtAuth
 bash build-plugin-26/build.sh             # ClaudeBuild
 ```
@@ -253,18 +253,31 @@ cd server26
 bash scripts/configure.sh prepare         # BlueMap configs and server icon
 docker compose up -d
 docker compose logs -f                    # wait for "Done", then press Ctrl+C
+cd ..
 ```
 
-The first start makes the plugin configs and the world.
+The first start makes the plugin configs and the world. mc-auth does not run
+yet, so EaglerJwtAuth logs failed user name lookups. You can ignore them.
+
+`server26/bluemap/core.conf` contains `accept-download: true`. With this value,
+you accept the Minecraft EULA for the client files that BlueMap downloads. Set it
+to `false` if you do not accept it. The 3D map then does not render.
 
 ### 5.9 Apply the project settings
 
+Stop the server before you edit its configs. Some plugins write their configs
+when they stop.
+
 ```bash
+cd server26
+docker compose stop
 bash scripts/configure.sh apply minecraft.example.com
-docker restart mc-eagler26
+docker compose up -d                      # wait until the container is healthy
+bash scripts/configure.sh rcon
+cd ..
 ```
 
-The script does these changes:
+`apply` does these changes:
 
 | File (in `server26/data/`) | Change |
 | --- | --- |
@@ -277,7 +290,7 @@ The script does these changes:
 | `plugins/QualityArmory/newGuns/*.yml` | Yellow `DUST` tracers (`REDSTONE` does not show on 26.x). |
 | `eagler_forwarding.secret` | Makes the proxy secret if it does not exist. |
 
-Over RCON, it also gives all players the QualityArmory permissions and sets the
+`rcon` gives all players the QualityArmory permissions. It sets the
 `keep_inventory` and `players_sleeping_percentage 1` game rules in the lobby world.
 
 Make sure that the game port is on the loopback address only:
@@ -293,9 +306,13 @@ cd auth
 cp .env.example .env
 ```
 
-Edit `auth/.env`. Set the host names, `MC_JWT_SECRET`, `MC_PRESENCE_TOKEN`,
-`RCON26_PASSWORD` (the game server `RCON_PASSWORD`), `ADMIN_EMAILS` and
-`ALLOWLIST`. Keep `SERVER18_ENABLED=false`.
+Edit `auth/.env`:
+
+1. Set the host names (all values that contain `example.com`).
+2. Set `MC_JWT_SECRET` and `MC_PRESENCE_TOKEN`.
+3. Set `RCON26_PASSWORD` to the `RCON_PASSWORD` of the game server.
+4. Put your email in `ADMIN_EMAILS` and `ALLOWLIST`.
+5. Keep `SERVER18_ENABLED=false`.
 
 Build the image and examine it:
 
@@ -323,6 +340,7 @@ docker run -d --name mc-auth --restart unless-stopped \
   mc-auth:latest
 
 docker logs -f mc-auth                    # wait for "mc-auth listening on :7900"
+cd ..
 ```
 
 | Mount | Function |
@@ -355,7 +373,8 @@ rm /tmp/minecraft.caddy
 ### 5.12 Sign in and test
 
 1. Open `https://minecraft.example.com`. The login page shows.
-2. Sign in with the email in `ALLOWLIST`. The first sign-in sets the password.
+2. Sign in with the email in `ALLOWLIST`. The first sign-in sets the password
+   (12 characters minimum). Only emails in `ALLOWLIST` or `ADMIN_EMAILS` can do this.
 3. The Admin tab shows, because your email is in `ADMIN_EMAILS`.
 4. Select **Play 26**. The client opens and connects to the server.
 5. In a private browser window with no login, try to connect. The server must refuse the connection.
@@ -390,7 +409,8 @@ These values are specific to the production server. Change them for a new server
 | Server name | `server26/docker-compose.yml` (`MOTD`) | Your server name. |
 | Feedback repository | `auth/.env` (`GITHUB_REPO`) | Your repository. |
 | Email sender | `auth/.env` (`RESEND_FROM`) | An address on your verified domain. |
-| Page titles and brand | `auth/src/layout.ts`, `auth/public/login.html`, `auth/src/mailer.ts` | Your names. Some page titles in `auth/src/` contain the production host name. |
+| Page titles and brand | `auth/src/layout.ts`, `auth/public/login.html`, `auth/src/mailer.ts`, `auth/src/account.ts`, `auth/src/friends.ts`, `auth/src/invites.ts`, `auth/src/help.ts`, `auth/src/mcp.ts` | Your names. These files contain the production host name in text. |
+| Ignored player for notifications | `auth/.env` (`TELEGRAM_NOTIFY_IGNORE`) | Your in-game name. |
 | Server icon | `server26/server-icon.png` | A 64 x 64 PNG. |
 
 The offline UUID is a version 3 UUID of `OfflinePlayer:<name>`. Use the name
@@ -408,15 +428,14 @@ Use a UUID, not a name. With online mode off, a name can resolve to a different 
 
 | Part | Procedure |
 | --- | --- |
-| `auth/` | Rebuild the image, examine it (step 5.10), remove the container, then run the step 5.10 command again. |
+| `auth/` | Do the build and the `bun build` check in step 5.10. Run `docker rm -f mc-auth`. Run the `docker run` command in step 5.10. |
 | `plugin/`, `build-plugin-26/` | Run the build script, then `docker restart mc-eagler26`. |
 | `clients/` | Copy the files. No restart is necessary. |
 | Plugin versions | Change the URL and SHA-256 in `fetch-plugins.sh`, run it, remove the old jar, restart. |
 
 ### 7.2 Change configuration
 
-A change to `.env` or `docker-compose.yml` has no effect after a restart.
-Recreate the container:
+A restart does not load a changed `.env` or `docker-compose.yml`. Recreate the container:
 
 - Game server: `cd server26 && docker compose up -d`.
 - mc-auth: `docker rm -f mc-auth`, then the run command in step 5.10.
@@ -471,7 +490,7 @@ To run it, see `server/README.md`. Then set `SERVER18_ENABLED=true` and
 | Problem | Cause and fix |
 | --- | --- |
 | Login works, but the game does not connect. | Make sure `enable_authentication_events: true` in `settings.yml`. Rebuild EaglerJwtAuth and restart. |
-| All players are kicked. | Keep the whitelist off (`ENABLE_WHITELIST=FALSE`). The JWT plugin is the only gate. |
+| All players are kicked. | The Paper whitelist is on. Set `ENABLE_WHITELIST=FALSE`. The JWT plugin is the only gate. |
 | "Set your in-game username to: <name>" | The client name is not the account name. Change it in the client, or in **Edit Profile**. |
 | mc-auth cannot connect to RCON. | Both containers must be on `server_default`. `RCON26_PASSWORD` must equal the game `RCON_PASSWORD`. |
 | mc-auth cannot write files. | Give `mc_auth_data` and `server26/data` to uid 1001. |

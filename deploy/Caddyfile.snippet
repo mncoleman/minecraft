@@ -2,11 +2,8 @@
 #
 # Before use, replace:
 #   minecraft.example.com   your panel host name
-#   __MC_FWD_SECRET__       the contents of server26/data/eagler_forwarding.secret
-# Example:
-#   sed -e "s/minecraft.example.com/minecraft.yourdomain.com/g" \
-#       -e "s/__MC_FWD_SECRET__/$(sudo cat server26/data/eagler_forwarding.secret)/" \
-#       deploy/Caddyfile.snippet
+#   the X-Eagler-Secret value   the contents of server26/data/eagler_forwarding.secret
+# README.md step 5.11 has the sed command.
 #
 # Append the result to /etc/caddy/Caddyfile, then run
 #   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy

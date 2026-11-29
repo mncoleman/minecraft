@@ -98,7 +98,8 @@ The `bun build` step stops the deploy if the image has an import or syntax error
 ### Homeland nether (2026-11-27)
 
 Multiverse-NetherPortals links the `homeland` portals to `homeland_nether`.
-On a new server, do these commands one time:
+This applies only to a server that has the `homeland` world. To set it up again,
+do these commands one time:
 
 ```bash
 docker exec mc-eagler26 rcon-cli "mv create homeland_nether nether"
