@@ -81,15 +81,10 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
   const here: ServerId | null = meOnline ? meOnline.server : null;
   // Everyone has access to every world, so every non-owned active world is listed.
   const others = listAllWorlds().filter((w) => w.status === "active" && on.has(w.server) && !mine.has(w.id) && !isLobby(w.mv_world_name));
-  // Privacy: non-admins only see friends, world co-members, and themselves online.
+  // Everyone sees everyone online (open server).
   const visible = me.admin ? null : visibleOnlineUsernames(me.sub);
   const online = visible ? onlineAll.filter((p) => visible.has(p.name.toLowerCase())) : onlineAll;
   const atUserCap = !me.admin && ownedWorldCount(me.sub) >= PER_USER_WORLD_CAP;
-
-  const memberRows = (w: World) =>
-    sharesForWorld(w.id).map((m) =>
-      `<tr><td>${esc(m.username)}</td><td style="text-align:right"><form method="post" action="/worlds/${w.id}/unshare" style="margin:0"><input type="hidden" name="grantee" value="${m.grantee_user_id}"/><button class="btn-danger">revoke</button></form></td></tr>`,
-    ).join("") || `<tr><td colspan="2" class="hint">no one yet — grant someone above</td></tr>`;
 
   const hopButton = (w: World) => {
     if (here && here !== w.server) {
@@ -106,30 +101,6 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       ${w.seed ? `<a class="pill" href="${mapUrl(w.seed, w.server)}" target="_blank" rel="noopener" title="Open the Chunkbase seed map${w.server === "18" ? " — set the version to Java 1.12" : ""}">${icon("map")} Map</a>` : ""}
       ${hopButton(w)}
     </span>`;
-
-  // Candidates the viewer may grant build access to for this world: admins/owner
-  // see all users; regular users see only their friends. Always excludes the
-  // owner and anyone already shared with.
-  const shareCandidates = (w: World): Array<{ id: string; username: string }> => {
-    const sharedIds = new Set(sharesForWorld(w.id).map((s) => s.grantee_user_id));
-    const pool = me.admin
-      ? (db.query("SELECT id, username FROM users ORDER BY username COLLATE NOCASE").all() as Array<{ id: string; username: string }>)
-      : listFriends(me.sub).map((f) => ({ id: f.id, username: f.username }));
-    return pool.filter((u) => u.id !== w.owner_user_id && !sharedIds.has(u.id));
-  };
-
-  const shareForm = (w: World) => {
-    const cands = shareCandidates(w);
-    if (!cands.length) {
-      return `<p class="hint" style="margin:.5rem 0 0">${me.admin
-        ? "No other users to grant access to yet."
-        : 'Add friends on the <a href="/friends">Friends</a> tab to share this world with them.'}</p>`;
-    }
-    return `<form method="post" action="/worlds/${w.id}/share" class="row">
-      <select name="username" required>${cands.map((u) => `<option value="${esc(u.username)}">${esc(u.username)}</option>`).join("")}</select>
-      <button class="btn-primary">Grant build access</button>
-    </form>`;
-  };
 
   // One world → a compact row card: name + edition, meta line, actions.
   const worldRow = (w: World, meta: string, title = esc(w.name)) => `<div class="world">
@@ -203,8 +174,8 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
           ? `<div class="card">${online.map(onlineRow).join("")}</div>`
           : me.admin
             ? '<div class="empty">No one is online right now. Hit <b>Play</b> to jump on.</div>'
-            : '<div class="empty">None of your friends are online right now. You only see friends and people you share a world with here. Add friends on the <a href="/friends">Friends</a> tab.</div>'}
-        <div class="card hint" style="margin-top:.8rem"><b style="color:var(--text)">What's a world?</b> A Minecraft map. <b style="color:var(--text)">Play</b> drops you in the <b style="color:var(--text)">Shared World</b>, which belongs to everyone. Create your own world for a space you own: it saves as you build, and everyone can visit.</div>
+            : '<div class="empty">No one else is online right now.</div>'}
+        <div class="card hint" style="margin-top:.8rem"><b style="color:var(--text)">What's a world?</b> A Minecraft map. <b style="color:var(--text)">Play</b> drops you in the <b style="color:var(--text)">Shared World</b>, which belongs to everyone. Create your own world for a space you own: it saves as you build, and everyone can visit and build there too.</div>
       </div>
       <div id="create">
         <h2>${icon("plus")} Create a world</h2>
@@ -560,7 +531,7 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
         "Teleports you to these coordinates in this world.")}
       <div class="card">
         <div class="cc-t">Teleport to a player</div>
-        <div>${playerRows || '<p class="hint" style="margin:0">No one here you can jump to yet (friends and people you share a world with show up).</p>'}</div>
+        <div>${playerRows || '<p class="hint" style="margin:0">No one here you can jump to yet (other players show up here when online).</p>'}</div>
         <p class="hint" style="margin:.2rem 0 0">Live if they're online, otherwise their last-known spot.</p>
       </div>
       ${card("Give item (to you)", `<input type="hidden" name="cmd" value="give"/>
@@ -949,7 +920,7 @@ export function mountWorlds(app: Hono): void {
         }
         case "tp_player": {
           const target = playerArg(form.target, w);
-          if (!m.admin && !visibleOnlineUsernames(m.sub).has(target.toLowerCase())) return back("err=" + encodeURIComponent("You can only jump to your friends and people you share a world with."));
+          if (!m.admin && !visibleOnlineUsernames(m.sub).has(target.toLowerCase())) return back("err=" + encodeURIComponent("That player isn't online."));
           const tuid = userByUsername(target)?.id ?? null; // stable id → name resolves live later
           const tOn = online.find((p) => p.name.toLowerCase() === target.toLowerCase());
           if (tOn) {

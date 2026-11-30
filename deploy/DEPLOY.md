@@ -165,3 +165,13 @@ To start it again:
 | mc-auth | Deploy the previous commit with the command above. |
 | 26 server | `cd server26 && docker compose down`. This keeps `server26/data`. Remove `RCON26_PASSWORD` from `auth/.env` and recreate mc-auth to hide 26. |
 | Direct game socket | Remove `COOKIE_DOMAIN` and `PLAY26_WS_URL` from `auth/.env`, recreate mc-auth, and set `wss://minecraft.mncoleman.com/26` in `clients/26/index.html`. The `/26` route on the panel host still works. |
+
+## Open worlds (2026-11-30)
+
+Every world is open to every player. On each boot, mc-auth sets
+`rg flag -w <world> __global__ passthrough allow` on every registered world, and
+new worlds are created with `allow`. The Friends tab and world sharing are gone
+from the panel and the MCP tools; everyone sees everyone online. The share and
+friend tables and routes still exist but nothing in the UI uses them. To lock
+worlds again, change `provisionWorld` and the boot step in `auth/src/worlds.ts`
+back to `deny`.

@@ -25,6 +25,9 @@ function userByUsername(name: string): User | null {
 
 // ── friendship queries ────────────────────────────────────────────────────────
 export function areFriends(a: string, b: string): boolean {
+  return true; // open server: everyone is everyone's friend (2026-11-30)
+}
+function areFriendsLegacy(a: string, b: string): boolean {
   const [x, y] = pair(a, b);
   return !!db.query("SELECT 1 FROM friendships WHERE user_a = ? AND user_b = ?").get(x, y);
 }
@@ -58,7 +61,14 @@ export function listFriendUsernames(userId: string): string[] {
  * themselves, their friends, and anyone they share a world with (co-owners and
  * co-members of any world they own or are a member of). Admins bypass this.
  */
-export function visibleOnlineUsernames(userId: string): Set<string> {
+export function visibleOnlineUsernames(_userId: string): Set<string> {
+  // Open server (owner's call, 2026-11-30): everyone is everyone's friend, so
+  // every player sees and can join everyone else.
+  return new Set((db.query("SELECT username FROM users").all() as Array<{ username: string }>).map((r) => r.username.toLowerCase()));
+}
+
+/** Pre-2026-11-30 rule (friends + world co-members), kept for reference only. */
+function visibleOnlineUsernamesLegacy(userId: string): Set<string> {
   const set = new Set<string>();
   const me = userById(userId);
   if (me) set.add(me.username.toLowerCase());
@@ -273,7 +283,10 @@ async function me(c: Context) {
 }
 
 export function mountFriends(app: Hono): void {
-  app.get("/friends", async (c) => {
+  // The Friends tab is gone (everyone is friends); old links land on Worlds.
+  app.get("/friends", (c) => c.redirect("/worlds"));
+  app.get("/friends/j/:code", (c) => c.redirect("/worlds"));
+  app.get("/friends-legacy", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
     return c.html(await friendsPage(m, c.req.query("newlink") ?? null, c.req.query("msg"), c.req.query("err")));

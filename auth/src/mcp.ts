@@ -14,7 +14,7 @@ import { setCookie } from "hono/cookie";
 import { signSession } from "./jwt.ts";
 import { getPresence, serverOfPlayer } from "./presence.ts";
 import { SERVERS, DEFAULT_SERVER, enabledServers, isEnabled, parseServer, serverLabel, type ServerId } from "./servers.ts";
-import { listFriends, incomingRequests, outgoingRequests, visibleOnlineUsernames } from "./friends.ts";
+import { visibleOnlineUsernames } from "./friends.ts";
 import { shell, icon, pageHead, tiles } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
 import { plugin } from "./buildapi.ts";
@@ -355,18 +355,13 @@ const TOOLS = [
   },
   {
     name: "list_worlds",
-    description: "Every world you can see on both servers (1.8 and 26): each server's lobby, worlds you own, worlds shared with you, and everyone else's — with server, owner, members, seed, a notes preview, and whether you can build there. Worlds never move between servers.",
+    description: "Every world you can see on both servers (1.8 and 26): each server's lobby, worlds you own and everyone else's — with server, owner, seed, a notes preview, and whether you can build there. Worlds never move between servers.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "create_world",
     description: "Create a new world owned by the player (same as the Worlds tab's Create). Optional seed (number or word).",
     inputSchema: { type: "object", properties: { name: { type: "string" }, seed: { type: "string" }, server: { ...serverProp, description: "Which server the world lives on (it stays there). Default: where the player is now, else 26 if set up." } }, required: ["name"] },
-  },
-  {
-    name: "share_world",
-    description: "Give a player build access to a world the player owns (unshare:true takes it away).",
-    inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, username: { type: "string" }, unshare: { type: "boolean" } }, required: ["world", "username"] },
   },
   {
     name: "hop",
@@ -382,11 +377,6 @@ const TOOLS = [
     name: "manage_place",
     description: "Rename, move or delete one of the player's saved places (save_place creates). Match by current name.",
     inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, name: { type: "string" }, new_name: { type: "string" }, pos: vec3, delete: { type: "boolean" } }, required: ["world", "name"] },
-  },
-  {
-    name: "friends",
-    description: "action 'list' (friends + pending requests), 'add' (send a request, or accept theirs), 'remove', 'decline' (an incoming request) or 'cancel' (your outgoing request).",
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "remove", "decline", "cancel"] }, username: { type: "string" } }, required: ["action"] },
   },
   {
     name: "command_center",
@@ -414,7 +404,7 @@ You have a visible body in the game — a player named "Claude" (gold helmet, go
 Axes: x increases EAST, z increases SOUTH, y is up (ground is usually y 60-80 on 1.8; on 26 it varies more, always scan). Yaw 0 = facing south, 90 = west, 180 = north, 270 = east.
 For any minecart line, use plan_rail then build_rail — never hand-place track.
 Keep the panel's Map tab current with the map tool: whenever you finish building or changing a wall, tower, gate, building, passage (secret: true for hidden ones), rail line or an area with floors, add or update it there, and mark planned work and keep-clear zones. Mark hidden passages secret: true (labelled as secret on the map).
-You can also do everything the player can in the panel: list_worlds, create_world, share_world, hop, notes, save_place/manage_place, friends, command_center, container (fill dispensers/chests), and read_chat (plus a live chat feed — see read_chat).
+You can also do everything the player can in the panel: list_worlds, create_world, hop, notes, save_place/manage_place, command_center, container (fill dispensers/chests), and read_chat (plus a live chat feed — see read_chat).
 Workflow that works: (1) get_status to see which server and world the player is in and which worlds you may build in; (2) resolve named places with list_places (or run_command: on 1.8 'execute <player> ~ ~ ~ locate Village', on 26 'execute as <player> at @s run minecraft:locate structure #minecraft:village' (use the minecraft: prefix — a plugin shadows bare locate)); (3) scan heightmap over the area to find the real ground y — never guess; (4) build in stages with clear labels; (5) scan blocks to verify each stage, fix with another build or undo. Tell the player in chat (say) what you're doing.
 Minecarts: rails need a solid block under them; max grade is 1 up per 1 across (1.8: rail data 2-5 ramps; 26: shape=ascending_east|west|north|south); powered rails ("golden_rail") only push when powered — put a redstone_block or redstone_torch under/next to them; one source powers up to 8 rails each way. Flat track: a powered rail every ~30 blocks keeps full speed; uphill: every 2-4 blocks. Unpowered powered rails BRAKE carts. Put a solid stop block at track ends; a station = powered rail against the stop block with a button or redstone_block. Powered rails can't curve; curves use plain rails.`;
 
@@ -447,7 +437,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       }
       case "get_status": {
         const target = a?.player ? String(a.player) : u.username;
-        if (!canSeePlayer(u, target)) return fail(`You can only look up yourself, your friends, and people you share a world with.`);
+        if (!canSeePlayer(u, target)) return fail(`No player called ${target}.`);
         const where = await serverOfPlayer(target);
         const srv: ServerId = a?.server ? await resolveServer(u, a) : (where?.server ?? await resolveServer(u, a));
         const st = await plugin("/player", { name: target }, 30000, srv);
@@ -592,19 +582,9 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const r = await asPlayer(u, "/worlds/create", { name: String(a?.name ?? ""), seed: a?.seed ? String(a.seed) : undefined, server: srv });
         return r.ok ? ok(r.message) : fail(r.message);
       }
-      case "share_world": {
-        const mv = worldArg(a);
-        const w = worldOf(mv, await resolveServer(u, a, mv));
-        const target = userByName(a?.username);
-        if (!target) return fail(`No player called '${a?.username}'.`);
-        const r = a?.unshare
-          ? await asPlayer(u, `/worlds/${w.id}/unshare`, { grantee: target.id })
-          : await asPlayer(u, `/worlds/${w.id}/share`, { username: target.username });
-        return r.ok ? ok(r.message) : fail(r.message);
-      }
       case "hop": {
         if (a?.to_player) {
-          if (!canSeePlayer(u, String(a.to_player))) return fail(`You can only join your friends and people you share a world with.`);
+          if (!canSeePlayer(u, String(a.to_player))) return fail(`${a.to_player} isn't online.`);
           const p = (await getPresence()).find((x) => x.name.toLowerCase() === String(a.to_player).toLowerCase());
           if (!p) return fail(`${a.to_player} isn't online.`);
           const r = await asPlayer(u, "/worlds/hop-to", { mv: p.world, server: p.server });
@@ -640,35 +620,6 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const r = await asPlayer(u, `/worlds/${w.id}/saveloc/${hit.id}`, { name: String(a?.new_name || hit.name), world: w.mv_world_name, x: pos[0], y: pos[1], z: pos[2] });
         return r.ok ? ok(r.message) : fail(r.message);
       }
-      case "friends": {
-        const act = String(a?.action ?? "list");
-        if (act === "list") {
-          return ok({
-            friends: listFriends(u.id).map((f) => f.username),
-            incoming_requests: incomingRequests(u.id).map((r) => r.from_username),
-            outgoing_requests: outgoingRequests(u.id).map((r) => r.to_username || "(friend link)"),
-          });
-        }
-        const target = userByName(a?.username);
-        if (!target) return fail(`No player called '${a?.username}'.`);
-        if (act === "add") {
-          const inc = incomingRequests(u.id).find((r) => r.from_username.toLowerCase() === target.username.toLowerCase());
-          const r = inc ? await asPlayer(u, `/friends/j/${inc.code}`, {}) : await asPlayer(u, "/friends/request", { username: target.username });
-          return r.ok ? ok(r.message) : fail(r.message);
-        }
-        if (act === "remove") { const r = await asPlayer(u, "/friends/remove", { id: target.id }); return r.ok ? ok(r.message) : fail(r.message); }
-        if (act === "decline") {
-          const inc = incomingRequests(u.id).find((r) => r.from_username.toLowerCase() === target.username.toLowerCase());
-          if (!inc) return fail(`No incoming request from ${target.username}.`);
-          const r = await asPlayer(u, `/friends/requests/${inc.id}/decline`, {}); return r.ok ? ok(r.message) : fail(r.message);
-        }
-        if (act === "cancel") {
-          const out = outgoingRequests(u.id).find((r) => (r.to_username || "").toLowerCase() === target.username.toLowerCase());
-          if (!out) return fail(`No outgoing request to ${target.username}.`);
-          const r = await asPlayer(u, `/friends/requests/${out.id}/cancel`, {}); return r.ok ? ok(r.message) : fail(r.message);
-        }
-        return fail("action: list | add | remove | decline | cancel");
-      }
       case "command_center": {
         const mv = worldArg(a);
         const w = worldOf(mv, await resolveServer(u, a, mv));
@@ -690,7 +641,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       case "avatar": {
         const action = String(a?.action ?? "status");
         const player = String(a?.player || u.username);
-        if (!canSeePlayer(u, player)) return fail(`The avatar can only follow you, your friends, or people you share a world with.`);
+        if (!canSeePlayer(u, player)) return fail(`${player} isn't online.`);
         let world = a?.world ? worldArg(a) : undefined;
         // The avatar lives on whichever server the player (or the given world) is on.
         const where = await serverOfPlayer(player);
@@ -901,7 +852,7 @@ export function mountMcp(app: Hono): void {
         <div class="card"><b>${icon("pickaxe")} Build</b><div class="hint">Scans the ground, places blocks in batches, then checks its work. Every build can be undone.</div></div>
         <div class="card"><b>${icon("map")} Cart lines</b><div class="hint">Plans whole rail lines with tunnels, bridges, powered rails and stations.</div></div>
         <div class="card"><b>${icon("message")} Chat in game</b><div class="hint">Shows up as a player called Claude with a gold helmet and talks to you in chat.</div></div>
-        <div class="card"><b>${icon("globe")} Worlds &amp; friends</b><div class="hint">Creates worlds, hops you around, saves places, manages friend requests.</div></div>
+        <div class="card"><b>${icon("globe")} Worlds</b><div class="hint">Creates worlds, hops you around and saves places.</div></div>
       </div>
       </div>
       <div>

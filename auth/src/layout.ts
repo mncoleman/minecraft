@@ -3,7 +3,6 @@
 // every server-rendered page uses. Home (/) is rendered here too, so the static
 // clients/index.html is no longer the Play page.
 
-import { pendingFriendRequestCount } from "./db.ts";
 import { multiServer, type ServerId } from "./servers.ts";
 
 export function esc(s: string): string {
@@ -433,12 +432,8 @@ export function shell(o: ShellOpts): string {
   const tab = (id: string, href: string, label: string, ic: string, key?: string) =>
     `<a class="tab${o.active === id ? " active" : ""}" href="${href}"${o.active === id ? ' aria-current="page"' : ""}${key ? ` title="Shortcut: ${key}"` : ""}>${icon(ic)}<span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</a>`;
   // Pulsing dot on the Friends tab when the viewer has pending incoming requests.
-  const friendReqs = pendingFriendRequestCount(o.username);
-  const friendsLabel = "Friends" + (friendReqs > 0
-    ? ' <span class="dot on pulse" title="You have new friend requests" style="margin:0 0 0 .35rem"></span>'
-    : "");
   // Single-key nav shortcuts (ignored while typing). 'a' only for admins.
-  const navKeys: Record<string, string> = { w: "/worlds", m: "/map", t: "/command", f: "/friends", c: "/claude", g: "/help", b: "/feedback", p: "/profile", y: "/", k: "/packs" };
+  const navKeys: Record<string, string> = { w: "/worlds", m: "/map", t: "/command", c: "/claude", g: "/help", b: "/feedback", p: "/profile", y: "/", k: "/packs" };
   if (o.admin) navKeys.a = "/admin";
   Object.assign(navKeys, o.keys || {});
   return `<!doctype html><html lang="en"><head>
@@ -454,7 +449,6 @@ export function shell(o: ShellOpts): string {
     ${tab("worlds", "/worlds", "Worlds", "globe", "W")}
     ${tab("map", "/map", "Map", "map", "M")}
     ${tab("command", "/command", "Command", "terminal", "T")}
-    ${tab("friends", "/friends", friendsLabel, "users", "F")}
     ${tab("claude", "/claude", "Claude", "sparkles", "C")}
     ${tab("packs", "/packs", "Packs", "activity", "K")}
     <div class="sect">Help</div>

@@ -57,7 +57,7 @@ const FAQS: { q: string; a: string }[] = [
   { q: "What is a world?", a: "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Shared World. You can visit any world from the Worlds tab." },
   { q: "How do I get my own world instead of the Shared World?", a: "Open the Worlds tab and create a world. Your builds there save automatically." },
   { q: "Is there a map of my world?", a: "Yes: the Map tab draws each world from its save in Minecraft map colours, with walls, buildings and places on top. Areas like the fortress open floor by floor, with every lever, wire and lamp. Hit Render now on a world that has no map yet." },
-  { q: "How do I let a friend build in my world?", a: "Add them on the Friends tab, then use the share control on your world (Worlds tab) to grant them build access." },
+  { q: "Can other people build in my world?", a: "Yes. Every world is open: anyone on the server can visit and build in it, the same way you can in theirs." },
   { q: "Why can I not craft a crossbow, a shield, or some other newer item?", a: "Because this is the 1.8 version of Minecraft, and those were added later. See the version section above for what is and is not in this version." },
   { q: "The game feels slow. What can I do?", a: "Lower Render Distance under Options, then Video Settings, and play in a desktop browser for the best speed." },
 ];
@@ -92,7 +92,7 @@ function page(username: string, isAdmin: boolean): string {
         ? `Server address, only if the game ever asks: <code>wss://minecraft.mncoleman.com</code> for 1.8, <code>wss://play.minecraft.mncoleman.com/26</code> for 26.`
         : `Server address, only if the game ever asks: <code>wss://play.minecraft.mncoleman.com/26</code>. ${WORLD_EXPLAINER}`,
     })}
-    <div class="stats">${[["Y", "Play", "/"], ["W", "Worlds", "/worlds"], ["F", "Friends", "/friends"], ["C", "Claude", "/claude"], ["B", "Feedback", "/feedback"], ["P", "Profile", "/profile"]]
+    <div class="stats">${[["Y", "Play", "/"], ["W", "Worlds", "/worlds"], ["C", "Claude", "/claude"], ["B", "Feedback", "/feedback"], ["P", "Profile", "/profile"]]
       .map(([k, l, h]) => `<a class="tile" href="${h}" style="color:inherit"><div class="k">Shortcut</div><div class="v">${k}</div><div class="f">${l}</div></a>`).join("")}</div>
 
     <h2>Welcome: how this server works</h2>
@@ -100,8 +100,8 @@ function page(username: string, isAdmin: boolean): string {
       <p style="margin:.1rem 0 .8rem">This isn't a normal Minecraft server — it runs in your browser and ties the game to your account here. Two things are different from anywhere else you've played, and getting them right makes everything else just work:</p>
       <ul style="margin:0;padding-left:1.2rem">
         <li style="margin:.45rem 0"><b>Set your in-game name to <code>${esc(username)}</code>.</b> Your worlds, builds and permissions are all stored against your account name. The first time you play, open <b>Edit Profile</b> on the title screen and set your username to exactly <code>${esc(username)}</code> (it's case-sensitive). If it doesn't match, the server kicks you with a reminder — that's the system protecting your stuff, not a bug.</li>
-        <li style="margin:.45rem 0"><b>Keep this panel open in a second tab.</b> The game runs in its own tab with no menus for hopping worlds, teleporting, or sharing. Those controls live <em>here</em> — on the <a href="/worlds">Worlds</a> tab (press <code>W</code>). So play in one tab, and switch to this tab whenever you want to jump to a world, go to a friend, or manage access. Both tabs share the same login.</li>
-        <li style="margin:.45rem 0"><b>Make your own world, and add friends.</b> You start in the <b>Shared World</b>. To get your own private space, open the <a href="/worlds">Worlds</a> tab and <b>Create a world</b> — your builds there save automatically. Add people on the <a href="/friends">Friends</a> tab (press <code>F</code>): friends can see when each other are online and jump straight to one another.</li>
+        <li style="margin:.45rem 0"><b>Keep this panel open in a second tab.</b> The game runs in its own tab with no menus for hopping worlds, teleporting, or sharing. Those controls live <em>here</em> — on the <a href="/worlds">Worlds</a> tab (press <code>W</code>). So play in one tab, and switch to this tab whenever you want to jump to a world or to another player. Both tabs share the same login.</li>
+        <li style="margin:.45rem 0"><b>Make your own world.</b> You start in the <b>Shared World</b>. Open the <a href="/worlds">Worlds</a> tab and <b>Create a world</b> for a space you own; your builds there save automatically. Every world is open: anyone can visit and build, and you can see who's online and jump to them from Worlds.</li>
       </ul>
       <p class="hint" style="margin:.8rem 0 0">New to Minecraft itself? The movement, commands and tips below cover the basics, and there are links to full references at the bottom.</p>
     </div>

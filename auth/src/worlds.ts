@@ -272,7 +272,7 @@ export async function provisionWorld(mv: string, ownerUsername: string, srv: Ser
     // Admins can ENTER every world (to view members' builds). Entry only: no
     // WorldGuard membership, so they can't build there unless shared.
     ...adminUsernames().map((a) => `lp user ${offlineUuid(a)} permission set multiverse.access.${mv} true`),
-    `rg flag -w ${mv} __global__ passthrough deny`,   // build only for members/owners
+    `rg flag -w ${mv} __global__ passthrough allow`,  // open server: everyone builds everywhere (2026-11-30)
     `rg addowner -w ${mv} __global__ ${o}`,           // owner can always build
     `lp user ${o} permission set multiverse.access.${mv} true`, // owner can enter
     ...ownerCommandGrants(o, mv),                     // world-scoped op-like commands
@@ -653,6 +653,11 @@ export function bootstrapWorlds(): void {
       insertWorld({ id: randomUUID(), name: srv === "18" || !multiServer() ? "Lobby" : "Lobby (26)", mv_world_name: LOBBY_MV, owner_user_id: owner.id, world_type: "normal", seed: null, source: "import", status: "active", server: srv });
       console.log(`seeded world: ${LOBBY_MV} on ${SERVERS[srv].label} (lobby, open to all)`);
     }
+    // Open server (owner's call, 2026-11-30): every world is buildable by everyone.
+    // Re-assert on boot so worlds made before the change (passthrough deny) open up.
+    const open = (db.query("SELECT mv_world_name FROM worlds WHERE status='active' AND server = ?").all(srv) as Array<{ mv_world_name: string }>)
+      .filter((w) => !isLobby(w.mv_world_name)).map((w) => `rg flag -w ${w.mv_world_name} __global__ passthrough allow`);
+    if (open.length) void rconAll(open, srv).catch((e) => console.error("open worlds:", e));
     // Keep the lobby's name in step with how many servers run ("Lobby (26)" only beside 1.8).
     const want = srv === "18" || !multiServer() ? "Lobby" : "Lobby (26)";
     db.run("UPDATE worlds SET name = ? WHERE mv_world_name = ? AND server = ? AND name IN ('Lobby', 'Lobby (26)') AND name != ?", [want, LOBBY_MV, srv, want]);

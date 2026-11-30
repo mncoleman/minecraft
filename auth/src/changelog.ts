@@ -21,10 +21,11 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     date: "2026-11-30",
-    title: "Simpler Play and Worlds pages",
+    title: "One server, open worlds, no friend lists",
     items: [
       "There's one server now, so the panel just says Play. The \"26\" labels are gone.",
       "The Worlds tab and the guide explain what a world is: its own separate map with its own builds. Everyone starts in the Shared World, and you can make your own.",
+      "Every world is now open in the game too: anyone can build in any world. No more sharing, and the Friends tab is gone because everyone is everyone's friend. See who's online and jump to them from Worlds.",
       "New Torch Bow: type /torchbow (or /torchbow crossbow) in the game. Each shot uses a torch and places it where the arrow lands.",
     ],
   },
@@ -196,12 +197,12 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
     ${pageHead({
       eyebrow: "Command center",
       title: `Hi, ${esc(me.username)}`,
-      sub: multi ? "Pick a server and hit Play. Your worlds, friends and Claude are one key away." : "Hit Play to jump in. Your worlds, friends and Claude are one key away.",
+      sub: multi ? "Pick a server and hit Play. Your worlds and Claude are one key away." : "Hit Play to jump in. Your worlds and Claude are one key away.",
       actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/claude">${icon("sparkles")} Claude</a>`,
     })}
     ${tiles([
       ...servers.map((s): Tile => ({ k: multi ? `Online · ${serverLabel(s)}` : "Online now", v: onCount(s), f: multi ? `${worldsOn(s)} worlds on ${serverLabel(s)}` : `${worldsOn(s)} worlds`, tone: s, icon: "activity" })),
-      { k: "Friends online", v: friendsOn.length, f: friendsOn.length ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "") : `<a href="/friends">Add friends →</a>`, icon: "users" },
+      { k: "Others online", v: friendsOn.length, f: friendsOn.length ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "") : "no one else right now", icon: "users" },
       { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : `<a href="/worlds#create">Create one →</a>`, tone: "acc", icon: "globe" },
     ])}
     <div class="cols-3">
@@ -211,7 +212,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
           <li>Click <b>Play</b>: the game opens in a new tab and connects you automatically (no menus).${multi ? " Each server has its own worlds." : ""}</li>
           <li><b>What's a world?</b> ${WORLD_EXPLAINER}</li>
           <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
-          <li>Use <a href="/worlds">Worlds</a> to <b>Hop in</b> to a world or <b>Join</b> a friend who's online.</li>
+          <li>Use <a href="/worlds">Worlds</a> to <b>Hop in</b> to a world or <b>Join</b> anyone who's online.</li>
           <li>Want help building? Connect <a href="/claude">Claude</a> and ask for a castle, a cart line, anything.</li>
         </ol><p class="hint" style="margin:.7rem 0 0">New here? Read the <a href="/help">guide →</a></p>`)}
       </div>

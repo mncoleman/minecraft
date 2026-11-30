@@ -111,4 +111,4 @@ export function theServer(id: ServerId): string {
 
 /** One plain sentence explaining what a world is, shown on Home and Worlds. */
 export const WORLD_EXPLAINER =
-  "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Shared World. Create your own world to build privately, then share it with friends.";
+  "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Shared World. Anyone can visit and build in any world, and you can create your own.";

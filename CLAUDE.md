@@ -2,7 +2,8 @@
 
 Private, browser-based Minecraft (Eaglercraft) server + web panel, live at
 **minecraft.mncoleman.com**. The panel (`auth/`, a Bun + Hono service) handles
-login, worlds, friends, and feedback; the game runs in a separate hardened
+login, worlds, and feedback (every world is open to every player; there are no
+friend lists or sharing since 2026-11-30); the game runs in a separate hardened
 container. See `README.md` for the full architecture and `deploy/DEPLOY.md` for
 the deploy/rollback runbook.
 
