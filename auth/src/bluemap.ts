@@ -173,6 +173,57 @@ export function startBlueMapSync(): void {
   setInterval(tick, 10 * 60 * 1000);
 }
 
+// ── 3D render status (parsed from BlueMap's own /bluemap and /bluemap maps) ──
+export interface Bm3dStatus {
+  /** ready: fully rendered · rendering · queued (waiting behind another map) ·
+   *  stopped/paused: BlueMap's render threads aren't running · frozen ·
+   *  missing: not loaded on BlueMap yet · unknown: couldn't ask */
+  state: "ready" | "rendering" | "queued" | "stopped" | "paused" | "frozen" | "missing" | "unknown";
+  progress?: number; eta?: string; region?: string; tasks?: number; behind?: string; thread?: string; checked_at: number;
+}
+let bmRawCache: { at: number; status: string; maps: string } | null = null;
+const clean = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").replace(/§[0-9a-fk-orx]/gi, "");
+async function bmRaw(): Promise<{ status: string; maps: string } | null> {
+  if (bmRawCache && Date.now() - bmRawCache.at < 8000) return bmRawCache;
+  try {
+    const [status, maps] = [clean(await rcon("bluemap", 6000, SRV)), clean(await rcon("bluemap maps", 6000, SRV))];
+    bmRawCache = { at: Date.now(), status, maps };
+    return bmRawCache;
+  } catch { return null; }
+}
+/** Where a world's 3D map is: done, rendering (with % and time left), queued, or why not. */
+export async function blueMapStatus(mv: string): Promise<Bm3dStatus> {
+  const at = Date.now();
+  const raw = await bmRaw();
+  if (!raw) return { state: "unknown", checked_at: at };
+  const thread = /render-threads? (?:is|are) (running|paused|stopped)/.exec(raw.status)?.[1];
+  const cur = /map (\S+) is currently being (?:updated|purged)/.exec(raw.status)?.[1];
+  // "bluemap maps": a header line per map ("⛏ name" / "✔ name"), then ├/└ detail lines.
+  const blocks = new Map<string, string>();
+  let name: string | null = null;
+  for (const line of raw.maps.split("\n")) {
+    const h = /^\s*\S+\s+([A-Za-z0-9_-]+)\s*$/.exec(line);
+    if (h && !/^\s*[├└]/.test(line)) { name = h[1]; blocks.set(name, ""); continue; }
+    if (name) blocks.set(name, blocks.get(name) + " " + line.trim());
+  }
+  if (!blocks.has(mv)) return { state: "missing", thread, checked_at: at };
+  const d = blocks.get(mv) || "";
+  const out: Bm3dStatus = { state: "ready", thread, checked_at: at };
+  const tasks = /has (\d+) pending tasks?/.exec(d);
+  if (tasks) out.tasks = Number(tasks[1]);
+  const pct = /being updated: ([\d.]+)%/.exec(d);
+  if (pct) {
+    out.state = "rendering"; out.progress = Number(pct[1]);
+    if (cur === mv) {
+      out.eta = /remaining time: ([^\n]+)/.exec(raw.status)?.[1]?.trim();
+      out.region = /updating region \(([^)]+)\)/.exec(raw.status)?.[1];
+    }
+  } else if (/frozen/.test(d)) out.state = "frozen";
+  else if (/pending/.test(d) || (out.tasks ?? 0) > 0) { out.state = "queued"; if (cur && cur !== mv) out.behind = cur; }
+  if (out.state !== "ready" && (thread === "stopped" || thread === "paused")) out.state = thread;
+  return out;
+}
+
 // ── is a world on BlueMap yet? (settings.json lists the loaded maps) ─────────
 let settingsCache: { at: number; maps: string[] } | null = null;
 export async function blueMapMaps(): Promise<string[]> {

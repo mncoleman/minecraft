@@ -141,6 +141,27 @@ let featureListener: FeatureListener | null = null;
 export function setFeatureListener(fn: FeatureListener): void { featureListener = fn; }
 let blueMapProbe: (() => Promise<string[]>) | null = null;
 export function setBlueMapProbe(fn: () => Promise<string[]>): void { blueMapProbe = fn; }
+let blueMapStatusProbe: ((mv: string) => Promise<unknown>) | null = null;
+export function setBlueMapStatusProbe(fn: (mv: string) => Promise<unknown>): void { blueMapStatusProbe = fn; }
+
+/** Top-down render state for the status chip: queue place and a time estimate
+ *  from the last render's seconds per region. */
+function map2dStatus(srv: ServerId, mv: string): Record<string, unknown> | null {
+  const ms = mapWorld(srv, mv);
+  if (!ms) return null;
+  const man = manifest(srv, mv);
+  const key = `${srv}/${mv}`;
+  const qi = queue.findIndex((j) => `${j.srv}/${j.mv}` === key);
+  let secPerRegion: number | null = null;
+  try { const s = JSON.parse(ms.summary || "null"); if (s && s.rendered > 0 && s.seconds > 0) secPerRegion = s.seconds / s.rendered; } catch { /* old row */ }
+  const pending = man?.pending ?? 0;
+  return {
+    status: running === key ? "rendering" : ms.status, rendered_at: man?.rendered_at ?? ms.rendered_at, requested_at: ms.requested_at,
+    pending, queue_pos: qi >= 0 ? qi + 1 : 0, ahead: qi >= 0 && running && running !== key ? running.split("/")[1] : null,
+    eta_s: secPerRegion && pending ? Math.round(secPerRegion * pending) : null,
+    error: /^error/.test(ms.status) ? ms.status.replace(/^error:?\s*/, "") : null,
+  };
+}
 function logUpdate(f: { id: string; slug: string; server: string; world: string; secret: boolean }, action: string, title: string, what: string, actor: string | null) {
   try { featureListener?.(f.server as ServerId, f.world, f.secret); } catch { /* best effort */ }
   db.run("INSERT INTO map_updates (server, world, feature_id, slug, action, title, what, actor, secret, at) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -785,14 +806,18 @@ export function mountMap(app: Hono): void {
     ${worldSelect({ srv, mv })}
     <div class="mp-status" id="mp-status">Loading…</div>
     <button type="button" class="mpf-btn" id="mp-view" hidden aria-pressed="false">Top-down</button>
+    <button type="button" class="mpf-btn" id="mp-clean" hidden title="Hide the panel's cards and bars and use BlueMap's own controls">Clean view</button>
     <button type="button" class="mpf-btn" id="mp-render">Render now</button>
     <button type="button" class="mpf-btn" id="mpf-cards" aria-pressed="false">Hide cards</button>
     <button type="button" class="mpf-btn mpf-q" id="mp-help-btn" aria-label="How to use the map" title="How to use the map">?</button>
   </div>
+  <div class="mp-3dmsg" id="mp-3dmsg" role="status" aria-live="polite"></div>
+  <button type="button" class="mpf-btn mp-clean-exit" id="mp-clean-exit" title="Bring back the panel's search, status and cards">Show panel</button>
   <div class="mpf-col mpf-left">
     ${mapCard("help", "How to use", `<div class="mp-help">
 <p><b>Move</b> Drag to pan (one finger on a phone). Scroll or pinch to zoom. <span class="k">+</span> <span class="k">−</span> zoom and <span class="k">⤢</span> fits everything.</p>
-<p><b>3D and top-down</b> The <span class="k">3D</span> / <span class="k">Top-down</span> button switches view. In 3D, drag to move, right-drag or two fingers to turn and tilt. Its bar at the bottom left: <span class="k">☰</span> menu (marker sets on and off, settings, flat or free-flight views), view buttons, and your position.</p>
+<p><b>3D and top-down</b> The <span class="k">3D</span> / <span class="k">Top-down</span> button switches view. In 3D, drag to move, right-drag or two fingers to turn and tilt. Its bar at the bottom left: <span class="k">☰</span> menu (marker sets on and off, settings, flat or free-flight views), view buttons, and your position. <span class="k">Clean view</span> hides this panel's cards and bars and puts BlueMap's own controls back in their usual place; <span class="k">Show panel</span> brings them back.</p>
+<p><b>Status</b> The box next to the world name says how far each view has rendered. In 3D it shows BlueMap's progress and time left, or why it isn't rendering (queued behind another world, or the renderer is stopped). Hover it for both views.</p>
 <p><b>Search</b> The box at the top (press <span class="k">/</span>) finds gates, levers, towers, areas and your places by name or kind: try <i>north gate lever</i> or just <i>lever</i>. Coordinates like <code>310 146</code> or <code>310 78 146</code> jump there.</p>
 <p><b>Select</b> Click any marker to show it in <i>Selected</i>: <i>Teleport here</i> (you must be in the game on that server), <i>Save as place</i>, and for areas <i>Open floor plans and power</i>.</p>
 <p><b>Layers</b> Gates, buildings and places show at first. Towers, controls, rails, planned work and keep-clear zones say <i>Auto</i>: they appear once you zoom in close; click a layer to switch it On or Off for good. Numbered bubbles are several markers close together: click one to zoom in. In 3D, use the ☰ menu.</p>
@@ -879,8 +904,11 @@ export function mountMap(app: Hono): void {
     const man = manifest(srv, mv);
     const updates = recentUpdates(srv, mv, priv, 12);
     const bm = srv === "26" && blueMapProbe ? (await blueMapProbe()).includes(mv) : false;
+    const bm3d = srv === "26" && blueMapStatusProbe ? await blueMapStatusProbe(mv).catch(() => null) : null;
     return c.json({
       bluemap: bm,
+      bluemap3d: bm3d,
+      map2d: map2dStatus(srv, mv),
       world: { id: w.id, name: w.name, mv, server: srv, serverLabel: serverLabel(srv) },
       privileged: isPriv,
       map: ms ? {
@@ -895,6 +923,15 @@ export function mountMap(app: Hono): void {
       places: listSavedLocations(v.sub, srv, mv).map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, z: p.z })),
       updates: updates.map((u) => ({ ...u, feature: u.feature_id })),
     }, 200, NO_STORE);
+  });
+  // Light poll for the status chips (no features, no tiles).
+  app.get("/map/api/:srv/:world/status", async (c) => {
+    const v = await viewer(c); if (!v) return jsonErr(c, 401, "Sign in first.");
+    const ww = worldFromParams(c);
+    if (!ww) return jsonErr(c, 404, "Unknown world.");
+    const { srv, mv } = ww;
+    const bm3d = srv === "26" && blueMapStatusProbe ? await blueMapStatusProbe(mv).catch(() => null) : null;
+    return c.json({ map2d: map2dStatus(srv, mv), bluemap3d: bm3d }, 200, NO_STORE);
   });
   app.post("/map/api/:srv/:world/render", async (c) => {
     const v = await viewer(c); if (!v) return jsonErr(c, 401, "Sign in first.");

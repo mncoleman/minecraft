@@ -186,7 +186,7 @@
     function colorOf(f) { return f.secret ? SECRET : (KIND[f.kind] || KIND.place)[0]; }
 
     // ── 3D view (BlueMap, proxied at /map/3d/) over the same cards ──
-    var view = null, frame = null;
+    var view = null, frame = null, bmStyle = null, clean = false;
     function setView(v) {
       view = v;
       try { localStorage.setItem('mp-view:' + B.srv + '/' + B.mv, v); } catch (e) { /* private mode */ }
@@ -202,11 +202,11 @@
             var d = frame.contentDocument, st = d.createElement('style'), lastPop = null;
             // BlueMap's own control bar moves to the bottom, clear of the floating cards.
             st.textContent = '#app .control-bar{top:auto!important;bottom:8px!important;left:8px!important;right:56px!important}.bm-marker-poi-label{width:max-content;max-width:280px;white-space:normal}';
-            d.head.appendChild(st);
+            d.head.appendChild(st); bmStyle = st; st.disabled = clean;
             // Marker details carry data-mp-f=<feature id>: a click on a marker (POI) or a
             // line/area popup shows that feature in the Selected card.
             var pickSlug = function (slug) {
-              if (!slug || !data) return;
+              if (!slug || !data || clean) return;   // clean view: BlueMap's own popups only
               data.features.forEach(function (f) { if (f.slug === slug) { selId = f.id; renderSel(); openCard('sel'); } });
             };
             d.addEventListener('click', function (e) {
@@ -225,12 +225,29 @@
       }
       if (frame) frame.hidden = !three;
       $('mpf').classList.toggle('three', three);
+      $('mp-clean').hidden = !three;
+      applyClean();
+      renderStatus3d();
       var b = $('mp-view'); b.hidden = !data || !data.bluemap;
       b.textContent = three ? 'Top-down' : '3D';
       b.setAttribute('aria-label', three ? 'Switch to the top-down map' : 'Switch to the 3D map');
       if (!three) setTimeout(function () { map.invalidateSize(); }, 50);
     }
     $('mp-view').addEventListener('click', function () { setView(view === '3d' ? '2d' : '3d'); });
+    // Clean view: only BlueMap on screen, with its controls in their native place.
+    try { clean = localStorage.getItem('mp-clean') === '1'; } catch (e) { /* private mode */ }
+    function applyClean() {
+      $('mpf').classList.toggle('clean', clean);
+      if (bmStyle) bmStyle.disabled = clean;
+    }
+    function setClean(on) {
+      clean = on;
+      try { localStorage.setItem('mp-clean', on ? '1' : '0'); } catch (e) { /* private mode */ }
+      applyClean();
+      if (!on) renderStatus3d();
+    }
+    $('mp-clean').addEventListener('click', function () { setClean(true); });
+    $('mp-clean-exit').addEventListener('click', function () { setClean(false); });
     function fly(x, y, z, dist) {
       if (view !== '3d' || !frame) return false;
       try { frame.contentWindow.location.hash = B.mv + ':' + (x + 0.5) + ':' + (y == null ? 80 : y) + ':' + (z + 0.5) + ':' + (dist || 120) + ':0:0.9:0:0:perspective'; return true; } catch (e) { return false; }
@@ -254,19 +271,83 @@
       var b = data.map && data.map.bounds;
       if (b) { map.fitBounds([P(b.x0, b.z0), P(b.x1 + 1, b.z1 + 1)], pad); fitted = true; }
     }
+    function fmtSecs(n) { if (n < 90) return n + ' s'; var m = Math.round(n / 60); return m < 90 ? m + ' min' : (Math.round(m / 6) / 10) + ' h'; }
+    function busy2d(m) { return !!m && (m.status === 'queued' || m.status === 'rendering' || m.status === 'partial' || m.pending > 0); }
+    function busy3d(b) { return !!b && (b.state === 'rendering' || b.state === 'queued' || b.state === 'missing' || b.state === 'unknown'); }
+    function status2d() {
+      var m = data.map2d || data.map;
+      if (!m) return { t: 'Top-down: not mapped yet', busy: false };
+      if (m.status === 'queued' && m.queue_pos) return { t: 'Top-down: queued' + (m.ahead ? ' behind ' + m.ahead : '') + (m.queue_pos > 1 ? ' (' + m.queue_pos + ' in line)' : ''), busy: true };
+      if (busy2d(m)) return { t: 'Top-down: rendering' + (m.pending ? ' · ' + m.pending + ' regions left' : '') + (m.eta_s ? ' · about ' + fmtSecs(m.eta_s) : ''), busy: true };
+      if (/^error/.test(m.status)) return { t: 'Top-down: last render failed' + (m.error ? ' (' + m.error + ')' : '') + ' · ' + ago(m.rendered_at), err: true };
+      return { t: 'Top-down: from the world save · ' + ago(m.rendered_at) };
+    }
+    function status3d() {
+      var b = data.bluemap3d;
+      if (!b) return data.bluemap ? { t: '3D: ready' } : null;
+      switch (b.state) {
+        case 'ready': return { t: '3D: up to date' };
+        case 'rendering': return { t: '3D: rendering ' + Math.floor(b.progress || 0) + '%' + (b.eta ? ' · ' + b.eta + ' left' : ''), busy: true };
+        case 'queued': return { t: '3D: queued' + (b.behind ? ' behind ' + b.behind : '') + (b.tasks ? ' · ' + b.tasks + ' tasks' : ''), busy: true };
+        case 'stopped': case 'paused': return { t: '3D: renderer ' + b.state, err: true };
+        case 'frozen': return { t: '3D: frozen (not updating)', err: true };
+        case 'missing': return { t: '3D: not on BlueMap yet', busy: true };
+        default: return { t: '3D: status unavailable', err: true };
+      }
+    }
+    var bannerHidden = false;
+    function renderStatus3d() {
+      var el = $('mp-3dmsg'); if (!el || !data) return;
+      var b = data.bluemap3d, h = '';
+      if (b && b.state !== 'ready' && !bannerHidden) {
+        var mv = data.world.name;
+        if (b.state === 'rendering') {
+          var pc = Math.floor(b.progress || 0);
+          h = '<b>The 3D view of ' + esc(mv) + ' is still rendering: ' + pc + '% done' + (b.eta ? ', about ' + esc(b.eta) + ' left' : '') + '.</b> Black areas just aren\'t drawn yet; they fill in as each region finishes' + (b.region ? ' (now on region ' + esc(b.region) + ')' : '') + '. <i>Top-down</i> is ready now.<div class="mp-bar"><i style="width:' + pc + '%"></i></div>';
+        } else if (b.state === 'queued') {
+          h = '<b>Waiting its turn.</b> BlueMap draws one world at a time' + (b.behind ? ' and is working on <b>' + esc(b.behind) + '</b> right now' : '') + '. ' + esc(mv) + ' starts as soon as that finishes. <i>Top-down</i> works meanwhile.';
+        } else if (b.state === 'stopped' || b.state === 'paused') {
+          h = '<b>BlueMap\'s renderer is ' + b.state + ',</b> so nothing new is being drawn. An admin can restart it in the game or console with <code>/bluemap start</code>.';
+        } else if (b.state === 'frozen') {
+          h = '<b>This 3D map is frozen</b> and won\'t pick up changes. An admin can run <code>/bluemap unfreeze ' + esc(B.mv) + '</code>.';
+        } else if (b.state === 'missing') {
+          h = '<b>' + esc(mv) + ' isn\'t on the 3D map yet.</b> It\'s added about a minute after the map is switched on, then BlueMap starts drawing it. This message updates by itself.';
+        } else {
+          h = '<b>Couldn\'t reach BlueMap</b> to check its progress. The 3D view may still be fine.';
+        }
+        h += ' <button type="button" class="mpf-btn" id="mp-3dmsg-x" style="min-height:0;padding:.15rem .5rem;margin-left:.3rem" aria-label="Hide this message">Hide</button>';
+      }
+      el.innerHTML = h;
+      el.classList.toggle('on', !!h);
+      el.classList.toggle('err', !!b && /stopped|paused|frozen|unknown/.test(b.state));
+      var x = $('mp-3dmsg-x'); if (x) x.addEventListener('click', function () { bannerHidden = true; renderStatus3d(); });
+      var t = document.querySelector('.mpf-top'); if (t) el.style.top = (t.offsetTop + t.offsetHeight + 8) + 'px';
+    }
     function renderStatus() {
-      var m = data.map, el = $('mp-status'), btn = $('mp-render');
+      var el = $('mp-status'), btn = $('mp-render'), m = data.map;
       el.className = 'mp-status';
       if (!m) { el.textContent = 'Not mapped yet'; btn.textContent = 'Map this world'; btn.hidden = false; return; }
       btn.textContent = 'Render now';
-      var busy = m.status === 'queued' || m.status === 'rendering' || m.status === 'partial' || (m.pending > 0);
-      if (busy) el.innerHTML = '<span class="spinner"></span> Rendering terrain' + (m.pending ? ' (' + m.pending + ' regions to go)' : '') + '…';
-      else if (/^error/.test(m.status)) { el.textContent = 'Last render failed · ' + ago(m.rendered_at); el.className = 'mp-status err'; }
-      else el.textContent = 'Terrain from the world save · ' + ago(m.rendered_at);
-      btn.disabled = busy;
-      if (data.map.bounds && $('mp-extent')) $('mp-extent').textContent = 'x ' + data.map.bounds.x0 + ' … ' + data.map.bounds.x1 + ' · z ' + data.map.bounds.z0 + ' … ' + data.map.bounds.z1;
+      var s2 = status2d(), s3 = status3d(), show = view === '3d' && s3 ? s3 : s2;
+      el.innerHTML = (show.busy ? '<span class="spinner"></span> ' : '') + esc(show.t);
+      if (show.err) el.className = 'mp-status err';
+      el.title = s2.t + (s3 ? '\n' + s3.t : '');
+      btn.disabled = busy2d(data.map2d || m);
+      if (m.bounds && $('mp-extent')) $('mp-extent').textContent = 'x ' + m.bounds.x0 + ' … ' + m.bounds.x1 + ' · z ' + m.bounds.z0 + ' … ' + m.bounds.z1;
+      renderStatus3d();
       clearTimeout(pollT);
-      if (busy) pollT = setTimeout(function () { load(false); }, 5000);
+      if (busy2d(data.map2d || m) || busy3d(data.bluemap3d)) pollT = setTimeout(pollStatus, 10000);
+    }
+    function pollStatus() {
+      getJ(B.api + '/status').then(function (j) {
+        if (j.error) { pollT = setTimeout(pollStatus, 30000); return; }
+        var was = busy2d(data.map2d || data.map), was3 = data.bluemap3d && data.bluemap3d.state;
+        data.map2d = j.map2d; data.bluemap3d = j.bluemap3d;
+        if (j.bluemap3d && j.bluemap3d.state !== 'missing') data.bluemap = true;
+        if (was && !busy2d(j.map2d)) { load(false); return; }          // fresh tiles
+        if (was3 === 'missing' && j.bluemap3d && j.bluemap3d.state !== 'missing') { var vb = $('mp-view'); vb.hidden = false; }
+        renderStatus();
+      });
     }
     $('mp-render').addEventListener('click', function () {
       var btn = $('mp-render'); btn.disabled = true;

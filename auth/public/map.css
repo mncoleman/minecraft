@@ -216,3 +216,14 @@
   .mpf-top .mp-world{flex:1 1 0;min-width:0}
   .mpf-top .mp-world select{width:100%}
 }
+
+/* 3D render banner + clean view (BlueMap only, no panel chrome) */
+.mp-3dmsg{position:absolute;z-index:480;left:50%;transform:translateX(-50%);top:72px;width:min(560px,calc(100% - 24px));background:rgba(17,21,27,.95);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;font-size:.85rem;line-height:1.45;display:none;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.mpf.three .mp-3dmsg.on{display:block}
+.mp-3dmsg.err{border-color:#6b2c39}
+.mp-3dmsg b{color:var(--text)}
+.mp-bar{height:6px;border-radius:4px;background:var(--sunk);margin:.5rem 0 .2rem;overflow:hidden}
+.mp-bar > i{display:block;height:100%;background:#46d17f;transition:width .6s}
+.mp-clean-exit{position:absolute;z-index:600;left:12px;bottom:12px;display:none}
+.mpf.three.clean .mpf-top,.mpf.three.clean .mpf-col,.mpf.three.clean .mpf-floors,.mpf.three.clean .mp-3dmsg{display:none!important}
+.mpf.three.clean .mp-clean-exit{display:block}

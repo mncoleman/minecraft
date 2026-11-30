@@ -18,8 +18,8 @@ import { mountChangelog } from "./changelog.ts";
 import { mountFeedback } from "./feedback.ts";
 import { mountPacks } from "./packs.ts";
 import { mountMcp } from "./mcp.ts";
-import { mountMap, startMapRenderer, setBlueMapProbe } from "./map.ts";
-import { mountBlueMap, startBlueMapSync, blueMapMaps } from "./bluemap.ts";
+import { mountMap, startMapRenderer, setBlueMapProbe, setBlueMapStatusProbe } from "./map.ts";
+import { mountBlueMap, startBlueMapSync, blueMapMaps, blueMapStatus } from "./bluemap.ts";
 import { reconcile, bootstrapWorlds } from "./worlds.ts";
 import { startHopAutoRoute, startLocationLogger } from "./presence.ts";
 import { startTelegramNotifications } from "./telegram_notify.ts";
@@ -101,6 +101,7 @@ mountMcp(app);
 mountBlueMap(app); // before mountMap: /map/:srv/:world would otherwise catch /map/3d/<file>
 mountMap(app);
 setBlueMapProbe(blueMapMaps);
+setBlueMapStatusProbe(blueMapStatus);
 
 // Public branding asset for transactional emails (email clients fetch it with no
 // cookie, so it must be ungated). Served from the baked-in public/ dir.
