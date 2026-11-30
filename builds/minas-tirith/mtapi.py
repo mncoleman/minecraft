@@ -103,9 +103,11 @@ class Batcher:
         if not self.cols:
             return
         boxes = self._merged()
-        # group by 128-block area (the plugin refuses builds touching >1024 chunks),
-        # then in the order the generator wrote them (later writes win)
-        boxes.sort(key=lambda c: (c[0] // 128, c[4] // 128, c[7]))
+        # Strictly in the order the generator wrote them (later writes win). Grouping
+        # by area here once let a clear in one area land after a fill in the next
+        # (the slot through the esplanade at x=512). Generators walk x then z, so
+        # batches stay compact enough for the 1,024-chunk limit.
+        boxes.sort(key=lambda c: c[7])
         ops, n, chunks = [], 0, set()
         for (x0, x1, y0, y1, z0, z1, blk, _o) in boxes:
             vol = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)

@@ -24,7 +24,7 @@ T = [6, 4, 4, 4, 4, 4, 4]                     # wall thickness
 TH = 115.0                                    # arcs span -TH..+TH degrees from east
 WALL1_TOP = 82
 PROW_END = 225             # prow's east end, just behind the Great Gate
-TOWER = (C[0] + 4, C[1])  # White Tower centre: back of the Citadel, against the mountain
+TOWER = (C[0] + 30, C[1])  # White Tower: between the Court (east) and the Hall of Kings (west)
 TOWER_R, TOWER_TOP = 6, F[6] + 40       # slender: ~13 wide; spire takes it to ~+52
 
 PELENNOR_R = 400          # flattened plain around the city (the rest stays natural)
@@ -287,7 +287,9 @@ def prow_top(x, z):
 
 def stage_prow2(b, hm):
     tops = {}
-    xs = range(C[0] + 28, PROW_TIP + 4)
+    import os
+    lo, hi = (int(v) for v in os.environ.get("PROW_X", f"{C[0] + 28},{PROW_TIP + 3}").split(","))
+    xs = range(lo, hi + 1)                       # PROW_X=a,b rebuilds just a slice
     zs = range(C[1] - 28, C[1] + 29)
     for x in range(xs.start - 1, xs.stop + 1):
         for z in range(zs.start - 1, zs.stop + 1):
@@ -329,8 +331,8 @@ def stage_prow2(b, hm):
 
 
 # --- the Citadel top: Court of the Fountain, White Tree, Hall of Kings ------
-COURT = (C[0] + 46, C[1])      # fountain: east of the Hall, at the head of the esplanade
-HALL = (C[0] + 11, C[1] - 6, C[0] + 33, C[1] + 6)   # x0, z0, x1, z1: runs east from the Tower to the Court
+COURT = (C[0] + 50, C[1])      # fountain: east of the Tower, at the head of the esplanade
+HALL = (C[0] + 2, C[1] - 6, C[0] + 23, C[1] + 6)    # x0, z0, x1, z1: runs west from the Tower toward the mountain
 
 
 def white_tree(b, x0, y0, z0):
@@ -425,9 +427,15 @@ def stage_citadel(b, hm):
             b.fill((x, y + H + 2, za), (x, y + H + 4, zb), "air")              # belfry opening
             b.fill((x - 1, y + H + 7, za), (x + 1, y + H + 7, zb), "deepslate_tiles")
             b.set((x, y + H + 8, (za + zb) // 2), "deepslate_tile_wall")
-    # tower door on its north side
+    # tower doors: east onto the Court, west through into the Hall of Kings
     tx, tz = TOWER
-    b.fill((tx - 1, y + 1, tz - TOWER_R), (tx + 1, y + 4, tz - TOWER_R + 1), "air")
+    b.fill((tx + TOWER_R - 1, y + 1, tz - 1), (tx + TOWER_R, y + 4, tz + 1), "air")
+    b.fill((tx - TOWER_R, y + 1, tz - 1), (tx - TOWER_R + 1, y + 5, tz + 1), "air")
+    # lantern posts round the Court
+    for a in range(0, 360, 30):
+        t = math.radians(a)
+        px, pz = int(round(cx + 12.5 * math.cos(t))), int(round(cz + 12.5 * math.sin(t)))
+        b.set((px, y + 1, pz), "polished_blackstone_wall"); b.set((px, y + 2, pz), "lantern")
 
 
 # --- the lower city: streets, houses, gates, ramps, prow tunnels, lights ------
@@ -671,7 +679,7 @@ def stage_city(b, hm):
 def stage_citadel_clear(b, hm):
     """Wipe everything above the Citadel floor (old Hall, Tower, Court) so the top can be rebuilt.
     Keeps the esplanade's edge parapets (|dz| >= 14)."""
-    for x in range(C[0] - R[6], C[0] + 61):
+    for x in range(C[0] - R[6], C[0] + 64):
         for z in range(C[1] - R[6], C[1] + R[6] + 1):
             r, th = polar(x, z)
             inside = (r <= R[6] - T[6] and abs(th) <= TH) or (x >= C[0] + 36 and abs(z - C[1]) <= 13)
