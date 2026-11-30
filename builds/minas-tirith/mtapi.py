@@ -79,15 +79,16 @@ class Batcher:
 
     def _merged(self):
         # merge runs that share x-span, y-span and block and touch along z
-        # A merged box keeps the latest write order of its parts, so a later carve-out
-        # (a door, a window) still lands after the wall it cuts through.
+        # A merged box takes the EARLIEST write order of its parts. (Taking the latest
+        # let a merged clear land after another column's fill: the hole at x 514-520.)
+        # Stages that clear and then build should flush() between the two passes.
         key = lambda c: (c[0], c[1], c[2], c[3], c[6], c[4])
         out = []
         for c in sorted(self.cols, key=key):
             if out:
                 o = out[-1]
                 if (o[0], o[1], o[2], o[3], o[6]) == (c[0], c[1], c[2], c[3], c[6]) and c[4] <= o[5] + 1:
-                    out[-1] = (o[0], o[1], o[2], o[3], o[4], max(o[5], c[5]), o[6], max(o[7], c[7])); continue
+                    out[-1] = (o[0], o[1], o[2], o[3], o[4], max(o[5], c[5]), o[6], min(o[7], c[7])); continue
             out.append(c)
         # second pass: merge boxes that share z-span, y-span and block and touch along x
         out2 = []
@@ -95,7 +96,7 @@ class Batcher:
             if out2:
                 o = out2[-1]
                 if (o[4], o[5], o[2], o[3], o[6]) == (c[4], c[5], c[2], c[3], c[6]) and c[0] <= o[1] + 1:
-                    out2[-1] = (o[0], max(o[1], c[1]), o[2], o[3], o[4], o[5], o[6], max(o[7], c[7])); continue
+                    out2[-1] = (o[0], max(o[1], c[1]), o[2], o[3], o[4], o[5], o[6], min(o[7], c[7])); continue
             out2.append(c)
         return out2
 

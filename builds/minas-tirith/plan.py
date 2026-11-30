@@ -294,6 +294,7 @@ def stage_prow2(b, hm):
     for x in range(xs.start - 1, xs.stop + 1):
         for z in range(zs.start - 1, zs.stop + 1):
             tops[(x, z)] = prow_top(x, z)
+    work = []
     for x in xs:
         for z in zs:
             r, th = polar(x, z)
@@ -305,8 +306,13 @@ def stage_prow2(b, hm):
             if not old and top is None:
                 continue
             platform = top == TOP_Y and abs(z - C[1]) <= prow_top_hw(max(x, PROW_X0)) + 0.01
+            work.append((x, z, n, top, platform))
             b.fill((x, F[n] + 1, z), (x, TOP_Y + 6, z), "air")
+    b.flush()                                   # pass 1 (clear) lands before pass 2 (build)
+    for (x, z, n, top, platform) in work:
             tier_column(b, x, z, hm, parapet=not platform)
+    b.flush()                                   # pass 2 (walls, floors) lands before pass 3 (rock)
+    for (x, z, n, top, platform) in work:
             if top is None:
                 continue
             nb = [tops.get((x + 1, z)), tops.get((x - 1, z)), tops.get((x, z + 1)), tops.get((x, z - 1))]
