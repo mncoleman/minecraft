@@ -206,22 +206,34 @@ def stage_prow(b, hm):
 
 
 def stage_tower(b, hm):
+    """The White Tower shell: a hollow shaft (ground floor and top chamber only; the
+    interior builder adds the stair and landings), eight ribs, window slits on
+    every level, a balcony ring near the top, crown and spire."""
     tx, tz = TOWER
     base = F[6] + 1
-    for x in range(tx - TOWER_R, tx + TOWER_R + 1):
-        for z in range(tz - TOWER_R, tz + TOWER_R + 1):
+    ring_y = TOWER_TOP - 7
+    for x in range(tx - TOWER_R - 2, tx + TOWER_R + 3):
+        for z in range(tz - TOWER_R - 2, tz + TOWER_R + 3):
             d = math.hypot(x - tx, z - tz)
-            if d > TOWER_R + 0.5:
-                continue
-            if d > TOWER_R - 1.5:
+            ang = math.degrees(math.atan2(z - tz, x - tx)) % 360
+            if d <= TOWER_R - 1.5:
+                b.fill((x, base, z), (x, TOWER_TOP - 1, z), "air")
+                b.set((x, base, z), "smooth_quartz")                      # ground floor
+                b.set((x, TOWER_TOP - 4, z), "smooth_quartz")             # floor of the top chamber
+                b.set((x, TOWER_TOP, z), "smooth_quartz")                 # roof
+            elif d <= TOWER_R + 0.5:
                 b.fill((x, base, z), (x, TOWER_TOP, z), "smooth_quartz")
-            else:
-                b.fill((x, base, z), (x, TOWER_TOP - 1, z), "air")          # hollow, even where it meets the mountain
-            for fy in range(base, TOWER_TOP, 9):            # floors every 9
-                b.set((x, fy, z), "smooth_quartz")
-            b.set((x, TOWER_TOP, z), "smooth_quartz")
-            if d > TOWER_R - 0.5 and (x + z) % 2 == 0:
-                b.set((x, TOWER_TOP + 1, z), "smooth_quartz")
+                if int(round(ang)) % 45 in (22, 23) and d > TOWER_R - 0.5:  # window slits between the ribs
+                    for wy in range(base + 6, TOWER_TOP - 8, 6):
+                        b.fill((x, wy, z), (x, wy + 2, z), "glass_pane")
+                if d > TOWER_R - 0.5 and (x + z) % 2 == 0:
+                    b.set((x, TOWER_TOP + 1, z), "smooth_quartz")         # crenels
+            elif d <= TOWER_R + 1.5:
+                if int(round(ang)) % 45 in (0, 1, 44):                   # eight ribs
+                    b.fill((x, base, z), (x, TOWER_TOP - 2, z), "quartz_pillar")
+                b.set((x, ring_y, z), "smooth_quartz_slab[type=top]")      # balcony ring
+                if d > TOWER_R + 1:
+                    b.set((x, ring_y + 1, z), "quartz_block" if int(round(ang)) % 45 in (0, 1, 44) else "diorite_wall")
     # pinnacle
     for i, rad in enumerate((4, 4, 3, 3, 2, 2, 1, 1, 1, 0, 0, 0)):
         for x in range(tx - rad, tx + rad + 1):
@@ -229,20 +241,6 @@ def stage_tower(b, hm):
                 if math.hypot(x - tx, z - tz) <= rad + 0.4:
                     b.set((x, TOWER_TOP + 2 + i, z), "smooth_quartz")
     b.set((tx, TOWER_TOP + 14, tz), "quartz_pillar")
-
-
-# --- prow v2: a spur of the mountain with the Citadel's esplanade on top -----
-PROW_X0 = C[0] + 40            # joins the Citadel here
-PROW_TIP = C[0] + PROW_END     # sharp end, just behind the Great Gate
-TOP_Y = F[6]                   # esplanade level = Citadel floor
-ROCK = [("stone", 40), ("andesite", 20), ("tuff", 12), ("diorite", 8), ("cobblestone", 8),
-        ("calcite", 6), ("mossy_cobblestone", 4), ("dripstone_block", 2)]
-_ROCK_CUM = []
-_acc = 0
-for _m, _w in ROCK:
-    _acc += _w
-    _ROCK_CUM.append((_acc, _m))
-
 
 def rock_at(x, y, z):
     v = (noise(x * 1.0, y * 0.35 + z * 1.0, 4, 11) * 0.7 + _h(x, y * 7 + z, 12) * 0.3) * _acc
@@ -338,7 +336,7 @@ def stage_prow2(b, hm):
 
 # --- the Citadel top: Court of the Fountain, White Tree, Hall of Kings ------
 COURT = (C[0] + 50, C[1])      # fountain: east of the Tower, at the head of the esplanade
-HALL = (C[0] + 2, C[1] - 6, C[0] + 23, C[1] + 6)    # x0, z0, x1, z1: runs west from the Tower toward the mountain
+HALL = (C[0] + 2, C[1] - 9, C[0] + 23, C[1] + 9)    # 18 wide: nave + two aisles (book: black pillars, deep aisle windows)
 
 
 def white_tree(b, x0, y0, z0):
