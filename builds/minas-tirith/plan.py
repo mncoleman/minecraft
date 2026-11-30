@@ -24,7 +24,7 @@ T = [6, 4, 4, 4, 4, 4, 4]                     # wall thickness
 TH = 115.0                                    # arcs span -TH..+TH degrees from east
 WALL1_TOP = 82
 PROW_END = 225             # prow's east end, just behind the Great Gate
-TOWER = (C[0] + 10, C[1]) # White Tower centre
+TOWER = (C[0] + 4, C[1])  # White Tower centre: back of the Citadel, against the mountain
 TOWER_R, TOWER_TOP = 6, F[6] + 40       # slender: ~13 wide; spire takes it to ~+52
 
 PELENNOR_R = 400          # flattened plain around the city (the rest stays natural)
@@ -215,6 +215,8 @@ def stage_tower(b, hm):
                 continue
             if d > TOWER_R - 1.5:
                 b.fill((x, base, z), (x, TOWER_TOP, z), "smooth_quartz")
+            else:
+                b.fill((x, base, z), (x, TOWER_TOP - 1, z), "air")          # hollow, even where it meets the mountain
             for fy in range(base, TOWER_TOP, 9):            # floors every 9
                 b.set((x, fy, z), "smooth_quartz")
             b.set((x, TOWER_TOP, z), "smooth_quartz")
@@ -327,8 +329,8 @@ def stage_prow2(b, hm):
 
 
 # --- the Citadel top: Court of the Fountain, White Tree, Hall of Kings ------
-COURT = (C[0] + 40, C[1])      # fountain at the head of the esplanade
-HALL = (C[0] - 8, C[1] - 24, C[0] + 24, C[1] - 13)   # x0, z0, x1, z1 (north side, inside the Citadel wall)
+COURT = (C[0] + 46, C[1])      # fountain: east of the Hall, at the head of the esplanade
+HALL = (C[0] + 11, C[1] - 6, C[0] + 33, C[1] + 6)   # x0, z0, x1, z1: runs east from the Tower to the Court
 
 
 def white_tree(b, x0, y0, z0):
@@ -382,7 +384,7 @@ def stage_citadel(b, hm):
                 b.set((x, y, z), "polished_diorite"); b.set((x, y + 1, z), "smooth_quartz_slab")
     b.fill((cx, y - 1, cz), (cx, y - 1, cz), "stone")
     b.fill((cx, y + 1, cz), (cx, y + 2, cz), "quartz_pillar")
-    white_tree(b, cx - 6, y + 1, cz + 6)
+    white_tree(b, cx + 4, y + 1, cz - 4)                 # beside the fountain, in the lawn
     # Hall of Kings: long pale hall, grey roof, turrets along the court side
     x0, z0, x1, z1 = HALL
     H = 12
@@ -398,9 +400,9 @@ def stage_citadel(b, hm):
     for x in range(x0 + 3, x1 - 1, 4):
         for z in (z0, z1):
             b.fill((x, y + 5, z), (x, y + 9, z), "glass_pane")
-    # door to the court (south side, centre)
-    mx = (x0 + x1) // 2
-    b.fill((mx - 1, y + 1, z1), (mx + 1, y + 5, z1), "air")
+    # great doors at the east end, facing the Court of the Fountain
+    mz = (z0 + z1) // 2
+    b.fill((x1, y + 1, mz - 1), (x1, y + 6, mz + 1), "air")
     # pillars down the nave, throne dais at the west end
     for x in range(x0 + 4, x1 - 2, 5):
         for z in (z0 + 3, z1 - 3):
@@ -416,19 +418,269 @@ def stage_citadel(b, hm):
         if zz1 - zz0 > 1:
             b.fill((x0, y + H + 1 + k, zz0 + 1), (x0, y + H + 1 + k, zz1 - 1), "smooth_quartz")
             b.fill((x1, y + H + 1 + k, zz0 + 1), (x1, y + H + 1 + k, zz1 - 1), "smooth_quartz")
-    # turrets along the court side
-    for x in range(x0 + 2, x1 - 1, 6):
-        b.fill((x - 1, y + 1, z1 + 1), (x + 1, y + H + 6, z1 + 2), "smooth_quartz")
-        b.fill((x, y + H + 2, z1 + 1), (x, y + H + 4, z1 + 2), "air")             # belfry opening
-        b.fill((x - 1, y + H + 7, z1 + 1), (x + 1, y + H + 7, z1 + 2), "deepslate_tiles")
-        b.set((x, y + H + 8, z1 + 1), "deepslate_tile_wall")
-    # tower door facing the court
+    # turrets along both long sides
+    for x in range(x0 + 3, x1 - 1, 6):
+        for za, zb in ((z0 - 2, z0 - 1), (z1 + 1, z1 + 2)):
+            b.fill((x - 1, y + 1, za), (x + 1, y + H + 6, zb), "smooth_quartz")
+            b.fill((x, y + H + 2, za), (x, y + H + 4, zb), "air")              # belfry opening
+            b.fill((x - 1, y + H + 7, za), (x + 1, y + H + 7, zb), "deepslate_tiles")
+            b.set((x, y + H + 8, (za + zb) // 2), "deepslate_tile_wall")
+    # tower door on its north side
     tx, tz = TOWER
-    b.fill((tx + TOWER_R - 1, y + 1, tz - 1), (tx + TOWER_R, y + 4, tz + 1), "air")
+    b.fill((tx - 1, y + 1, tz - TOWER_R), (tx + 1, y + 4, tz - TOWER_R + 1), "air")
+
+
+# --- the lower city: streets, houses, gates, ramps, prow tunnels, lights ------
+GATE = [0.0, 50.0, -50.0, 50.0, -50.0, 50.0, -50.0]   # bearing of the gate in wall n (book: east, then half south / half north)
+STREET_W = 6
+HOUSE_MATS = [("calcite", 35), ("polished_diorite", 25), ("smooth_quartz", 15), ("stone_bricks", 15), ("smooth_stone", 10)]
+
+
+def pick(weights, v):
+    tot = sum(w for _, w in weights)
+    acc = 0
+    for m, w in weights:
+        acc += w
+        if v * tot <= acc:
+            return m
+    return weights[-1][0]
+
+
+def ramp_spec(n):
+    """Ramp on circle n climbing along wall n+1 to its gate. Returns (theta_start, theta_gate, arc_len)."""
+    w = n + 1
+    tg, tp = GATE[w], GATE[n]
+    d = 1 if tg > tp else -1
+    L = min(34.0, (R[w] + 2) * math.radians(25))
+    dt = math.degrees(L / (R[w] + 2))
+    return tg - d * dt, tg, L
+
+
+def in_range(th, a, b, pad=0.0):
+    lo, hi = min(a, b) - pad, max(a, b) + pad
+    return lo <= th <= hi
+
+
+def cardinal(tx, tz):
+    if abs(tx) >= abs(tz):
+        return "east" if tx > 0 else "west"
+    return "south" if tz > 0 else "north"
+
+
+def stage_city(b, hm):
+    x0, z0, x1, z1 = C[0] - R[0], C[1] - R[0], C[0] + R[0], C[1] + R[0]
+    prow = {}
+    def prow_at(x, z):
+        k = (x, z)
+        if k not in prow:
+            prow[k] = prow_top(x, z)
+        return prow[k]
+
+    for n in range(6):                                   # circles 1..6 (the Citadel is its own stage)
+        rO, rI = R[n] - T[n], R[n + 1]                   # inner face of wall n, outer face of wall n+1
+        Fn = F[n]
+        ts, tg, L = ramp_spec(n)
+        tprev = GATE[n]
+        two_rows = (rO - STREET_W) - rI >= 20
+        rows = [(rI, rI + 9), (rI + 12, rO - STREET_W)] if two_rows else [(rI, rO - STREET_W)]
+        # house cells: radial wedges along each row; every 5th cell is an alley
+        cuts = {}
+        for j, (ra, rb) in enumerate(rows):
+            rm = (ra + rb) / 2
+            smax = math.radians(TH) * rm
+            pos, k, lst = -smax, 0, []
+            while pos < smax:
+                alley = k % 5 == 4
+                wdt = 3 if alley else 6 + int(_h(n * 31 + j, k, 41) * 5)
+                lst.append((pos, pos + wdt, alley))
+                pos += wdt
+                k += 1
+            cuts[j] = (rm, lst)
+
+        hid = {}
+        kind = {}       # 'street', 'lane', 'alley', 'ramp', 'prow', 'house', 'open'
+        for x in range(x0, x1 + 1):
+            for z in range(z0, z1 + 1):
+                r, th = polar(x, z)
+                if not (rI < r <= rO) or abs(th) > TH:
+                    continue
+                if prow_at(x, z) is not None:
+                    kind[(x, z)] = "prow_street" if r > rO - STREET_W else "prow"
+                    continue
+                if r > rO - STREET_W:
+                    kind[(x, z)] = "street"; continue
+                if r <= rI + 4 and in_range(th, ts, tg, 0.0):
+                    kind[(x, z)] = "ramp"; continue
+                arc_ts = abs(math.radians(th - ts)) * r
+                if (r <= rI + 7 and in_range(th, ts, tg, math.degrees(3 / max(r, 1)))) or arc_ts <= 3:
+                    kind[(x, z)] = "open"; continue         # clearance round the ramp and its foot
+                row = None
+                for j, (ra, rb) in enumerate(rows):
+                    if ra < r <= rb:
+                        row = j
+                if row is None:
+                    kind[(x, z)] = "lane"; continue
+                rm, lst = cuts[row]
+                sp = math.radians(th) * rm
+                cell = None
+                for k, (a, c, alley) in enumerate(lst):
+                    if a <= sp < c:
+                        cell = (k, alley); break
+                if cell is None or cell[1]:
+                    kind[(x, z)] = "alley"; continue
+                kind[(x, z)] = "house"
+                hid[(x, z)] = (n, row, cell[0])
+
+        # streets, lanes and alleys
+        for (x, z), kd in kind.items():
+            r, th = polar(x, z)
+            if kd in ("street", "prow_street"):
+                b.set((x, Fn, z), "polished_andesite" if r <= rO - 1 else "andesite")
+                if kd == "prow_street":                     # tunnel through the prow
+                    b.fill((x, Fn + 1, z), (x, Fn + 6, z), "air")
+                    b.set((x, Fn, z), "polished_andesite")
+            elif kd in ("lane", "alley", "open"):
+                b.set((x, Fn, z), "smooth_stone")
+        # lamps along the street (against the wall) and in the tunnels
+        for (x, z), kd in kind.items():
+            r, th = polar(x, z)
+            arc = int(round(math.radians(th) * rO))
+            if kd == "street" and r > rO - 1 and arc % 12 == 0 and abs(th - tprev) * math.pi / 180 * rO > 4:
+                b.fill((x, Fn + 1, z), (x, Fn + 2, z), "stone_brick_wall")
+                b.set((x, Fn + 3, z), "lantern")
+            if kd == "prow_street" and abs(r - (rO - STREET_W / 2)) < 0.6 and arc % 6 == 0:
+                b.set((x, Fn + 6, z), "lantern[hanging=true]")
+            if kd in ("lane", "alley") and _h(x, Fn, z) < 0.035:
+                b.fill((x, Fn + 1, z), (x, Fn + 2, z), "stone_brick_wall")
+                b.set((x, Fn + 3, z), "lantern")
+
+        # houses
+        members = {}
+        for c, h in hid.items():
+            members.setdefault(h, []).append(c)
+        for h, cols in members.items():
+            hv = _h(h[0] * 97 + h[1], h[2], 43)
+            storeys = 1 + int(hv * 3) + (2 if _h(h[2], h[0] * 7 + h[1], 44) > 0.9 else 0)
+            top = Fn + 5 * storeys
+            mat = pick(HOUSE_MATS, _h(h[2], h[1] * 13 + h[0], 45))
+            cs = set(cols)
+            interior, front = [], []
+            for (x, z) in cols:
+                nbs = [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)]
+                edge = [q for q in nbs if q not in cs]
+                if edge:
+                    b.fill((x, Fn + 1, z), (x, top + 1, z), mat)
+                    opens = [q for q in edge if kind.get(q) in ("street", "lane", "alley", "open")]
+                    if opens and (x + z) % 3 == 0:
+                        for j in range(storeys):
+                            b.fill((x, Fn + 5 * j + 2, z), (x, Fn + 5 * j + 3, z), "glass_pane")
+                    if opens:
+                        front.append((x, z))
+                else:
+                    interior.append((x, z))
+                    for j in range(1, storeys):
+                        b.set((x, Fn + 5 * j, z), "smooth_stone")
+                    b.set((x, top, z), "smooth_stone")
+            if front:                                       # open doorway on the street side
+                front.sort(key=lambda q: polar(*q)[1])
+                dx, dzz = front[len(front) // 2]
+                b.fill((dx, Fn + 1, dzz), (dx, Fn + 2, dzz), "air")
+            if interior:                                    # a light on every floor and the roof
+                cx = sum(q[0] for q in interior) / len(interior)
+                cz = sum(q[1] for q in interior) / len(interior)
+                mx, mz = min(interior, key=lambda q: (q[0] - cx) ** 2 + (q[1] - cz) ** 2)
+                b.set((mx, Fn + 4, mz), "lantern[hanging=true]")
+                for j in range(1, storeys):
+                    b.set((mx, Fn + 5 * j + 1, mz), "lantern")
+                b.set((mx, top + 1, mz), "lantern")
+
+        # ramp up to the gate in wall n+1
+        w = n + 1
+        steep = 17.0 / L > 0.6
+        dsign = 1 if tg > ts else -1
+        for (x, z), kd in kind.items():
+            if kd != "ramp":
+                continue
+            r, th = polar(x, z)
+            pr = max(0.0, min(1.0, (th - ts) / (tg - ts)))
+            hgt = Fn + 17.0 * pr
+            full = int(hgt)
+            if full > Fn:
+                b.fill((x, Fn + 1, z), (x, full, z), "stone_bricks")
+            frac = hgt - full
+            t = math.radians(th)
+            face = cardinal(-math.sin(t) * dsign, math.cos(t) * dsign)
+            if steep and pr < 1:
+                b.set((x, full + 1, z), f"stone_brick_stairs[facing={face}]")
+            elif frac >= 0.5 and pr < 1:
+                b.set((x, full + 1, z), "stone_brick_slab[type=bottom]")
+            if r > rI + 3.4:                                 # railing on the open side
+                b.set((x, full + (2 if (steep or frac >= 0.5) else 1), z), "stone_brick_wall")
+                if int(round(math.radians(th) * r)) % 8 == 0:
+                    b.set((x, full + (3 if (steep or frac >= 0.5) else 2), z), "lantern")
+        # gate: a gap in the parapet of wall n+1 where the ramp arrives
+        for x in range(x0, x1 + 1):
+            for z in range(z0, z1 + 1):
+                r, th = polar(x, z)
+                if R[w] - T[w] < r <= R[w] + 0.5 and abs(math.radians(th - tg)) * R[w] <= 2.5:
+                    b.fill((x, F[w] + 1, z), (x, F[w] + 3, z), "air")
+                    b.set((x, F[w], z), "polished_andesite")
+
+    # the Great Gate in the black first wall, with two towers, and the road out onto the Pelennor
+    for x in range(C[0] + R[0] - 12, C[0] + R[0] + 14):
+        for z in range(C[1] - 16, C[1] + 17):
+            r, th = polar(x, z)
+            s_arc = math.radians(th) * R[0]
+            if R[0] - T[0] < r <= R[0] + 0.5 and abs(s_arc) <= 3.5:
+                b.fill((x, 63, z), (x, 65, z), "polished_blackstone")
+                b.set((x, 66, z), "polished_andesite")
+                b.fill((x, 67, z), (x, 77, z), "air")
+            for sgn in (-1, 1):                              # gate towers
+                if R[0] - T[0] - 1 < r <= R[0] + 3 and 4.5 <= sgn * s_arc <= 12.5:
+                    b.fill((x, 62, z), (x, 92, z), "polished_blackstone_bricks")
+                    edge = abs(sgn * s_arc - 4.5) < 1 or abs(sgn * s_arc - 12.5) < 1 or r > R[0] + 2 or r < R[0] - T[0]
+                    if edge and (x + z) % 2 == 0:
+                        b.set((x, 93, z), "polished_blackstone_brick_wall")
+                    if edge and (x + z) % 7 == 0:
+                        b.set((x, 94, z), "lantern")
+    for x in range(C[0] + R[0] + 1, C[0] + PELENNOR_R - 20):
+        for z in range(C[1] - 3, C[1] + 4):
+            b.set((x, P, z), "dirt_path" if abs(z - C[1]) < 3 else "coarse_dirt")
+    for x in range(C[0] + R[0] + 2, C[0] + R[0] + 5):
+        for z in range(C[1] - 3, C[1] + 4):
+            b.set((x, P + 1, z), "air")
+
+    # Citadel lights: round the court, along the esplanade parapet, in the Hall and up the Tower
+    cx, cz = COURT
+    for a in range(0, 360, 30):
+        t = math.radians(a)
+        px, pz = int(round(cx + 12.5 * math.cos(t))), int(round(cz + 12.5 * math.sin(t)))
+        b.set((px, F[6] + 1, pz), "polished_blackstone_wall"); b.set((px, F[6] + 2, pz), "lantern")
+    for x in range(PROW_X0 + 18, PROW_TIP, 10):
+        hw = int(prow_top_hw(x))
+        for z in (C[1] - hw + 1, C[1] + hw - 1):
+            b.set((x, F[6] + 1, z), "polished_blackstone_wall"); b.set((x, F[6] + 2, z), "lantern")
+    hx0, hz0, hx1, hz1 = HALL
+    for x in range(hx0 + 3, hx1, 5):
+        b.set((x, F[6] + 11, (hz0 + hz1) // 2), "lantern[hanging=true]")
+    tx, tz = TOWER
+    for fy in range(F[6] + 1, TOWER_TOP, 9):
+        b.set((tx + 2, fy + 1, tz), "lantern")
+
+
+def stage_citadel_clear(b, hm):
+    """Wipe everything above the Citadel floor (old Hall, Tower, Court) so the top can be rebuilt.
+    Keeps the esplanade's edge parapets (|dz| >= 14)."""
+    for x in range(C[0] - R[6], C[0] + 61):
+        for z in range(C[1] - R[6], C[1] + R[6] + 1):
+            r, th = polar(x, z)
+            inside = (r <= R[6] - T[6] and abs(th) <= TH) or (x >= C[0] + 36 and abs(z - C[1]) <= 13)
+            if inside:
+                b.fill((x, F[6] + 1, z), (x, F[6] + 70, z), "air")
 
 
 STAGES = {"terrain": stage_terrain, "mountain": stage_mountain, "tiers": stage_tiers,
-          "prow": stage_prow, "tower": stage_tower, "prow2": stage_prow2, "citadel": stage_citadel}
+          "prow": stage_prow, "tower": stage_tower, "prow2": stage_prow2, "citadel": stage_citadel, "citadel_clear": stage_citadel_clear, "city": stage_city}
 
 
 class DryBatcher(mtapi.Batcher):
@@ -440,7 +692,7 @@ class DryBatcher(mtapi.Batcher):
 
 if __name__ == "__main__":
     stage, dry = sys.argv[1], "--dry" in sys.argv
-    need_hm = stage in ("terrain", "mountain", "tiers", "prow2")
+    need_hm = stage in ("terrain", "mountain", "tiers", "prow2", "city")
     hm = {}
     if need_hm:
         import json, os

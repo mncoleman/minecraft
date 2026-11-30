@@ -72,20 +72,22 @@ class Batcher:
 
     def fill(self, a, b, block):
         x0, x1 = sorted((a[0], b[0])); y0, y1 = sorted((a[1], b[1])); z0, z1 = sorted((a[2], b[2]))
-        self.cols.append((x0, x1, y0, y1, z0, z1, block))
+        self.cols.append((x0, x1, y0, y1, z0, z1, block, len(self.cols)))   # last field: write order
 
     def set(self, p, block):
         self.fill(p, p, block)
 
     def _merged(self):
         # merge runs that share x-span, y-span and block and touch along z
+        # A merged box keeps the latest write order of its parts, so a later carve-out
+        # (a door, a window) still lands after the wall it cuts through.
         key = lambda c: (c[0], c[1], c[2], c[3], c[6], c[4])
         out = []
         for c in sorted(self.cols, key=key):
             if out:
                 o = out[-1]
                 if (o[0], o[1], o[2], o[3], o[6]) == (c[0], c[1], c[2], c[3], c[6]) and c[4] <= o[5] + 1:
-                    out[-1] = (o[0], o[1], o[2], o[3], o[4], max(o[5], c[5]), o[6]); continue
+                    out[-1] = (o[0], o[1], o[2], o[3], o[4], max(o[5], c[5]), o[6], max(o[7], c[7])); continue
             out.append(c)
         # second pass: merge boxes that share z-span, y-span and block and touch along x
         out2 = []
@@ -93,7 +95,7 @@ class Batcher:
             if out2:
                 o = out2[-1]
                 if (o[4], o[5], o[2], o[3], o[6]) == (c[4], c[5], c[2], c[3], c[6]) and c[0] <= o[1] + 1:
-                    out2[-1] = (o[0], max(o[1], c[1]), o[2], o[3], o[4], o[5], o[6]); continue
+                    out2[-1] = (o[0], max(o[1], c[1]), o[2], o[3], o[4], o[5], o[6], max(o[7], c[7])); continue
             out2.append(c)
         return out2
 
@@ -102,10 +104,10 @@ class Batcher:
             return
         boxes = self._merged()
         # group by 128-block area (the plugin refuses builds touching >1024 chunks),
-        # then air first and bodies bottom-up within an area
-        boxes.sort(key=lambda c: (c[0] // 128, c[4] // 128, c[6] != "air", c[3]))
+        # then in the order the generator wrote them (later writes win)
+        boxes.sort(key=lambda c: (c[0] // 128, c[4] // 128, c[7]))
         ops, n, chunks = [], 0, set()
-        for (x0, x1, y0, y1, z0, z1, blk) in boxes:
+        for (x0, x1, y0, y1, z0, z1, blk, _o) in boxes:
             vol = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
             cs = {(cx, cz) for cx in range(x0 >> 4, (x1 >> 4) + 1) for cz in range(z0 >> 4, (z1 >> 4) + 1)}
             if ops and (n + vol > self.CAP_BLOCKS or len(ops) >= self.CAP_OPS or len(chunks | cs) > self.CAP_CHUNKS):
