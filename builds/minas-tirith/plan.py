@@ -242,6 +242,19 @@ def stage_tower(b, hm):
                     b.set((x, TOWER_TOP + 2 + i, z), "smooth_quartz")
     b.set((tx, TOWER_TOP + 14, tz), "quartz_pillar")
 
+# --- prow v2: a spur of the mountain with the Citadel's esplanade on top -----
+PROW_X0 = C[0] + 40            # joins the Citadel here
+PROW_TIP = C[0] + PROW_END     # sharp end, just behind the Great Gate
+TOP_Y = F[6]                   # esplanade level = Citadel floor
+ROCK = [("stone", 40), ("andesite", 20), ("tuff", 12), ("diorite", 8), ("cobblestone", 8),
+        ("calcite", 6), ("mossy_cobblestone", 4), ("dripstone_block", 2)]
+_ROCK_CUM = []
+_acc = 0
+for _m, _w in ROCK:
+    _acc += _w
+    _ROCK_CUM.append((_acc, _m))
+
+
 def rock_at(x, y, z):
     v = (noise(x * 1.0, y * 0.35 + z * 1.0, 4, 11) * 0.7 + _h(x, y * 7 + z, 12) * 0.3) * _acc
     for c, m in _ROCK_CUM:
@@ -680,6 +693,149 @@ def stage_city(b, hm):
         b.set((tx + 2, fy + 1, tz), "lantern")
 
 
+# --- the main road: one continuous causeway per circle, gate to gate -------
+ROAD_W = 5
+
+
+def road_span(n):
+    """(theta_start, theta_end) of the causeway on circle n: from where you come in
+    (the gate in wall n) to the gate in wall n+1. Circle 1 starts just south of the
+    prow, which rises behind the Great Gate."""
+    ts, te = GATE[n], GATE[n + 1]
+    if n == 0:
+        ts = 6.0
+    return ts, te
+
+
+def in_landmark(x, z):
+    r, th = polar(x, z)
+    if 40 < r <= 55.6 and 55 <= th <= 105:          # Houses of Healing
+        return True
+    if 40 < r <= 61 and -116 <= th <= -86:          # Fen Hollen court and its plaza
+        return True
+    return False
+
+
+def stage_road(b, hm):
+    x0, z0, x1, z1 = C[0] - R[0], C[1] - R[0], C[0] + R[0], C[1] + R[0]
+    plan_cols = {}
+    for n in range(6):
+        rO, rI = R[n] - T[n], R[n + 1]
+        ts, te = road_span(n)
+        lo, hi = min(ts, te), max(ts, te)
+        two_rows = (rO - STREET_W) - rI >= 20
+        clear_r = rI + 10.5 if two_rows else rO - STREET_W
+        for x in range(x0, x1 + 1):
+            for z in range(z0, z1 + 1):
+                r, th = polar(x, z)
+                if not (rI < r <= rO - STREET_W) or abs(th) > TH or in_landmark(x, z):
+                    continue
+                arc_ts = abs(math.radians(th - ts)) * r
+                avenue = arc_ts <= 3.0
+                in_span = lo - 2 <= th <= hi + 2
+                if not ((in_span and r <= clear_r) or avenue):
+                    continue
+                prow = prow_top(x, z) is not None
+                road = in_span and r <= rI + ROAD_W and lo <= th <= hi
+                plan_cols[(x, z)] = (n, r, th, prow, road, avenue)
+    # pass 1: clear houses, old ramps and railings in the road zone (not the prow rock)
+    for (x, z), (n, r, th, prow, road, avenue) in plan_cols.items():
+        if not prow:
+            b.fill((x, F[n] + 1, z), (x, F[n] + 30, z), "air")
+    b.flush()
+    # pass 2: paving, causeways, tunnels, railings, lights; houses again beside the road on the narrow circles
+    for (x, z), (n, r, th, prow, road, avenue) in plan_cols.items():
+        rI = R[n + 1]
+        ts, te = road_span(n)
+        if not road:
+            if not prow:
+                b.set((x, F[n], z), "smooth_stone")
+                if _h(x, F[n] + 7, z) < 0.03:
+                    b.fill((x, F[n] + 1, z), (x, F[n] + 2, z), "stone_brick_wall"); b.set((x, F[n] + 3, z), "lantern")
+            continue
+        pr = (th - ts) / (te - ts)
+        hgt = F[n] + 17.0 * pr
+        full = int(hgt)
+        half = hgt - full >= 0.5
+        edge = r > rI + ROAD_W - 0.6
+        if full > F[n]:
+            b.fill((x, F[n] + 1, z), (x, full - 1, z), "stone_bricks") if full - 1 > F[n] else None
+        b.set((x, max(full, F[n]), z), "polished_andesite")
+        surf = max(full, F[n])
+        if half and not edge:
+            b.set((x, surf + 1, z), "polished_andesite_slab[type=bottom]")
+        walk = surf + (1 if (half and not edge) else 0)
+        if prow:                                          # tunnel through the prow
+            b.fill((x, surf + (2 if (half and not edge) else 1), z), (x, surf + 5, z), "air")
+            if abs(r - (rI + ROAD_W / 2)) < 0.6 and int(round(math.radians(th) * r)) % 6 == 0:
+                b.set((x, surf + 5, z), "lantern[hanging=true]")
+        elif edge and surf >= F[n] + 1:                   # railing on the open side
+            b.set((x, surf + 1, z), "andesite_wall")
+            if int(round(math.radians(th) * r)) % 10 == 0:
+                b.set((x, surf + 2, z), "lantern")
+        elif edge and int(round(math.radians(th) * r)) % 10 == 0:
+            b.set((x, surf + 1, z), "lantern")
+    b.flush()
+    # houses beside the causeway on the two narrow circles (5 and 6), in the cleared span
+    for n in (4, 5):
+        rO, rI = R[n] - T[n], R[n + 1]
+        ts, te = road_span(n)
+        lo, hi = min(ts, te), max(ts, te)
+        Fn = F[n]
+        ra, rb = rI + ROAD_W + 2, rO - STREET_W
+        rm = (ra + rb) / 2
+        cells, pos, k = [], math.radians(lo - 2) * rm, 0
+        while pos < math.radians(hi + 2) * rm:
+            alley = k % 5 == 4
+            w = 3 if alley else 6 + int(_h(n * 53, k, 61) * 5)
+            cells.append((pos, pos + w, alley)); pos += w; k += 1
+        hid = {}
+        for (x, z), (cn, r, th, prow, road, avenue) in plan_cols.items():
+            if cn != n or prow or avenue or not (ra < r <= rb):
+                continue
+            sp = math.radians(th) * rm
+            for kk, (a, c, alley) in enumerate(cells):
+                if a <= sp < c:
+                    if not alley:
+                        hid[(x, z)] = kk
+                    break
+        members = {}
+        for cxz, kk in hid.items():
+            members.setdefault(kk, []).append(cxz)
+        for kk, cols in members.items():
+            storeys = 1 + int(_h(n * 97, kk, 63) * 3)
+            top = Fn + 5 * storeys
+            mat = pick(HOUSE_MATS, _h(kk, n * 13, 65))
+            cs = set(cols); interior, front = [], []
+            for (x, z) in cols:
+                nbs = [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)]
+                outside = [q for q in nbs if q not in cs]
+                if outside:
+                    b.fill((x, Fn + 1, z), (x, top + 1, z), mat)
+                    if (x + z) % 3 == 0:
+                        for j in range(storeys):
+                            b.fill((x, Fn + 5 * j + 2, z), (x, Fn + 5 * j + 3, z), "glass_pane")
+                    if any(polar(*q)[0] > polar(x, z)[0] for q in outside):
+                        front.append((x, z))
+                else:
+                    interior.append((x, z))
+                    for j in range(1, storeys):
+                        b.set((x, Fn + 5 * j, z), "smooth_stone")
+                    b.set((x, top, z), "smooth_stone")
+            if front:
+                front.sort(key=lambda q: polar(*q)[1])
+                dx, dz2 = front[len(front) // 2]
+                b.fill((dx, Fn + 1, dz2), (dx, Fn + 2, dz2), "air")
+            if interior:
+                cxm = sum(q[0] for q in interior) / len(interior); czm = sum(q[1] for q in interior) / len(interior)
+                mx, mz = min(interior, key=lambda q: (q[0] - cxm) ** 2 + (q[1] - czm) ** 2)
+                b.set((mx, Fn + 4, mz), "lantern[hanging=true]")
+                for j in range(1, storeys):
+                    b.set((mx, Fn + 5 * j + 1, mz), "lantern")
+                b.set((mx, top + 1, mz), "lantern")
+    b.flush()
+
+
 def stage_citadel_clear(b, hm):
     """Wipe everything above the Citadel floor (old Hall, Tower, Court) so the top can be rebuilt.
     Keeps the esplanade's edge parapets (|dz| >= 14)."""
@@ -692,7 +848,7 @@ def stage_citadel_clear(b, hm):
 
 
 STAGES = {"terrain": stage_terrain, "mountain": stage_mountain, "tiers": stage_tiers,
-          "prow": stage_prow, "tower": stage_tower, "prow2": stage_prow2, "citadel": stage_citadel, "citadel_clear": stage_citadel_clear, "city": stage_city}
+          "prow": stage_prow, "tower": stage_tower, "prow2": stage_prow2, "citadel": stage_citadel, "citadel_clear": stage_citadel_clear, "city": stage_city, "road": stage_road}
 
 
 class DryBatcher(mtapi.Batcher):
