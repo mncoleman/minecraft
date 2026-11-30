@@ -8,7 +8,7 @@ import {
   listAllWorlds, listWorldsOwnedBy, listWorldsSharedWith, sharesForWorld,
   getWorld, getWorldByMv, insertWorld, sanitizeWorldName,
   isLobby, provisionWorld, shareWorld, unshareWorld, reassignWorldOwner, deleteWorld, isProtectedWorld, teleportTo, setPendingDestination,
-  getNote, saveNote, getLocation, fetchWorldSeed, readMvWorld, liveWorldExists,
+  getNote, saveNote, getLocation, fetchWorldSeed, readMvWorld, liveWorldExists, worldDir,
   recordTeleport, recentTeleports, listSavedLocations, saveLocation, updateSavedLocation, deleteSavedLocation,
   createWorldCommand, difficultyCommand, tpCoordsCommand,
 } from "./worlds.ts";
@@ -195,11 +195,11 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
             : ""}<button class="btn-primary">Create</button></form>
            <div class="progress-wrap" id="create-progress"><div class="progress-track"><div class="progress-fill" id="create-fill"></div></div><div class="progress-label" id="create-label"></div></div>
            <p class="hint" style="margin:.5rem 0 0">Leave the seed blank for a random world, or paste a seed (a number, or any word) to generate a specific one.${me.admin ? "" : ` You can create up to ${PER_USER_WORLD_CAP} worlds.`}</p>`}
-      ${isEnabled("18") ? `<div style="margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--line)">
-        <div class="hint" style="margin-bottom:.4rem">${icon("upload")} Upload a world you built in singleplayer ${edBadge("18")}</div>
-        <form id="upload-form" method="post" action="/worlds/upload" enctype="multipart/form-data" class="row"><input type="file" name="world" accept=".zip" required/><input name="name" placeholder="world name"/><button class="btn-ghost">Upload .zip</button></form>
+      ${isEnabled("26") || isEnabled("18") ? `<div style="margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--line)">
+        <div class="hint" style="margin-bottom:.4rem">${icon("upload")} <b style="color:var(--text)">Or upload a world you already have</b> (.zip, up to 1 GB)</div>
+        <form id="upload-form" method="post" action="/worlds/upload/finish" class="row"><input type="file" name="world" accept=".zip" required/><input name="name" placeholder="world name"/><button class="btn-ghost">Upload</button></form>
         <div class="progress-wrap" id="upload-progress"><div class="progress-track"><div class="progress-fill" id="upload-fill"></div></div><div class="progress-label" id="upload-label"></div></div>
-        <p class="hint" style="margin:.5rem 0 0">In singleplayer: open the world's Backup/Edit menu, choose <b>Convert to Vanilla</b>, then upload the .zip here. Give it a new name. Uploads go to the 1.8 server.</p>
+        <p class="hint" style="margin:.5rem 0 0">Works with any <b>Java Edition</b> world from 1.2 to the current version, and <b>Eaglercraft</b> singleplayer worlds (export them as a vanilla .zip, for example <i>Convert to Vanilla</i> in the world's Backup menu). Zip the world folder, the one with <code>level.dat</code> in it. Older worlds are upgraded automatically. Only the Overworld comes across, and Bedrock worlds (.mcworld) aren't supported.</p>
       </div>` : ""}
       ${me.admin ? `
       <div style="margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--line)">
@@ -318,7 +318,61 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
         });
       }
       wireProgress('create-form', 'create-progress', 'create-fill', 'create-label', {determinate:false, busyLabel:'Creating your world…'});
-      wireProgress('upload-form', 'upload-progress', 'upload-fill', 'upload-label', {determinate:true, raw:true, retries:6});
+      // World upload: 50 MB pieces (Cloudflare caps one request at 100 MB), each
+      // retried on its own, then one finish call that imports the world.
+      (function(){
+        var form = document.getElementById('upload-form'); if (!form) return;
+        var wrap = document.getElementById('upload-progress'), fill = document.getElementById('upload-fill'), label = document.getElementById('upload-label');
+        var CH = 50 * 1024 * 1024, MAX = 1024 * 1024 * 1024;
+        function say(t, bad){ label.textContent = t; label.classList.toggle('err', !!bad); }
+        function send(url, blob, onProg){
+          return new Promise(function(resolve){
+            var x = new XMLHttpRequest(); x.open('POST', url, true);
+            x.setRequestHeader('Content-Type', 'application/octet-stream');
+            if (onProg) x.upload.addEventListener('progress', function(ev){ if (ev.lengthComputable) onProg(ev.loaded); });
+            x.addEventListener('load', function(){ var j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* not json */ } resolve({ status: x.status, json: j }); });
+            x.addEventListener('error', function(){ resolve({ status: 0 }); });
+            x.addEventListener('abort', function(){ resolve({ status: 0 }); });
+            x.send(blob);
+          });
+        }
+        form.addEventListener('submit', async function(e){
+          e.preventDefault();
+          var btn = form.querySelector('button'); if (btn.disabled) return;
+          var file = form.querySelector('input[type=file]').files[0]; if (!file) return;
+          var name = form.querySelector('input[name=name]').value;
+          if (file.size > MAX) { wrap.classList.add('active'); say('That file is over 1 GB.', true); return; }
+          if (/\.mcworld$/i.test(file.name)) { wrap.classList.add('active'); say("That's a Bedrock world (.mcworld). Only Java Edition and Eaglercraft worlds can be uploaded.", true); return; }
+          btn.disabled = true; wrap.classList.add('active'); fill.classList.remove('indeterminate'); fill.style.width = '0%';
+          var id = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+          var n = Math.max(1, Math.ceil(file.size / CH)), done = 0;
+          for (var i = 0; i < n; i++) {
+            var blob = file.slice(i * CH, Math.min(file.size, (i + 1) * CH)), ok = false;
+            for (var attempt = 1; attempt <= 5 && !ok; attempt++) {
+              if (attempt > 1) { say('Connection dropped, retrying piece ' + (i + 1) + ' (' + attempt + '/5)…', true); await new Promise(function(r){ setTimeout(r, 1500 * attempt); }); }
+              var r = await send('/worlds/upload/chunk?id=' + id + '&i=' + i + '&n=' + n, blob, function(l){
+                var pct = Math.floor((done + l) / file.size * 100); fill.style.width = pct + '%'; say('Uploading… ' + pct + '%');
+              });
+              if (r.status === 200 && r.json && r.json.ok) ok = true;
+              else if (r.status >= 400 && r.status < 500) { say((r.json && r.json.error) || 'Upload refused.', true); btn.disabled = false; return; }
+            }
+            if (!ok) { say('The connection kept dropping. Try again, ideally on a steadier connection.', true); btn.disabled = false; return; }
+            done += blob.size;
+          }
+          fill.style.width = ''; fill.classList.add('indeterminate'); say('Uploaded. Unpacking, checking and importing the world, this can take a minute…');
+          var f = await send('/worlds/upload/finish?id=' + id + '&n=' + n + '&name=' + encodeURIComponent(name) + '&filename=' + encodeURIComponent(file.name), null);
+          if (!(f.json && f.json.ok)) { fill.classList.remove('indeterminate'); fill.style.width = '0%'; say((f.json && f.json.error) || 'Import failed (HTTP ' + f.status + ').', true); btn.disabled = false; return; }
+          for (var t = 0; t < 400; t++) {   // up to ~20 minutes
+            await new Promise(function(r){ setTimeout(r, 3000); });
+            var st = null; try { st = await (await fetch('/worlds/upload/status?id=' + id, { cache: 'no-store' })).json(); } catch (e2) { continue; }
+            if (st.state === 'working') { say(st.step || 'Importing…'); continue; }
+            fill.classList.remove('indeterminate');
+            if (st.state === 'done') { fill.style.width = '100%'; say('Done!'); location.href = st.redirect; return; }
+            fill.style.width = '0%'; say(st.error || 'Import failed.', true); btn.disabled = false; return;
+          }
+          fill.classList.remove('indeterminate'); say('Still importing after 20 minutes. Check the Worlds list in a while.', true);
+        });
+      })();
     })();
     </script>
   `;
@@ -1143,5 +1197,175 @@ export function mountWorlds(app: Hono): void {
     } finally {
       uploadsInProgress.delete(mv);
     }
+  });
+
+  // ── Chunked world upload (2026-11-30) ─────────────────────────────────────
+  // The panel sits behind Cloudflare, which caps one request at 100 MB, so the
+  // browser sends the .zip in 50 MB pieces (/worlds/upload/chunk) and then asks
+  // for the import (/worlds/upload/finish). Java Edition worlds 1.2..current and
+  // Eaglercraft vanilla exports; Paper upgrades them as Multiverse imports them.
+  const UP_MAX = 1024 * 1024 * 1024;           // whole world .zip
+  const UP_CHUNK_MAX = 52 * 1024 * 1024;       // one piece (client sends 50 MB)
+  const UP_UNZIPPED_MAX = 4 * 1024 * 1024 * 1024;
+  const upDir = (sub: string, id: string) => `/tmp/upc-${sub.replace(/[^A-Za-z0-9-]/g, "")}-${id}`;
+  const okId = (id: string) => /^[a-f0-9]{16}$/.test(id);
+  type UpJob = { state: "working"; step: string; at: number } | { state: "done"; redirect: string; at: number } | { state: "error"; error: string; at: number } | { ok: boolean; [k: string]: unknown };
+  const upJobs = new Map<string, any>();
+  setInterval(() => { const cut = Date.now() - 6 * 3600_000; for (const [k, j] of upJobs) if (j.at < cut) upJobs.delete(k); }, 3600_000);
+  // Clear pieces of uploads abandoned more than two hours ago.
+  setInterval(() => { void $`find /tmp -maxdepth 1 -name ${"upc-*"} -mmin +120 -exec rm -rf {} +`.quiet().nothrow(); }, 30 * 60 * 1000);
+
+  app.post("/worlds/upload/chunk", async (c) => {
+    const body = c.req.raw.body;
+    const drain = async () => { if (!body) return; try { const r = body.getReader(); for (;;) { const { done } = await r.read(); if (done) break; } } catch { /* gone */ } };
+    const fail = async (msg: string, code: 400 | 401 | 413 = 400) => { await drain(); return c.json({ ok: false, error: msg }, code); };
+    const m = await me(c);
+    if (!m) return fail("Sign in first.", 401);
+    const id = String(c.req.query("id") ?? ""), i = Number(c.req.query("i")), n = Number(c.req.query("n"));
+    if (!okId(id) || !Number.isInteger(i) || !Number.isInteger(n) || n < 1 || n > Math.ceil(UP_MAX / (50 * 1024 * 1024)) || i < 0 || i >= n) return fail("Bad upload piece.");
+    if (!body) return fail("Empty piece.");
+    const dir = upDir(m.sub, id);
+    await $`mkdir -p ${dir}`.quiet();
+    const part = `${dir}/part.${String(i).padStart(3, "0")}`;
+    const writer = Bun.file(part + ".tmp").writer();
+    const reader = body.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.byteLength;
+      if (got > UP_CHUNK_MAX) { await reader.cancel().catch(() => {}); await writer.end(); await $`rm -f ${part}.tmp`.quiet().nothrow(); return c.json({ ok: false, error: "Piece too large." }, 413); }
+      writer.write(value);
+    }
+    await writer.end();
+    await $`mv -f ${part}.tmp ${part}`.quiet();
+    return c.json({ ok: true, got });
+  });
+
+  app.post("/worlds/upload/finish", async (c) => {
+    const m = await me(c);
+    if (!m) return c.json({ ok: false, error: "Sign in first." }, 401);
+    const srv: ServerId = isEnabled("26") ? "26" : "18";
+    const id = String(c.req.query("id") ?? ""), n = Number(c.req.query("n"));
+    const nameRaw = String(c.req.query("name") ?? "").trim();
+    const origFilename = String(c.req.query("filename") ?? "world.zip");
+    const err = (msg: string) => c.json({ ok: false, error: msg }, 400);
+    const fail = (msg: string) => ({ ok: false as const, error: msg });
+    if (!okId(id) || !Number.isInteger(n) || n < 1) return err("Bad upload.");
+    const dir = upDir(m.sub, id);
+    const cleanup = () => $`rm -rf ${dir}`.quiet().nothrow();
+    const mv = sanitizeWorldName(nameRaw || origFilename.replace(/\.(zip|mcworld)$/i, ""));
+    if (!mv) { await cleanup(); return err("Pick a world name (letters, numbers and dashes)."); }
+    if (/\.mcworld$/i.test(origFilename)) { await cleanup(); return err("That's a Bedrock world (.mcworld). Only Java Edition and Eaglercraft worlds can be uploaded."); }
+    if (RESERVED_MV_WORLDS.has(mv)) { await cleanup(); return err("That name is reserved."); }
+    if (getWorldByMv(mv, srv)) { await cleanup(); return err("A world with that name already exists."); }
+    if (!m.admin && ownedWorldCount(m.sub) >= PER_USER_WORLD_CAP) { await cleanup(); return err(`You've reached your limit of ${PER_USER_WORLD_CAP} worlds.`); }
+    if (listAllWorlds().filter((x) => x.server === srv && !isLobby(x.mv_world_name)).length >= GLOBAL_WORLD_CAP) { await cleanup(); return err(`World cap reached (${GLOBAL_WORLD_CAP}).`); }
+    if (uploadsInProgress.has(mv)) return err("An upload for that name is already being imported. Give it a minute.");
+    uploadsInProgress.add(mv);
+    const key = `${m.sub}:${id}`;
+    upJobs.set(key, { state: "working", step: "Joining the pieces…", at: Date.now() });
+    const step = (t: string) => { const j = upJobs.get(key); if (j) j.step = t; };
+    // Runs in the background: Cloudflare ends any request after 100 s, and a
+    // big world can take longer to unpack and import. The page polls /status.
+    const work = async (): Promise<{ ok: true; redirect: string } | { ok: false; error: string }> => {
+    try {
+      const parts: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const p = `${dir}/part.${String(i).padStart(3, "0")}`;
+        if (!(await Bun.file(p).exists())) return fail(`Piece ${i + 1} of ${n} is missing. Try the upload again.`);
+        parts.push(p);
+      }
+      let total = 0;
+      for (const p of parts) total += Bun.file(p).size;
+      if (total > UP_MAX) { await cleanup(); return fail("World too large (max 1 GB)."); }
+      step("Unpacking the world…");
+      await $`cat ${parts} > ${dir}/w.zip`.quiet();
+      await $`rm -f ${parts}`.quiet().nothrow();
+      // Zip-bomb guard: total uncompressed size from the central directory.
+      const info = (await $`unzip -Z -t ${dir}/w.zip`.quiet().nothrow().text()).trim();
+      const unz = Number(/(\d+) bytes uncompressed/.exec(info)?.[1] ?? NaN);
+      if (!Number.isFinite(unz)) { await cleanup(); return fail("Not a valid .zip archive."); }
+      if (unz > UP_UNZIPPED_MAX) { await cleanup(); return fail("That world unpacks to more than 4 GB."); }
+      await $`mkdir -p ${dir}/x`.quiet();
+      const un = await $`unzip -qq -o ${dir}/w.zip -d ${dir}/x`.quiet().nothrow();
+      await $`rm -f ${dir}/w.zip`.quiet().nothrow();
+      if (un.exitCode !== 0) { await cleanup(); return fail("Not a valid .zip archive."); }
+      const roots = (await $`find ${dir}/x -maxdepth 4 -name level.dat -printf ${"%h\\n"}`.quiet().nothrow().text()).trim().split("\n").filter(Boolean);
+      if (!roots.length) {
+        const bedrock = (await $`find ${dir}/x -maxdepth 3 -name levelname.txt`.quiet().nothrow().text()).trim()
+          || (await $`find ${dir}/x -maxdepth 3 -type d -name db`.quiet().nothrow().text()).trim();
+        await cleanup();
+        return fail(bedrock ? "That looks like a Bedrock world. Only Java Edition and Eaglercraft worlds can be uploaded." : "No level.dat found. Is this a Minecraft world .zip?");
+      }
+      roots.sort((a, b) => a.length - b.length);
+      const root = roots[0];
+      // 26.x singleplayer saves keep the overworld under dimensions/minecraft/overworld/.
+      const modern = `${root}/dimensions/minecraft/overworld`;
+      if (!(await Bun.file(`${root}/region`).exists()) && (await $`test -d ${modern}/region`.quiet().nothrow()).exitCode === 0) {
+        for (const sub of ["region", "entities", "poi", "data"]) await $`test -d ${modern}/${sub} && mv ${modern}/${sub} ${root}/${sub}`.quiet().nothrow();
+      }
+      const mca = (await $`find ${root}/region -maxdepth 1 -name ${"*.mca"}`.quiet().nothrow().text()).trim();
+      if (!mca) {
+        const mcr = (await $`find ${root}/region -maxdepth 1 -name ${"*.mcr"}`.quiet().nothrow().text()).trim();
+        await cleanup();
+        return fail(mcr ? "That world is from before Java 1.2 (old McRegion format), which can't be upgraded. Open it once in Java 1.2 or newer, then upload it again." : "That world has no terrain (no region files).");
+      }
+      // Refuse worlds saved by a newer Minecraft than the server runs.
+      const dataVersion = async (f: string): Promise<number | null> => {
+        try {
+          const raw = Bun.gunzipSync(new Uint8Array(await Bun.file(f).arrayBuffer()));
+          const key = new TextEncoder().encode("DataVersion");
+          outer: for (let k = 3; k + key.length + 4 <= raw.length; k++) {
+            if (raw[k - 3] !== 3 || raw[k - 2] !== 0 || raw[k - 1] !== key.length) continue;
+            for (let q = 0; q < key.length; q++) if (raw[k + q] !== key[q]) continue outer;
+            const o = k + key.length;
+            return ((raw[o] << 24) | (raw[o + 1] << 16) | (raw[o + 2] << 8) | raw[o + 3]) >> 0;
+          }
+        } catch { /* unreadable */ }
+        return null;
+      };
+      if (srv === "26") {
+        const theirs = await dataVersion(`${root}/level.dat`);
+        const ours = await dataVersion(`${SERVERS["26"].gamedataDir}/world/level.dat`);
+        if (theirs !== null && ours !== null && theirs > ours) { await cleanup(); return fail("That world was saved by a newer Minecraft than this server runs, so it can't be loaded."); }
+      }
+      await $`rm -rf ${root}/playerdata ${root}/stats ${root}/advancements ${root}/session.lock ${root}/uid.dat`.quiet().nothrow();
+      const dest = `${SERVERS[srv].gamedataDir}/${mv}`;
+      if ((await $`test -e ${dest}`.quiet().nothrow()).exitCode === 0 || (await $`test -e ${worldDir(mv, srv)}`.quiet().nothrow()).exitCode === 0) {
+        await cleanup(); return fail("A world folder with that name already exists on the server. Pick another name.");
+      }
+      step("Copying it onto the server…");
+      await $`mkdir -p ${dest}`.quiet();
+      await $`cp -a ${root}/. ${dest}/`.quiet();
+      await $`chown -R 1001:1001 ${dest}`.quiet().nothrow();
+      await cleanup();
+      // Paper moves the folder into the save's dimension layout and upgrades it.
+      step("Importing and upgrading it…");
+      await rcon(`mv import ${mv} normal`, 120_000, srv).catch(() => "");
+      let live = await liveWorldExists(mv, srv);
+      for (let t = 0; !live && t < 12; t++) { await Bun.sleep(5000); live = await liveWorldExists(mv, srv); }
+      if (!live) return fail("The server couldn't load that world. It may be damaged or from an unsupported version.");
+      await provisionWorld(mv, m.username, srv);
+      insertWorld({ id: randomUUID(), name: nameRaw || mv, mv_world_name: mv, owner_user_id: m.sub, world_type: "normal", seed: await fetchWorldSeed(mv, srv), source: "upload-zip", status: "active", server: srv });
+      return { ok: true as const, redirect: "/worlds?msg=" + encodeURIComponent(`Uploaded '${mv}'. Its Overworld is ready; older worlds finish upgrading as you explore them.`) };
+    } catch (e: any) {
+      await cleanup();
+      return fail("Upload failed: " + (e?.message || e));
+    } finally {
+      uploadsInProgress.delete(mv);
+    }
+    };
+    void work().then((r) => upJobs.set(key, r.ok ? { state: "done", redirect: r.redirect, at: Date.now() } : { state: "error", error: r.error, at: Date.now() }));
+    return c.json({ ok: true, pending: true });
+  });
+
+  app.get("/worlds/upload/status", async (c) => {
+    const m = await me(c);
+    if (!m) return c.json({ ok: false, error: "Sign in first." }, 401);
+    const id = String(c.req.query("id") ?? "");
+    const j = okId(id) ? upJobs.get(`${m.sub}:${id}`) : undefined;
+    if (!j) return c.json({ state: "error", error: "That upload isn't known (the panel may have restarted). Try again." });
+    return c.json(j);
   });
 }
