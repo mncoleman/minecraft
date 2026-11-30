@@ -177,9 +177,16 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
             : '<div class="empty">No one else is online right now.</div>'}
         <div class="card hint" style="margin-top:.8rem"><b style="color:var(--text)">What's a world?</b> A Minecraft map. <b style="color:var(--text)">Play</b> drops you in the <b style="color:var(--text)">Shared World</b>, which belongs to everyone. Create your own world for a space you own: it saves as you build, and everyone can visit and build there too.</div>
       </div>
-      <div id="create">
+      <div>
         <h2>${icon("plus")} Create a world</h2>
         <div class="card">
+          <p class="hint" style="margin:.1rem 0 .7rem">Make a world of your own. It saves as you build, and everyone can visit and build in it.</p>
+          <button type="button" class="btn-primary" data-open-create>${icon("plus")} New world</button>
+        </div>
+      </div>
+    </div>
+    <dialog id="create" class="create-dlg" aria-labelledby="create-title">
+      <div class="create-dlg-h"><h2 id="create-title" style="margin:0">${icon("plus")} Create a world</h2><button type="button" class="btn-ghost" data-close-create aria-label="Close">✕</button></div>
       <p class="hint" style="margin:.1rem 0 .7rem">Pick a short name (letters, numbers and dashes). You'll become its owner; everyone can visit and build in it.</p>
       ${atUserCap
         ? `<p class="hint" style="margin:0">You've reached your limit of ${PER_USER_WORLD_CAP} worlds. Ask an admin if you need more.</p>`
@@ -200,9 +207,25 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
         <form method="post" action="/worlds/register" class="row"><input name="mv" placeholder="existing world folder (e.g. cliffbuild)" required/><input name="name" placeholder="display name"/><button class="btn-ghost">Register existing</button></form>
         <p class="hint" style="margin:.6rem 0 0">Register applies to the <b>1.8</b> server only. Manage users &amp; invites in the <a href="/admin">Admin</a> tab.</p>
       </div>` : ""}
-        </div>
-      </div>
-    </div>
+    </dialog>
+    <style>
+      .create-dlg{width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.2rem;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+      .create-dlg::backdrop{background:rgba(5,7,10,.65);backdrop-filter:blur(2px)}
+      .create-dlg-h{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.6rem}
+      .create-dlg form.row{flex-wrap:wrap}
+    </style>
+    <script>
+    (function(){
+      // "New world" (and any #create link) opens the create form in a centred dialog.
+      var dlg = document.getElementById('create'); if (!dlg || !dlg.showModal) return;
+      function open(e){ if (e) e.preventDefault(); if (!dlg.open) dlg.showModal(); var f = dlg.querySelector('input[name="name"]'); if (f) f.focus(); }
+      document.querySelectorAll('a[href="#create"],a[href="/worlds#create"],[data-open-create]').forEach(function(a){ a.addEventListener('click', open); });
+      dlg.querySelectorAll('[data-close-create]').forEach(function(b){ b.addEventListener('click', function(){ dlg.close(); }); });
+      dlg.addEventListener('click', function(e){ if (e.target !== dlg) return; var r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close(); });   // backdrop only
+      if (location.hash === '#create') { history.replaceState(null, '', location.pathname + location.search); open(); }
+      window.addEventListener('hashchange', function(){ if (location.hash === '#create') { history.replaceState(null, '', location.pathname + location.search); open(); } });
+    })();
+    </script>
     <script>
     (function(){
       function wireProgress(formId, progressId, fillId, labelId, opts){
