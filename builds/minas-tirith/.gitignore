@@ -1,2 +1,3 @@
 .heightmap-cache.json
 jobs.log
+__pycache__/
