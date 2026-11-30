@@ -484,6 +484,16 @@ export function shell(o: ShellOpts): string {
     var orig = c.textContent, busy = false;
     c.addEventListener("click", function(){ if (busy) return; copy(orig, function(ok){ if(!ok) return; busy = true; c.textContent="copied"; setTimeout(function(){ c.textContent=orig; busy = false; }, 1000); }); });
   });
+  // Keep your place: a form post reloads the page (delete a saved place, run a
+  // command...). Remember the scroll position and return to it after the reload.
+  document.addEventListener("submit", function(){
+    try { sessionStorage.setItem("mc-scroll", JSON.stringify({ p: location.pathname, y: window.scrollY, t: Date.now() })); } catch (e) { /* private mode */ }
+  }, true);
+  try {
+    var sv = JSON.parse(sessionStorage.getItem("mc-scroll") || "null");
+    sessionStorage.removeItem("mc-scroll");
+    if (sv && sv.p === location.pathname && Date.now() - sv.t < 15000 && !location.hash) window.scrollTo(0, sv.y);
+  } catch (e) { /* private mode */ }
 })();</script>
 ${o.active !== "feedback" && !o.full ? feedbackWidget() : ""}
 </body></html>`;
