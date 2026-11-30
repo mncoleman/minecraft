@@ -24,6 +24,7 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
     private Avatar avatar;
     private ApiServer api;
     private Hud hud;
+    private TorchBow torchBow;
     private final ChatLog chat = new ChatLog();
     public ChatLog chat() { return chat; }
 
@@ -51,6 +52,8 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
         hud = new Hud(this);
         getServer().getPluginManager().registerEvents(hud, this);
         getServer().getScheduler().runTaskTimer(this, hud::tick, 20L, 1L);
+        torchBow = new TorchBow(this);
+        getServer().getPluginManager().registerEvents(torchBow, this);
         try {
             api = new ApiServer(this, getConfig().getInt("api-port", 25581), getConfig().getString("api-token"));
         } catch (Exception e) {
@@ -68,6 +71,15 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender s, Command cmd, String label, String[] args) {
+        if (cmd.getName().equalsIgnoreCase("torchbow")) {
+            if (!(s instanceof Player p)) { s.sendMessage("Run this in game."); return true; }
+            boolean crossbow = args.length >= 1 && args[0].equalsIgnoreCase("crossbow");
+            p.getInventory().addItem(torchBow.item(crossbow)).values()
+                .forEach(left -> p.getWorld().dropItem(p.getLocation(), left));
+            s.sendMessage((crossbow ? "Torch Crossbow" : "Torch Bow")
+                + " added. Each shot uses an arrow and 1 torch; with no torches it fires a normal arrow.");
+            return true;
+        }
         if (cmd.getName().equalsIgnoreCase("hud")) {
             if (!(s instanceof Player p)) { s.sendMessage("Run this in game."); return true; }
             s.sendMessage(hud.toggle(p) ? "HUD on. Type /hud to hide it." : "HUD off. Type /hud to show it again.");
@@ -146,5 +158,101 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
         void clear() { for (BossBar b : bars.values()) b.removeAll(); bars.clear(); }
 
         @EventHandler public void onQuit(PlayerQuitEvent e) { remove(e.getPlayer().getUniqueId()); }
+    }
+
+    /**
+     * Torch Bow / Torch Crossbow (/torchbow [bow|crossbow]). A tagged bow fires a
+     * tagged arrow and takes 1 torch from the shooter (free in creative; with no
+     * torch it fires a normal arrow). Where the arrow lands, a torch is placed on
+     * the face it hit: standing on floors, wall torch on walls. Ceilings, water,
+     * mobs and protected spots (WorldGuard cancels the BlockPlaceEvent we fire)
+     * drop the torch back as an item instead.
+     */
+    static final class TorchBow implements Listener {
+        private final NamespacedKey bowKey, arrowKey;
+        TorchBow(JavaPlugin plugin) {
+            bowKey = new NamespacedKey(plugin, "torch_bow");
+            arrowKey = new NamespacedKey(plugin, "torch_arrow");
+        }
+
+        org.bukkit.inventory.ItemStack item(boolean crossbow) {
+            org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(
+                crossbow ? org.bukkit.Material.CROSSBOW : org.bukkit.Material.BOW);
+            it.editMeta(m -> {
+                m.displayName(net.kyori.adventure.text.Component.text(crossbow ? "Torch Crossbow" : "Torch Bow",
+                        net.kyori.adventure.text.format.NamedTextColor.GOLD)
+                    .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+                m.lore(java.util.List.of(net.kyori.adventure.text.Component.text("Places a torch where the arrow lands. Uses 1 torch per shot.",
+                        net.kyori.adventure.text.format.NamedTextColor.GRAY)
+                    .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)));
+                m.setEnchantmentGlintOverride(true);
+                m.getPersistentDataContainer().set(bowKey, PersistentDataType.BYTE, (byte) 1);
+            });
+            return it;
+        }
+
+        private boolean isTorchBow(org.bukkit.inventory.ItemStack it) {
+            return it != null && it.hasItemMeta()
+                && it.getItemMeta().getPersistentDataContainer().has(bowKey, PersistentDataType.BYTE);
+        }
+
+        @EventHandler(ignoreCancelled = true)
+        public void onShoot(org.bukkit.event.entity.EntityShootBowEvent e) {
+            if (!(e.getEntity() instanceof Player p) || !isTorchBow(e.getBow())) return;
+            if (!(e.getProjectile() instanceof org.bukkit.entity.AbstractArrow arrow)) return;
+            if (p.getGameMode() != org.bukkit.GameMode.CREATIVE) {
+                org.bukkit.inventory.ItemStack torch = new org.bukkit.inventory.ItemStack(org.bukkit.Material.TORCH, 1);
+                if (!p.getInventory().containsAtLeast(torch, 1)) return;   // no torches: a normal arrow
+                p.getInventory().removeItem(torch);
+            }
+            arrow.getPersistentDataContainer().set(arrowKey, PersistentDataType.STRING, p.getUniqueId().toString());
+            arrow.setPickupStatus(org.bukkit.entity.AbstractArrow.PickupStatus.DISALLOWED);
+        }
+
+        @EventHandler
+        public void onHit(org.bukkit.event.entity.ProjectileHitEvent e) {
+            if (!(e.getEntity() instanceof org.bukkit.entity.AbstractArrow arrow)) return;
+            String owner = arrow.getPersistentDataContainer().get(arrowKey, PersistentDataType.STRING);
+            if (owner == null) return;
+            arrow.getPersistentDataContainer().remove(arrowKey);
+            org.bukkit.block.Block hit = e.getHitBlock();
+            org.bukkit.block.BlockFace face = e.getHitBlockFace();
+            Player shooter = Bukkit.getPlayer(UUID.fromString(owner));
+            boolean placed = hit != null && face != null && place(hit, face, shooter);
+            if (!placed && (shooter == null || shooter.getGameMode() != org.bukkit.GameMode.CREATIVE)) {
+                arrow.getWorld().dropItemNaturally(arrow.getLocation(),
+                    new org.bukkit.inventory.ItemStack(org.bukkit.Material.TORCH, 1));
+            }
+            if (hit != null) arrow.remove();
+        }
+
+        private boolean place(org.bukkit.block.Block against, org.bukkit.block.BlockFace face, Player shooter) {
+            org.bukkit.block.Block target = against.getRelative(face);
+            if (target.isLiquid() || !(target.getType().isAir() || target.isReplaceable())) return false;
+            org.bukkit.block.data.BlockData data;
+            if (face == org.bukkit.block.BlockFace.UP) {
+                data = org.bukkit.Material.TORCH.createBlockData();
+            } else if (face == org.bukkit.block.BlockFace.NORTH || face == org.bukkit.block.BlockFace.SOUTH
+                    || face == org.bukkit.block.BlockFace.EAST || face == org.bukkit.block.BlockFace.WEST) {
+                org.bukkit.block.data.Directional d =
+                    (org.bukkit.block.data.Directional) org.bukkit.Material.WALL_TORCH.createBlockData();
+                d.setFacing(face);
+                data = d;
+            } else {
+                return false;   // ceilings can't hold a torch
+            }
+            if (!data.isSupported(target)) return false;
+            if (shooter == null) return false;
+            org.bukkit.block.BlockState before = target.getState();
+            target.setBlockData(data, true);
+            org.bukkit.event.block.BlockPlaceEvent ev = new org.bukkit.event.block.BlockPlaceEvent(
+                target, before, against, new org.bukkit.inventory.ItemStack(org.bukkit.Material.TORCH, 1),
+                shooter, true, org.bukkit.inventory.EquipmentSlot.HAND);
+            Bukkit.getPluginManager().callEvent(ev);
+            if (ev.isCancelled() || !ev.canBuild()) { before.update(true, false); return false; }
+            target.getWorld().playSound(target.getLocation().add(0.5, 0.5, 0.5),
+                org.bukkit.Sound.BLOCK_WOOD_PLACE, 1f, 1f);
+            return true;
+        }
     }
 }

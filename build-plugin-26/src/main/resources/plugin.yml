@@ -14,6 +14,9 @@ commands:
   hud:
     description: "Show or hide the coordinates and time HUD at the top of the screen"
     usage: "/hud"
+  torchbow:
+    description: "Get a Torch Bow (or Torch Crossbow) that places a torch where its arrow lands"
+    usage: "/torchbow [bow|crossbow]"
 permissions:
   claudebuild.admin:
     default: op
