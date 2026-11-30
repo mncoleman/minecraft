@@ -13,7 +13,7 @@ import {
   createWorldCommand, difficultyCommand, tpCoordsCommand,
 } from "./worlds.ts";
 import { getPresence, serverOfPlayer, type OnlinePlayer } from "./presence.ts";
-import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, type ServerId } from "./servers.ts";
+import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, DEFAULT_SERVER, type ServerId } from "./servers.ts";
 import { ownedWorldCount } from "./db.ts";
 import { visibleOnlineUsernames, listFriends, areFriends } from "./friends.ts";
 
@@ -715,7 +715,7 @@ export function mountWorlds(app: Hono): void {
     const mv = sanitizeWorldName(name);
     // Which server the world lives on (it stays there). Default: 1.8 when only
     // one server is configured; the form always sends it when there are two.
-    const srv: ServerId = parseServer(form.server) ?? "18";
+    const srv: ServerId = parseServer(form.server) ?? DEFAULT_SERVER;
     if (!isEnabled(srv)) return redirect(c, "?err=" + encodeURIComponent("That server isn't available."));
     if (mv.length < 1) return redirect(c, "?err=" + encodeURIComponent("Invalid world name."));
     if (RESERVED_MV_WORLDS.has(mv)) return redirect(c, "?err=" + encodeURIComponent("That world name is reserved."));
@@ -897,7 +897,7 @@ export function mountWorlds(app: Hono): void {
     if (!m) return c.redirect("/login");
     const form = await c.req.parseBody();
     const mv = sanitizeWorldName(String(form.mv ?? ""));
-    const srv: ServerId = parseServer(form.server) ?? "18";
+    const srv: ServerId = parseServer(form.server) ?? DEFAULT_SERVER;
     if (!mv) return redirect(c, "?err=" + encodeURIComponent("No destination."));
     if (!isEnabled(srv)) return redirect(c, "?err=" + encodeURIComponent("That server isn't available."));
     const w = getWorldByMv(mv, srv);
