@@ -175,3 +175,13 @@ from the panel and the MCP tools; everyone sees everyone online. The share and
 friend tables and routes still exist but nothing in the UI uses them. To lock
 worlds again, change `provisionWorld` and the boot step in `auth/src/worlds.ts`
 back to `deny`.
+
+## Builds over the API (2026-11-30)
+
+`builds/minas-tirith/` sends generated builds straight to the ClaudeBuild API
+over SSH (`mtapi.py` reads the token and container IP on the server at each
+call). The plugin limits each build to 2,000 ops, 200,000 blocks and 1,024
+chunks; the client splits batches to fit. Job ids go to `jobs.log` there (not in
+git); the plugin keeps only the last 100 undo journals. Pre-generate the area
+first (`chunky world <w>`, `chunky center`, `chunky radius`, `chunky start` over
+RCON): builds skip ungenerated chunks.

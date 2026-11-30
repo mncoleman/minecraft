@@ -59,6 +59,13 @@ Security model:
 Players do not get an in-game password prompt. If the client name is not the
 account name, the plugin kicks the player and shows the correct name.
 
+World access: every world is open to every signed-in player, to visit and to
+build. mc-auth creates each world with the WorldGuard flag
+`__global__ passthrough allow` and sets it again on every world at each start.
+There are no friend lists or world shares. Everyone sees everyone online in the
+panel. A world's owner can rename or delete it, and gets world-scoped commands
+(game mode, time, weather and others) in that world only.
+
 ## 2. Server specifications
 
 Production server:
@@ -114,7 +121,7 @@ Plugins in this repository (built in Docker, no local Java or Maven necessary):
 | Plugin | Source | Build | Function |
 | --- | --- | --- | --- |
 | EaglerJwtAuth | `plugin/` | `bash plugin/build.sh 26` | Login check at the WebSocket handshake. |
-| ClaudeBuild | `build-plugin-26/` | `bash build-plugin-26/build.sh` | Build API for the panel and the MCP connector. |
+| ClaudeBuild | `build-plugin-26/` | `bash build-plugin-26/build.sh` | Build API for the panel and the MCP connector. Also the `/hud` coordinates bar and `/torchbow [bow\|crossbow]` (a bow that places a torch where its arrow lands, 1 torch per shot). |
 
 Web panel: Bun 1, Hono, SQLite, Python 3 (map tiles). See `auth/Dockerfile`.
 
@@ -147,6 +154,8 @@ deploy/           Caddyfile.snippet, DEPLOY.md (production operations log)
 server/           legacy 1.8 game server (Paper 1.12.2)
 build-plugin/     ClaudeBuild for 1.8 (legacy)
 docs/history/     old design documents
+builds/           generator scripts for large builds (Python, sent to the ClaudeBuild API over SSH)
+  minas-tirith/           half-scale Minas Tirith in the world `middleearth` (see the top of plan.py)
 ```
 
 The repository does not contain secrets, player data or worlds. Each service
@@ -471,7 +480,7 @@ Back up these items regularly:
 | Owner notifications | `TELEGRAM_NOTIFY_BOT_TOKEN`, `TELEGRAM_NOTIFY_CHAT_ID`. Use a second bot. |
 | Feedback to GitHub issues | `GITHUB_ISSUES_TOKEN`, `GITHUB_REPO`. Make the labels `panel-feedback`, `feedback`, `enhancement`, `bug`, `complete`, `could-not-fulfil`, `in-progress`. |
 | Claude MCP connector | Endpoint `https://<panel host>/mcp`. Players make a token at `/claude`. |
-| 3D map | BlueMap. Turn on the map for each world in the panel. mc-auth writes `plugins/BlueMap/maps/<world>.conf`. |
+| 3D map | BlueMap. Turn on the map for each world in the panel. mc-auth writes `plugins/BlueMap/maps/<world>.conf`. The Map tab shows render progress for both views: the top-down renderer's queue, and BlueMap's state, which mc-auth reads over RCON (`bluemap`, `bluemap maps`). *Clean view* hides the panel and shows only BlueMap's own controls. |
 
 To update the gun icons after a change to the gun pack, see "Guns" in
 `deploy/DEPLOY.md`.
@@ -498,6 +507,8 @@ To run it, see `server/README.md`. Then set `SERVER18_ENABLED=true` and
 | Guns show as crossbows. | The player refused the resource pack. Keep `RESOURCE_PACK_ENFORCE: "TRUE"`. |
 | Change to `.env` has no effect. | Recreate the container (section 7.2). |
 | `.wasm` file not found, or the client does not start. | Do step 5.4 again. |
+| The 3D map is black or partly black. | BlueMap is still rendering the world. The status box on the Map tab shows the progress and time left, or the reason: queued behind another world, renderer stopped (`/bluemap start`) or frozen (`/bluemap unfreeze <world>`). |
+| A player cannot build in a world. | The world still has `passthrough deny`. Restart mc-auth (it sets `allow` on every world), or run `rg flag -w <world> __global__ passthrough allow`. |
 
 ## Credits
 
