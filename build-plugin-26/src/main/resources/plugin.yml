@@ -12,8 +12,11 @@ commands:
     usage: "/claude avatar <on|off|test> | status | cancel"
     permission: claudebuild.admin
   hud:
-    description: "Show or hide the coordinates and time HUD at the top of the screen"
-    usage: "/hud"
+    description: "Show or hide the coordinates and time HUD at the top of the screen (/hud block adds the block you're looking at)"
+    usage: "/hud [block]"
+  id:
+    description: "Show the block you are looking at (its full id and state) and its coordinates"
+    usage: "/id"
   torchbow:
     description: "Get a Torch Bow (or Torch Crossbow) that places a torch where its arrow lands"
     usage: "/torchbow [bow|crossbow]"

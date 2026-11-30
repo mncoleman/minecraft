@@ -71,6 +71,20 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender s, Command cmd, String label, String[] args) {
+        if (cmd.getName().equalsIgnoreCase("id")) {
+            if (!(s instanceof Player p)) { s.sendMessage("Run this in game."); return true; }
+            org.bukkit.block.Block bl = p.getTargetBlockExact(100, org.bukkit.FluidCollisionMode.ALWAYS);
+            if (bl == null || bl.getType().isAir()) { p.sendMessage("You're not looking at a block (within 100 blocks)."); return true; }
+            String data = bl.getBlockData().getAsString();          // e.g. minecraft:oak_stairs[facing=east,...]
+            String at = bl.getX() + " " + bl.getY() + " " + bl.getZ();
+            p.sendMessage(net.kyori.adventure.text.Component.text()
+                .append(net.kyori.adventure.text.Component.text(data, net.kyori.adventure.text.format.NamedTextColor.GOLD)
+                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.copyToClipboard(data))
+                    .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(net.kyori.adventure.text.Component.text("Click to copy"))))
+                .append(net.kyori.adventure.text.Component.text("  at " + at, net.kyori.adventure.text.format.NamedTextColor.GRAY))
+                .build());
+            return true;
+        }
         if (cmd.getName().equalsIgnoreCase("torchbow")) {
             if (!(s instanceof Player p)) { s.sendMessage("Run this in game."); return true; }
             boolean crossbow = args.length >= 1 && args[0].equalsIgnoreCase("crossbow");
@@ -82,7 +96,11 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
         }
         if (cmd.getName().equalsIgnoreCase("hud")) {
             if (!(s instanceof Player p)) { s.sendMessage("Run this in game."); return true; }
-            s.sendMessage(hud.toggle(p) ? "HUD on. Type /hud to hide it." : "HUD off. Type /hud to show it again.");
+            if (args.length >= 1 && args[0].equalsIgnoreCase("block")) {
+                s.sendMessage(hud.toggleBlock(p) ? "HUD now shows the block you're looking at. /hud block hides it." : "HUD block readout off.");
+                return true;
+            }
+            s.sendMessage(hud.toggle(p) ? "HUD on. Type /hud to hide it (/hud block adds the block you're looking at)." : "HUD off. Type /hud to show it again.");
             return true;
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("avatar") && args[1].equalsIgnoreCase("test")) {
@@ -115,9 +133,17 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
      */
     static final class Hud implements Listener {
         private final JavaPlugin plugin;
-        private final NamespacedKey off;
+        private final NamespacedKey off, blockOn;
         private final Map<UUID, BossBar> bars = new HashMap<>();
-        Hud(JavaPlugin plugin) { this.plugin = plugin; this.off = new NamespacedKey(plugin, "hud_off"); }
+        Hud(JavaPlugin plugin) { this.plugin = plugin; this.off = new NamespacedKey(plugin, "hud_off"); this.blockOn = new NamespacedKey(plugin, "hud_block"); }
+
+        /** Optional "looking at" readout in the bar (off by default, remembered on the player). */
+        boolean toggleBlock(Player p) {
+            if (p.getPersistentDataContainer().has(blockOn, PersistentDataType.BYTE)) { p.getPersistentDataContainer().remove(blockOn); return false; }
+            p.getPersistentDataContainer().set(blockOn, PersistentDataType.BYTE, (byte) 1);
+            if (!enabled(p)) toggle(p);
+            return true;
+        }
 
         boolean enabled(Player p) { return !p.getPersistentDataContainer().has(off, PersistentDataType.BYTE); }
 
@@ -141,6 +167,10 @@ public final class ClaudeBuildPlugin extends JavaPlugin {
             String phase = t < 12000 ? "Day" : t < 13000 ? "Dusk" : t < 23000 ? "Night" : "Dawn";
             String title = String.format("x %d  y %d  z %d  \u00b7  %s  \u00b7  %02d:%02d %s",
                 l.getBlockX(), l.getBlockY(), l.getBlockZ(), facing(l.getYaw()), hour, min, phase);
+            if (p.getPersistentDataContainer().has(blockOn, PersistentDataType.BYTE)) {
+                org.bukkit.block.Block bl = p.getTargetBlockExact(20, org.bukkit.FluidCollisionMode.ALWAYS);
+                title += "  \u00b7  " + (bl == null || bl.getType().isAir() ? "looking at: nothing" : "looking at: " + bl.getType().getKey().getKey());
+            }
             if (!title.equals(bar.getTitle())) bar.setTitle(title);
             BarColor color = phase.equals("Night") ? BarColor.BLUE : phase.equals("Day") ? BarColor.YELLOW : BarColor.PINK;
             if (bar.getColor() != color) bar.setColor(color);
