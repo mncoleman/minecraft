@@ -22,7 +22,7 @@ import { dirname, join } from "node:path";
 import { db, type User } from "./db.ts";
 import { config } from "./config.ts";
 import { currentSession, rateLimited } from "./session.ts";
-import { SERVERS, isEnabled, parseServer, serverLabel, type ServerId } from "./servers.ts";
+import { SERVERS, isEnabled, parseServer, serverLabel, multiServer, type ServerId } from "./servers.ts";
 import { getWorldByMv, listAllWorlds, isLobby, listSavedLocations, worldDir, type World } from "./worlds.ts";
 import { shell, esc, pageHead, edBadge } from "./layout.ts";
 import { plugin } from "./buildapi.ts";
@@ -740,7 +740,7 @@ function mapCard(id: string, title: string, inner: string): string {
   return `<section class="mpc" data-card="${id}" aria-label="${esc(title)}"><button type="button" class="mpc-h" aria-expanded="true" aria-controls="mpc-${id}"><span>${esc(title)}</span><svg class="mpc-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="mpc-b" id="mpc-${id}">${inner}</div></section>`;
 }
 function worldSelect(cur: { srv: ServerId; mv: string }): string {
-  const opts = mapWorldsList().map((w) => `<option value="/map/${w.server}/${esc(w.mv)}"${w.server === cur.srv && w.mv === cur.mv ? " selected" : ""}>${esc(w.name)} · ${esc(w.serverLabel)}${w.mapped ? "" : " (no map yet)"}</option>`).join("");
+  const opts = mapWorldsList().map((w) => `<option value="/map/${w.server}/${esc(w.mv)}"${w.server === cur.srv && w.mv === cur.mv ? " selected" : ""}>${esc(w.name)}${multiServer() ? " · " + esc(w.serverLabel) : ""}${w.mapped ? "" : " (no map yet)"}</option>`).join("");
   return `<label class="mp-world">World<select id="mp-world" aria-label="World">${opts}</select></label>`;
 }
 

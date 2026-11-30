@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { currentSession } from "./session.ts";
 import { shell, icon, pageHead } from "./layout.ts";
+import { multiServer, WORLD_EXPLAINER } from "./servers.ts";
 
 // ── Editable content ─────────────────────────────────────────────────────────
 // Add/adjust entries here; the page re-renders from these arrays.
@@ -53,6 +54,7 @@ const VERSION_NOTES: string[] = [
 
 const FAQS: { q: string; a: string }[] = [
   { q: "I got kicked and told to rename. What do I do?", a: "Set your in-game name to exactly your account name, matching capital and lowercase letters, under Edit Profile on the title screen. This is the system protecting your worlds and builds, not a bug." },
+  { q: "What is a world?", a: "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Shared World. You can visit any world from the Worlds tab." },
   { q: "How do I get my own world instead of the Shared World?", a: "Open the Worlds tab and create a world. Your builds there save automatically." },
   { q: "Is there a map of my world?", a: "Yes: the Map tab draws each world from its save in Minecraft map colours, with walls, buildings and places on top. Areas like the fortress open floor by floor, with every lever, wire and lamp. Hit Render now on a world that has no map yet." },
   { q: "How do I let a friend build in my world?", a: "Add them on the Friends tab, then use the share control on your world (Worlds tab) to grant them build access." },
@@ -62,7 +64,7 @@ const FAQS: { q: string; a: string }[] = [
 
 const LINKS: { label: string; url: string; note: string }[] = [
   { label: "Minecraft Wiki", url: "https://minecraft.wiki", note: "Blocks, items, mobs, mechanics — the definitive reference." },
-  { label: "Crafting recipes (1.8)", url: "https://minecraft.wiki/w/Crafting", note: "How to craft tools, blocks, and gear." },
+  { label: multiServer() ? "Crafting recipes (1.8)" : "Crafting recipes", url: "https://minecraft.wiki/w/Crafting", note: "How to craft tools, blocks, and gear." },
   { label: "Eaglercraft", url: "https://eaglercraft.com", note: "About the browser-based game this server uses." },
   { label: "Beginner's guide", url: "https://minecraft.wiki/w/Tutorials/Beginner%27s_guide", note: "New to Minecraft? Start here." },
 ];
@@ -86,7 +88,9 @@ function page(username: string, isAdmin: boolean): string {
     ${pageHead({
       eyebrow: "Help",
       title: `${icon("book")} Server Guide`,
-      sub: `Server address, only if the game ever asks: <code>wss://minecraft.mncoleman.com</code> for 1.8, <code>wss://play.minecraft.mncoleman.com/26</code> for 26.`,
+      sub: multiServer()
+        ? `Server address, only if the game ever asks: <code>wss://minecraft.mncoleman.com</code> for 1.8, <code>wss://play.minecraft.mncoleman.com/26</code> for 26.`
+        : `Server address, only if the game ever asks: <code>wss://play.minecraft.mncoleman.com/26</code>. ${WORLD_EXPLAINER}`,
     })}
     <div class="stats">${[["Y", "Play", "/"], ["W", "Worlds", "/worlds"], ["F", "Friends", "/friends"], ["C", "Claude", "/claude"], ["B", "Feedback", "/feedback"], ["P", "Profile", "/profile"]]
       .map(([k, l, h]) => `<a class="tile" href="${h}" style="color:inherit"><div class="k">Shortcut</div><div class="v">${k}</div><div class="f">${l}</div></a>`).join("")}</div>
@@ -114,16 +118,16 @@ function page(username: string, isAdmin: boolean): string {
     <div><h2>Tips</h2>
     <div class="card"><ul style="margin:0;padding-left:1.2rem">${TIPS.map((t) => `<li style="margin:.35rem 0">${esc(t)}</li>`).join("")}</ul></div></div>
 
-    <div><h2>The 1.8 server: what it has and what it does not</h2>
+${multiServer() ? `    <div><h2>The 1.8 server: what it has and what it does not</h2>
     <div class="card">
       <p style="margin:.1rem 0 .7rem">There are two servers. <b>26</b> is modern Minecraft with everything you'd expect. <b>1.8</b> is the classic version. It plays great, but a few things from newer versions are not here. The most common surprise is crossbows, which do not exist on 1.8.</p>
       <ul style="margin:0;padding-left:1.2rem">${VERSION_NOTES.map((t) => `<li style="margin:.4rem 0">${esc(t)}</li>`).join("")}</ul>
       <p class="hint" style="margin:.8rem 0 0">The references at the bottom of this page cover newer versions too, so not everything shown there will exist on 1.8.</p>
-    </div></div>
+    </div></div>` : ""}
     </div>
 
     <h2>Common questions</h2>
-    <div class="grid">${FAQS.map((f) => `<div class="card"><div style="font-weight:700;margin-bottom:.3rem">${esc(f.q)}</div><div class="hint">${esc(f.a)}</div></div>`).join("")}</div>
+    <div class="grid">${FAQS.filter((f) => multiServer() || !f.q.includes("crossbow")).map((f) => `<div class="card"><div style="font-weight:700;margin-bottom:.3rem">${esc(f.q)}</div><div class="hint">${esc(f.a)}</div></div>`).join("")}</div>
 
     <h2>Resources</h2>
     <div class="grid">${LINKS.map(

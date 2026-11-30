@@ -13,7 +13,7 @@ import {
   createWorldCommand, difficultyCommand, tpCoordsCommand,
 } from "./worlds.ts";
 import { getPresence, serverOfPlayer, type OnlinePlayer } from "./presence.ts";
-import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, type ServerId } from "./servers.ts";
+import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, type ServerId } from "./servers.ts";
 import { ownedWorldCount } from "./db.ts";
 import { visibleOnlineUsernames, listFriends, areFriends } from "./friends.ts";
 
@@ -166,12 +166,12 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     const othersHere = others.filter((w) => w.server === s);
     const n = onCount(s);
     return `<section class="srv srv-${s}">
-      <div class="srv-h"><div><div class="name">${icon("server")} Minecraft ${serverLabel(s)}</div><div class="ver">${SRV_NOTE[s]}</div></div>
+      <div class="srv-h"><div><div class="name">${icon("server")} ${multiServer() ? `Minecraft ${serverLabel(s)}` : "All worlds"}</div><div class="ver">${multiServer() ? SRV_NOTE[s] : "Hop in to any of them"}</div></div>
         <span class="chip${n ? " live" : ""}">${n ? '<span class="dot on"></span>' : ""}${n} online</span></div>
       <div class="srv-b">
         ${lobby ? `<div class="sect">Shared World</div>${worldRow(lobby, "The main world everyone shares. Anyone can build.", "Shared World")}` : ""}
         <div class="sect">Your worlds (${mineHere.length})</div>
-        ${mineHere.length ? mineHere.map((w) => worldRow(w, "You own this world")).join("") : `<div class="empty">You don't own a ${serverLabel(s)} world yet. <a href="#create">Create one →</a></div>`}
+        ${mineHere.length ? mineHere.map((w) => worldRow(w, "You own this world")).join("") : `<div class="empty">You don't own a ${multiServer() ? serverLabel(s) + " " : ""}world yet. <a href="#create">Create one →</a></div>`}
         <div class="sect">Everyone's worlds (${othersHere.length})</div>
         ${othersHere.length ? othersHere.map((w) => worldRow(w, `Owner: ${ownerName(w)}`)).join("") : '<div class="empty">No other worlds on this server.</div>'}
       </div>
@@ -182,12 +182,12 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     ${pageHead({
       eyebrow: "Command center",
       title: `${icon("globe")} Worlds`,
-      sub: "Every world on both servers. Anyone can visit and build in any world. Hit <b>Play</b> first (it connects you), then <b>Hop in</b> or <b>Join</b> to teleport.",
+      sub: `${WORLD_EXPLAINER} Hit <b>Play</b> first (it connects you), then <b>Hop in</b> or <b>Join</b> to go there.`,
       actions: `<a class="pill" href="/">${icon("play")} Play</a><a class="pill" href="#create">${icon("plus")} New world</a>`,
     })}
     ${tiles([
-      ...servers.map((s): Tile => ({ k: `Online · ${serverLabel(s)}`, v: onCount(s), f: `${worldsOn(s)} worlds on ${serverLabel(s)}`, tone: s, icon: "activity" })),
-      { k: "Worlds", v: allActive.length + lobbies.length, f: servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · "), icon: "globe" },
+      ...servers.map((s): Tile => ({ k: multiServer() ? `Online · ${serverLabel(s)}` : "Online now", v: onCount(s), f: multiServer() ? `${worldsOn(s)} worlds on ${serverLabel(s)}` : "players in the game", tone: s, icon: "activity" })),
+      { k: "Worlds", v: allActive.length + lobbies.length, f: multiServer() ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "including the shared Lobby", icon: "globe" },
       { k: "Your worlds", v: owned.length, f: me.admin ? "no limit for admins" : `limit ${PER_USER_WORLD_CAP}`, tone: "acc", icon: "user" },
     ])}
     ${servers.length > 1 ? `<div class="card" style="border-color:${here === "26" ? "var(--c26-line)" : here ? "var(--c18-line)" : "var(--line)"}">${here
@@ -896,7 +896,7 @@ export function mountWorlds(app: Hono): void {
     const msg = c.req.query("msg"), err = c.req.query("err");
     const all = await getPresence();
     const here = all.find((p) => p.name.toLowerCase() === m.username.toLowerCase());
-    if (!here) return c.html(commandIdlePage(m, "You're not in the game right now", "Hit <b>Play</b> (1.8 or 26) and join, then come back. This page picks up the world you're in automatically.", msg, err));
+    if (!here) return c.html(commandIdlePage(m, "You're not in the game right now", "Hit <b>Play</b> and join, then come back. This page picks up the world you're in automatically.", msg, err));
     const w = getWorldByMv(here.world, here.server);
     if (!w || w.status !== "active") return c.html(commandIdlePage(m, `You're in <code>${esc(here.world)}</code> on ${serverLabel(here.server)}`, "That place isn't one of the panel's worlds (for example the Nether or the End), so there are no controls for it. Head back to a world, or use the <a href=\"/worlds\">Worlds</a> page.", msg, err));
     if (isLobby(w.mv_world_name) && !m.admin) return c.html(commandIdlePage(m, `You're in the Shared World on ${serverLabel(here.server)}`, "The Shared World's Command Center is admin-only. Hop into your own world (or anyone's) on the <a href=\"/worlds\">Worlds</a> page and this page will follow you there.", msg, err));

@@ -97,3 +97,18 @@ export function serverOr(v: unknown, fallback: ServerId = DEFAULT_SERVER): Serve
 export function serverLabel(id: ServerId): string {
   return SERVERS[id].label;
 }
+
+/** True when more than one game server is running. With only one (1.8 retired),
+ *  the panel hides server names like "26" — players just see "Play" and worlds. */
+export function multiServer(): boolean {
+  return enabledServers().length > 1;
+}
+
+/** "the 26 server" while two servers run, else just "the server". */
+export function theServer(id: ServerId): string {
+  return multiServer() ? `the ${SERVERS[id].label} server` : "the server";
+}
+
+/** One plain sentence explaining what a world is, shown on Home and Worlds. */
+export const WORLD_EXPLAINER =
+  "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Shared World. Create your own world to build privately, then share it with friends.";

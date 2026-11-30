@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { currentSession } from "./session.ts";
 import { getPresence } from "./presence.ts";
-import { enabledServers, serverLabel, type ServerId } from "./servers.ts";
+import { enabledServers, serverLabel, multiServer, WORLD_EXPLAINER, type ServerId } from "./servers.ts";
 import { listAllWorlds, listWorldsOwnedBy, isLobby } from "./worlds.ts";
 import { visibleOnlineUsernames } from "./friends.ts";
 import { config } from "./config.ts";
@@ -19,6 +19,15 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    date: "2026-11-30",
+    title: "Simpler Play and Worlds pages",
+    items: [
+      "There's one server now, so the panel just says Play. The \"26\" labels are gone.",
+      "The Worlds tab and the guide explain what a world is: its own separate map with its own builds. Everyone starts in the Shared World, and you can make your own.",
+      "New Torch Bow: type /torchbow (or /torchbow crossbow) in the game. Each shot uses a torch and places it where the arrow lands.",
+    ],
+  },
   {
     date: "2026-11-17",
     title: "A Map tab for every world",
@@ -163,16 +172,18 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
   const here = onlineAll.find((p) => p.name.toLowerCase() === meLc)?.server ?? null;
   const host = config.publicBaseUrl.replace(/^https?:\/\//, "");
   const has26 = on.has("26");
+  const multi = multiServer();
+  const srvName = (s: ServerId) => (multi ? `Minecraft ${serverLabel(s)}` : "Minecraft");
 
   const launch = (s: ServerId) => {
     const n = onCount(s);
     const play = s === "18"
       ? `<a class="launch" id="play-primary" href="js/" target="_blank" rel="noopener" title="Shortcut: Y (opens the game in a new tab)">${icon("play")} Play ${has26 ? "1.8" : ""}</a>
          <p class="hint" id="alt-line" style="margin:.6rem 0 0;text-align:center"></p>`
-      : `<a class="launch l26" id="play-26" href="/26" target="_blank" rel="noopener" title="Opens Minecraft 26 in a new tab">${icon("play")} Play 26</a>
+      : `<a class="launch l26" id="play-26" href="/26" target="_blank" rel="noopener" title="Opens Minecraft in a new tab">${icon("play")} Play${multi ? " 26" : ""}</a>
          <p class="hint" style="margin:.6rem 0 0;text-align:center">Chrome or Firefox on a computer.</p>`;
     return `<section class="srv srv-${s}">
-      <div class="srv-h"><div><div class="name">${icon("server")} Minecraft ${serverLabel(s)}</div><div class="ver">${SRV_NOTE[s]}</div></div>
+      <div class="srv-h"><div><div class="name">${icon("server")} ${srvName(s)}</div><div class="ver">${multi ? SRV_NOTE[s] : "Runs in your browser"}</div></div>
         <span class="chip${n ? " live" : ""}">${n ? '<span class="dot on"></span>' : ""}${n} online</span></div>
       <div class="srv-b">${play}
         <div class="sect">Server address <span style="text-transform:none;letter-spacing:0">(only if it ever asks)</span></div>
@@ -185,11 +196,11 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
     ${pageHead({
       eyebrow: "Command center",
       title: `Hi, ${esc(me.username)}`,
-      sub: "Pick a server and hit Play. Your worlds, friends and Claude are one key away.",
+      sub: multi ? "Pick a server and hit Play. Your worlds, friends and Claude are one key away." : "Hit Play to jump in. Your worlds, friends and Claude are one key away.",
       actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/claude">${icon("sparkles")} Claude</a>`,
     })}
     ${tiles([
-      ...servers.map((s): Tile => ({ k: `Online · ${serverLabel(s)}`, v: onCount(s), f: `${worldsOn(s)} worlds on ${serverLabel(s)}`, tone: s, icon: "activity" })),
+      ...servers.map((s): Tile => ({ k: multi ? `Online · ${serverLabel(s)}` : "Online now", v: onCount(s), f: multi ? `${worldsOn(s)} worlds on ${serverLabel(s)}` : `${worldsOn(s)} worlds`, tone: s, icon: "activity" })),
       { k: "Friends online", v: friendsOn.length, f: friendsOn.length ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "") : `<a href="/friends">Add friends →</a>`, icon: "users" },
       { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : `<a href="/worlds#create">Create one →</a>`, tone: "acc", icon: "globe" },
     ])}
@@ -197,7 +208,8 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       <div>
         <div class="split" style="margin-top:0">${servers.map(launch).join("")}</div>
         ${panel(`${icon("book")} How it works`, `<ol style="margin:0;padding-left:1.2rem;line-height:1.75">
-          <li>Click <b>Play</b>: you connect to that server automatically (no menus). Each server has its own worlds.</li>
+          <li>Click <b>Play</b>: the game opens in a new tab and connects you automatically (no menus).${multi ? " Each server has its own worlds." : ""}</li>
+          <li><b>What's a world?</b> ${WORLD_EXPLAINER}</li>
           <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
           <li>Use <a href="/worlds">Worlds</a> to <b>Hop in</b> to a world or <b>Join</b> a friend who's online.</li>
           <li>Want help building? Connect <a href="/claude">Claude</a> and ask for a castle, a cart line, anything.</li>

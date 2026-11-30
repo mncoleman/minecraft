@@ -4,7 +4,7 @@
 // clients/index.html is no longer the Play page.
 
 import { pendingFriendRequestCount } from "./db.ts";
-import type { ServerId } from "./servers.ts";
+import { multiServer, type ServerId } from "./servers.ts";
 
 export function esc(s: string): string {
   return (s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -410,6 +410,7 @@ interface ShellOpts {
 // ── dashboard building blocks (shared by every page) ─────────────────────────
 /** Edition tag shown on every world/player row: 1.8 green, 26 blue. */
 export function edBadge(srv: ServerId): string {
+  if (!multiServer()) return "";   // one server: no "26" tag to puzzle over
   return srv === "26"
     ? `<span class="badge ed ed-26" title="Minecraft 26 server">26</span>`
     : `<span class="badge ed ed-18" title="Minecraft 1.8 server">1.8</span>`;

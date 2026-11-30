@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync, renameSync } from "node:fs";
 import { $ } from "bun";
 import { db, reserveUsername, type User } from "./db.ts";
 import { rcon, rconAll, stripColor } from "./rcon.ts";
-import { SERVERS, enabledServers, DEFAULT_SERVER, type ServerId } from "./servers.ts";
+import { SERVERS, enabledServers, multiServer, DEFAULT_SERVER, type ServerId } from "./servers.ts";
 
 // Each server's /data is bind-mounted into mc-auth (GAMEDATA_DIR for 1.8,
 // GAMEDATA26_DIR for 26) so we can read live world state the RCON control plane
@@ -650,9 +650,12 @@ export function bootstrapWorlds(): void {
   // Register each server's shared lobby (display-only; see LOBBY_MV — never provisioned).
   for (const srv of enabledServers()) {
     if (!getWorldByMv(LOBBY_MV, srv)) {
-      insertWorld({ id: randomUUID(), name: srv === "18" ? "Lobby" : "Lobby (26)", mv_world_name: LOBBY_MV, owner_user_id: owner.id, world_type: "normal", seed: null, source: "import", status: "active", server: srv });
+      insertWorld({ id: randomUUID(), name: srv === "18" || !multiServer() ? "Lobby" : "Lobby (26)", mv_world_name: LOBBY_MV, owner_user_id: owner.id, world_type: "normal", seed: null, source: "import", status: "active", server: srv });
       console.log(`seeded world: ${LOBBY_MV} on ${SERVERS[srv].label} (lobby, open to all)`);
     }
+    // Keep the lobby's name in step with how many servers run ("Lobby (26)" only beside 1.8).
+    const want = srv === "18" || !multiServer() ? "Lobby" : "Lobby (26)";
+    db.run("UPDATE worlds SET name = ? WHERE mv_world_name = ? AND server = ? AND name IN ('Lobby', 'Lobby (26)') AND name != ?", [want, LOBBY_MV, srv, want]);
   }
 }
 

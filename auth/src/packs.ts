@@ -17,7 +17,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { currentSession, rateLimited } from "./session.ts";
 import { shell, esc, pageHead, panel, tiles } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
-import { SERVERS, isEnabled } from "./servers.ts";
+import { SERVERS, isEnabled, multiServer, theServer } from "./servers.ts";
 import { serverOfPlayer } from "./presence.ts";
 import { config } from "./config.ts";
 
@@ -160,10 +160,10 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
   }).join("");
 
   const status = online26
-    ? `<span class="badge">You're online on 26: items go straight into your inventory</span>`
-    : `<span class="badge badge-muted">Join the 26 server to give yourself items</span>`;
+    ? `<span class="badge">You're in the game: items go straight into your inventory</span>`
+    : `<span class="badge badge-muted">Join ${theServer("26")} to give yourself items</span>`;
 
-  const qaHelp = `<p style="margin:.2rem 0">Pick an item below and press <b>Give</b>; it lands in your inventory on the 26 server.
+  const qaHelp = `<p style="margin:.2rem 0">Pick an item below and press <b>Give</b>; it lands in your inventory in the game.
 In game: <b>left-click</b> to shoot, <b>right-click</b> or <b>F</b> to reload, and <b>sneak</b> to aim down the sights.
 Guns need matching ammo in your inventory. In-game, <code>/qa craft</code> opens the same list as a menu.</p>
 <p class="hint" style="margin:.4rem 0 0">Gun models and sounds come from a resource pack the server offers when you join: accept it.
@@ -177,7 +177,7 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
 </div>`;
 
   const body = PAGE_CSS +
-    pageHead({ eyebrow: "26 server", title: "Custom Packs", sub: "Guns, gear and vehicles added to the 26 server. Give yourself items here instead of typing commands.", actions: status }) +
+    pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Custom Packs", sub: `Guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
     tiles([
       { k: "Guns", v: guns.length, tone: "26" },
       { k: "Ammo types", v: items.filter((i) => i.kind === "ammo").length },
@@ -217,7 +217,7 @@ export function mountPacks(app: Hono): void {
     if (!SAFE_NAME.test(player)) return c.json({ ok: false, message: "Your username can't be used with this command." }, 400);
 
     const where = await serverOfPlayer(player);
-    if (where?.server !== "26") return c.json({ ok: false, message: "Join the 26 server first, then press Give again." }, 409);
+    if (where?.server !== "26") return c.json({ ok: false, message: `Join ${theServer("26")} first, then press Give again.` }, 409);
 
     const n = Math.max(1, Math.min(maxAmount(item.kind), Math.floor(Number(form.amount) || 1)));
     try {
