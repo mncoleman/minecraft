@@ -66,6 +66,9 @@ class Batcher:
     CAP_BLOCKS = 180_000
     CAP_OPS = 1_900
     CAP_CHUNKS = 1_000
+    SMALL = 6
+    CAP_HEAVY = 1_900   # plugin: max 2,000 fluid/falling/waterlogged blocks per build
+    HEAVY = ("water", "lava", "sand", "gravel", "concrete_powder", "anvil", "waterlogged=true", "suspicious", "dragon_egg", "scaffolding", "pointed_dripstone")
 
     def __init__(self, label):
         self.label, self.cols, self.part, self.jobs, self.n = label, [], 0, [], 0
@@ -109,13 +112,28 @@ class Batcher:
         # (the slot through the esplanade at x=512). Generators walk x then z, so
         # batches stay compact enough for the 1,024-chunk limit.
         boxes.sort(key=lambda c: c[7])
-        ops, n, chunks = [], 0, set()
+        # Small boxes (<= SMALL blocks) are packed, in order, into one 'blocks' op so
+        # terrain-style work doesn't hit the 2,000-op cap; big boxes stay 'fill' ops.
+        ops, n, chunks, cur, heavy = [], 0, set(), None, 0
         for (x0, x1, y0, y1, z0, z1, blk, _o) in boxes:
             vol = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
+            hv = vol if (blk != "air" and any(k in blk for k in self.HEAVY) and "sandstone" not in blk) else 0
             cs = {(cx, cz) for cx in range(x0 >> 4, (x1 >> 4) + 1) for cz in range(z0 >> 4, (z1 >> 4) + 1)}
-            if ops and (n + vol > self.CAP_BLOCKS or len(ops) >= self.CAP_OPS or len(chunks | cs) > self.CAP_CHUNKS):
-                self._send(ops, n); ops, n, chunks = [], 0, set()
-            ops.append({"type": "fill", "from": [x0, y0, z0], "to": [x1, y1, z1], "block": blk})
+            nops = len(ops) + (0 if (vol <= self.SMALL and cur is not None) else 1)
+            if ops and (n + vol > self.CAP_BLOCKS or nops > self.CAP_OPS or len(chunks | cs) > self.CAP_CHUNKS or heavy + hv > self.CAP_HEAVY):
+                self._send(ops, n); ops, n, chunks, cur, heavy = [], 0, set(), None, 0
+            heavy += hv
+            if vol <= self.SMALL:
+                if cur is None:
+                    cur = {"type": "blocks", "origin": [0, 0, 0], "list": []}
+                    ops.append(cur)
+                for x in range(x0, x1 + 1):
+                    for y in range(y0, y1 + 1):
+                        for z in range(z0, z1 + 1):
+                            cur["list"].append([x, y, z, blk])
+            else:
+                cur = None
+                ops.append({"type": "fill", "from": [x0, y0, z0], "to": [x1, y1, z1], "block": blk})
             n += vol
             chunks |= cs
         self._send(ops, n)
