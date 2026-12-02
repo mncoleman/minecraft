@@ -26,7 +26,6 @@ import { rcon, stripColor } from "./rcon.ts";
 import { config } from "./config.ts";
 import { shell, icon, edBadge, pageHead, tiles, type Tile } from "./layout.ts";
 
-const GLOBAL_WORLD_CAP = Number(process.env.WORLD_CAP || 8);
 // Names currently mid-upload. A retried upload attempt (see the client's
 // auto-retry on connection drop) reuses the same name; without this, an
 // earlier attempt that's still importing server-side wouldn't be caught by
@@ -705,8 +704,8 @@ export function mountWorlds(app: Hono): void {
   app.post("/worlds/create", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
-    // Anyone may create a world. Non-admins are bound by a per-user cap; everyone
-    // is bound by the global cap (which protects server disk).
+    // Anyone may create a world. Non-admins are bound by a per-user cap; there is
+    // no server-wide cap (removed 2026-12-02).
     if (!m.admin && ownedWorldCount(m.sub) >= PER_USER_WORLD_CAP) {
       return redirect(c, "?err=" + encodeURIComponent(`You've reached your limit of ${PER_USER_WORLD_CAP} worlds.`));
     }
@@ -720,8 +719,6 @@ export function mountWorlds(app: Hono): void {
     if (mv.length < 1) return redirect(c, "?err=" + encodeURIComponent("Invalid world name."));
     if (RESERVED_MV_WORLDS.has(mv)) return redirect(c, "?err=" + encodeURIComponent("That world name is reserved."));
     if (getWorldByMv(mv, srv)) return redirect(c, "?err=" + encodeURIComponent("A world with that name already exists."));
-    // The cap is per server (each has its own disk-heavy world set).
-    if (listAllWorlds().filter((x) => x.server === srv && !isLobby(x.mv_world_name)).length >= GLOBAL_WORLD_CAP) return redirect(c, "?err=" + encodeURIComponent(`The ${serverLabel(srv)} server is at its world limit (${GLOBAL_WORLD_CAP}). Ask an admin.`));
     // Optional custom seed. Restrict to a safe charset so it can't inject extra
     // RCON args/flags (no spaces). Minecraft accepts numeric or text seeds; a
     // leading "-" allows negative numeric seeds. Blank → Multiverse picks random.
@@ -1144,7 +1141,6 @@ export function mountWorlds(app: Hono): void {
     if (!mv) return bail("?err=" + encodeURIComponent("Invalid world name."));
     if (RESERVED_MV_WORLDS.has(mv)) return bail("?err=" + encodeURIComponent("That name is reserved."));
     if (getWorldByMv(mv, "18")) return bail("?err=" + encodeURIComponent("A world with that name already exists."));
-    if (listAllWorlds().filter((x) => x.server === "18" && !isLobby(x.mv_world_name)).length >= GLOBAL_WORLD_CAP) return bail("?err=" + encodeURIComponent(`World cap reached (${GLOBAL_WORLD_CAP}).`));
     const declaredSize = Number(c.req.header("content-length") ?? "0");
     if (declaredSize > MAX_UPLOAD) return bail("?err=" + encodeURIComponent("World too large (max 400MB)."));
     if (!body) return redirect(c, "?err=" + encodeURIComponent("No file uploaded."));
@@ -1260,7 +1256,6 @@ export function mountWorlds(app: Hono): void {
     if (RESERVED_MV_WORLDS.has(mv)) { await cleanup(); return err("That name is reserved."); }
     if (getWorldByMv(mv, srv)) { await cleanup(); return err("A world with that name already exists."); }
     if (!m.admin && ownedWorldCount(m.sub) >= PER_USER_WORLD_CAP) { await cleanup(); return err(`You've reached your limit of ${PER_USER_WORLD_CAP} worlds.`); }
-    if (listAllWorlds().filter((x) => x.server === srv && !isLobby(x.mv_world_name)).length >= GLOBAL_WORLD_CAP) { await cleanup(); return err(`World cap reached (${GLOBAL_WORLD_CAP}).`); }
     if (uploadsInProgress.has(mv)) return err("An upload for that name is already being imported. Give it a minute.");
     uploadsInProgress.add(mv);
     const key = `${m.sub}:${id}`;
