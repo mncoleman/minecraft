@@ -86,7 +86,7 @@ The `bun build` step stops the deploy if the image has an import or syntax error
 - The server sends the pack with its SHA-1 (`RESOURCE_PACK_SHA1` in
   `server26/docker-compose.yml`). If you change the zip, change the SHA-1 and
   recreate the container.
-- `RESOURCE_PACK_ENFORCE` is on. Without the pack, other players see guns as crossbows.
+- `RESOURCE_PACK_ENFORCE` is off (2026-12-04, owner's request). A player who refuses the pack sees guns as crossbows.
 - Panel icons are in `clients/26/packs/icons/`. To make them again after a pack change:
   1. Unzip the pack into an empty directory.
   2. Copy `plugins/QualityArmory/{newGuns,ammo,misc,armor}` from the server into a second empty directory.

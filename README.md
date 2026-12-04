@@ -504,7 +504,7 @@ To run it, see `server/README.md`. Then set `SERVER18_ENABLED=true` and
 | mc-auth cannot connect to RCON. | Both containers must be on `server_default`. `RCON26_PASSWORD` must equal the game `RCON_PASSWORD`. |
 | mc-auth cannot write files. | Give `mc_auth_data` and `server26/data` to uid 1001. |
 | Players disconnect together after some minutes. | Cloudflare closes long sockets. Use the DNS-only socket host (section 5.2). |
-| Guns show as crossbows. | The player refused the resource pack. Keep `RESOURCE_PACK_ENFORCE: "TRUE"`. |
+| Guns show as crossbows. | The player refused the resource pack (it is optional, `RESOURCE_PACK_ENFORCE: "FALSE"`). Rejoin and click Yes. |
 | Change to `.env` has no effect. | Recreate the container (section 7.2). |
 | `.wasm` file not found, or the client does not start. | Do step 5.4 again. |
 | The 3D map is black or partly black. | BlueMap is still rendering the world. The status box on the Map tab shows the progress and time left, or the reason: queued behind another world, renderer stopped (`/bluemap start`) or frozen (`/bluemap unfreeze <world>`). |
