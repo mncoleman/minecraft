@@ -928,7 +928,7 @@ vNCw0YbQuNGP0JjQvdGE0L7RgNC80LDRhtC40Y/QoNC10YHQv9GD0LHQu9C40LrQuNC60L7Qu9C40YfQ
 			var Native = window.WebSocket;
 			if (typeof Native !== "function") return;
 			var Home = function (url, protocols) {
-				if (/^wss?:\/\/arch\.mc\/?$/i.test(String(url))) url = "wss://play.minecraft.mncoleman.com/26";
+				if (/^wss?:\/\/arch\.mc(:\d+)?(\/.*)?$/i.test(String(url))) url = "wss://play.minecraft.mncoleman.com/26";
 				return protocols === undefined ? new Native(url) : new Native(url, protocols);
 			};
 			Home.prototype = Native.prototype;
