@@ -105,7 +105,9 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
   const worldRow = (w: World, meta: string, title = esc(w.name)) => `<div class="world">
     <div class="wname"><b>${title}</b> <code>${esc(w.mv_world_name)}</code></div>
     ${meta ? `<div class="wmeta">${meta}</div>` : ""}
-    <div class="wacts">${cardLinks(w)}</div>
+    <div class="wacts">${cardLinks(w)}${canDeleteWorld(w, me)
+      ? `<button type="button" class="btn-danger mc-del" data-id="${w.id}" data-name="${esc(w.name)}" data-mv="${esc(w.mv_world_name)}">Delete</button>`
+      : ""}</div>
   </div>`;
   const ownerName = (w: World) => esc(userById(w.owner_user_id)?.username || "?");
 
@@ -207,6 +209,35 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
         <p class="hint" style="margin:.6rem 0 0">Register applies to the <b>1.8</b> server only. Manage users &amp; invites in the <a href="/admin">Admin</a> tab.</p>
       </div>` : ""}
     </dialog>
+    <div class="modal-overlay" id="del-modal">
+      <div class="modal">
+        <h3>Delete world <span id="dm-name"></span>?</h3>
+        <p class="hint" style="margin:0 0 .7rem">This <b>permanently</b> deletes the world and <b>every build in it</b>, including everything other players built there. Anyone in it is sent to the lobby first. This cannot be undone.</p>
+        <p style="margin:0 0 .35rem">Type <code id="dm-mv"></code> to confirm:</p>
+        <form method="post" id="dm-form">
+          <input id="dm-input" name="confirm" autocomplete="off" placeholder="world name" style="width:100%"/>
+          <div class="row" style="justify-content:flex-end;margin-top:.85rem">
+            <button class="btn-ghost" type="button" id="dm-cancel">Cancel</button>
+            <button class="btn-danger" id="dm-confirm" type="submit" disabled>Delete world</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <script>(function(){
+      var modal=document.getElementById("del-modal"),nameEl=document.getElementById("dm-name"),mvEl=document.getElementById("dm-mv"),
+          form=document.getElementById("dm-form"),inp=document.getElementById("dm-input"),confirmBtn=document.getElementById("dm-confirm");
+      function close(){modal.classList.remove("open");}
+      document.getElementById("dm-cancel").onclick=close;
+      modal.addEventListener("click",function(e){if(e.target===modal)close();});
+      inp.addEventListener("input",function(){confirmBtn.disabled=inp.value!==mvEl.textContent;});
+      Array.prototype.forEach.call(document.querySelectorAll(".mc-del"),function(b){
+        b.onclick=function(){
+          nameEl.textContent=b.dataset.name;mvEl.textContent=b.dataset.mv;
+          form.action="/worlds/"+b.dataset.id+"/delete";inp.value="";confirmBtn.disabled=true;
+          modal.classList.add("open");inp.focus();
+        };
+      });
+    })();</script>
     <style>
       .create-dlg{width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.2rem;box-shadow:0 20px 60px rgba(0,0,0,.55)}
       .create-dlg::backdrop{background:rgba(5,7,10,.65);backdrop-filter:blur(2px)}
@@ -386,6 +417,11 @@ async function me(c: Context) {
   const owner = !!u?.email && u.email.toLowerCase() === OWNER_EMAIL;
   return { sub: s.sub, username: s.username, admin: !!s.admin, owner };
 }
+/** Creator-only world deletion; never the lobby or a protected world. */
+function canDeleteWorld(w: World, m: { sub: string }): boolean {
+  return w.owner_user_id === m.sub && !isLobby(w.mv_world_name) && !isProtectedWorld(w.mv_world_name);
+}
+
 function redirect(c: Context, q = ""): Response {
   return c.redirect("/worlds" + q);
 }
@@ -847,18 +883,19 @@ export function mountWorlds(app: Hono): void {
     }
   });
 
-  // Permanently delete a world (admin only). Type-to-confirm is enforced again
-  // server-side. Evacuates occupants to the lobby, then tears the world down.
+  // Permanently delete a world. Only the world's creator (owner_user_id) may do
+  // this; admins get no override (owner's call, 2026-12-05). Type-to-confirm is
+  // enforced again server-side. Evacuates occupants to the lobby, then tears down.
   app.post("/worlds/:id/delete", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
-    if (!m.admin) return c.redirect("/admin?err=" + encodeURIComponent("Admins only."));
     const w = getWorld(c.req.param("id"));
-    if (!w) return c.redirect("/admin?err=" + encodeURIComponent("World not found."));
-    if (isProtectedWorld(w.mv_world_name)) return c.redirect("/admin?err=" + encodeURIComponent("That world is protected and can't be deleted."));
+    if (!w) return redirect(c, "?err=" + encodeURIComponent("World not found."));
+    if (w.owner_user_id !== m.sub) return redirect(c, "?err=" + encodeURIComponent("Only the player who created a world can delete it."));
+    if (!canDeleteWorld(w, m)) return redirect(c, "?err=" + encodeURIComponent("That world is protected and can't be deleted."));
     const form = await c.req.parseBody();
     if (String(form.confirm ?? "").trim() !== w.mv_world_name) {
-      return c.redirect("/admin?err=" + encodeURIComponent("Type the exact world name to confirm deletion."));
+      return redirect(c, "?err=" + encodeURIComponent("Type the exact world name to confirm deletion."));
     }
     // Evacuate anyone currently in the world to the lobby first (can't delete a
     // world players are standing in).
@@ -868,8 +905,8 @@ export function mountWorlds(app: Hono): void {
       }
     } catch { /* best-effort */ }
     const res = await deleteWorld(w);
-    if (!res.ok) return c.redirect("/admin?err=" + encodeURIComponent("Delete failed: " + res.error));
-    return c.redirect("/admin?msg=" + encodeURIComponent(`Deleted world '${w.mv_world_name}'.`));
+    if (!res.ok) return redirect(c, "?err=" + encodeURIComponent("Delete failed: " + res.error));
+    return redirect(c, "?msg=" + encodeURIComponent(`Deleted world '${w.name}'.`));
   });
 
   // One-click hop: teleport the caller into a world they can access (must be online in-game).
