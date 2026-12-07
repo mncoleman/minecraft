@@ -79,6 +79,9 @@ export const SHARED_CSS = `
   --c26:#5aa9ff;--c26-bg:rgba(90,169,255,.09);--c26-line:#244666;
   --mono:ui-monospace,SFMono-Regular,Menlo,monospace;--side:228px}
 *{box-sizing:border-box}
+/* Reserve the scrollbar's space so switching between short and long pages doesn't shift the layout. */
+html{scrollbar-gutter:stable}
+body.full{scrollbar-gutter:auto}
 body{margin:0;font:15px/1.55 ui-sans-serif,system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);min-height:100vh}
 a{color:var(--link);text-decoration:none}
 .codeblock{position:relative;margin:.2rem 0 .6rem}

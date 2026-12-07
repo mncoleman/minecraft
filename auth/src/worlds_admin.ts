@@ -1,4 +1,5 @@
 import type { Hono, Context } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
 import { $ } from "bun";
 import { randomUUID } from "node:crypto";
 import { currentSession } from "./session.ts";
@@ -112,25 +113,34 @@ function peopleView(
     return { u, live, loc, pl, worlds: worldsByOwner.get(u.id) || [], sort: live ? Infinity : Math.max(loc?.updated_at ?? 0, pl?.at ?? 0) };
   }).sort((a, b) => b.sort - a.sort || a.u.username.localeCompare(b.u.username));
 
+  const goForm = (r: (typeof rows)[number], isMe: boolean) => {
+    // Live spot if they're online, otherwise their last-known one.
+    const srv = r.live?.server ?? r.loc?.server;
+    if (!srv || (isMe && r.live) || !on.has(srv)) return "";
+    const label = r.live ? "Go to them" : isMe ? "Back to my last spot" : "Go to last spot";
+    const where = r.live ? `in ${r.live.world}` : `${r.loc!.world} (${r.loc!.x}, ${r.loc!.y}, ${r.loc!.z})`;
+    return `<form method="post" action="/worlds/goto-player" style="margin:0"><input type="hidden" name="target" value="${esc(r.u.username)}"/><input type="hidden" name="server" value="${srv}"/><button class="btn-ghost ppl-go" title="${esc(label + ": " + where)}">${r.live ? "Join" : "Go"} →</button></form>`;
+  };
   const row = (r: (typeof rows)[number]) => {
     const isMe = r.u.id === me.sub;
+    const seenAt = Math.max(r.loc?.updated_at ?? 0, r.pl?.at ?? 0);
     const status = r.live
-      ? `<span class="dot on"></span> online ${edBadge(r.live.server)} <span class="hint">in ${esc(r.live.world)}</span>`
-      : r.loc
-        ? `<span class="hint">seen ${agoText(Math.max(r.loc.updated_at, r.pl?.at ?? 0))} · ${edBadge(r.loc.server)} ${esc(r.loc.world)}</span>`
-        : r.pl
-          ? `<span class="hint">seen ${agoText(r.pl.at)}</span>`
-          : '<span class="hint">hasn\'t played yet</span>';
+      ? `<div class="ppl-st"><span class="dot on"></span><b style="color:var(--text)">Online</b></div><div class="ppl-sub">${edBadge(r.live.server)} ${esc(r.live.world)}</div>`
+      : seenAt
+        ? `<div class="ppl-st">Seen ${agoText(seenAt)}</div>${r.loc ? `<div class="ppl-sub" title="${esc(`${r.loc.world} (${r.loc.x}, ${r.loc.y}, ${r.loc.z})`)}">${edBadge(r.loc.server)} ${esc(r.loc.world)}</div>` : ""}`
+        : `<div class="ppl-st hint">Hasn't played yet</div>`;
     const worlds = r.worlds.length
-      ? r.worlds.map((w) => `<a class="pill" href="/worlds/${w.id}/console" title="${esc(w.mv_world_name)}">${edBadge(w.server)} ${esc(w.name)}</a>`).join("")
-      : '<span class="hint">no worlds</span>';
-    return `<tr data-q="${esc(`${r.u.username} ${r.worlds.map((w) => w.name).join(" ")}`.toLowerCase())}">
-      <td data-label="Player"><b>${esc(r.u.username)}</b>${isMe ? ' <span class="hint">(you)</span>' : ""}</td>
-      <td data-label="Status">${status}</td>
-      <td data-label="Worlds"><div class="row" style="margin:0;gap:.3rem">${worlds}</div></td>
-      <td data-label="Played"><a href="/worlds?view=stats" class="hint" title="See their stats">${r.pl ? fmtDuration(r.pl.sec) : "—"}</a></td>
-      <td data-label="Joined"><span class="hint">${u_date(r.u.created_at)}</span></td>
-    </tr>`;
+      ? `<div class="ppl-chips">${r.worlds.map((w) => `<a class="pill" href="/worlds/${w.id}/console" title="${esc(w.mv_world_name)}">${esc(w.name)}</a>`).join("")}</div><button type="button" class="ppl-more" hidden>+more</button>`
+      : '<span class="hint">No worlds</span>';
+    const joined = r.u.created_at ? new Date(r.u.created_at * 1000) : null;
+    return `<div class="ppl-row${isMe ? " me" : ""}" data-q="${esc(`${r.u.username} ${r.worlds.map((w) => w.name).join(" ")}`.toLowerCase())}">
+      <div class="ppl-name" title="${esc(r.u.username)}"><b>${esc(r.u.username)}</b>${isMe ? '<span class="ppl-you">you</span>' : ""}</div>
+      <div class="ppl-status">${status}</div>
+      <div class="ppl-worlds">${worlds}</div>
+      <div class="ppl-num" title="Time played"><a href="/worlds?view=stats">${r.pl ? fmtDuration(r.pl.sec) : "—"}</a></div>
+      <div class="ppl-num hint" title="${joined ? `Joined ${joined.toISOString().slice(0, 10)}` : ""}">${joined ? joined.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "—"}</div>
+      <div class="ppl-act">${goForm(r, isMe)}</div>
+    </div>`;
   };
   return `
     <h2>${icon("activity")} Online now (${online.length})</h2>
@@ -139,20 +149,70 @@ function peopleView(
       : '<div class="empty">No one is online right now. Hit <b>Play</b> to jump on.</div>'}
     <h2 style="margin-top:1.4rem">${icon("users")} Everyone (${users.length})</h2>
     <div class="filterbar"><input type="search" id="people-filter" placeholder="Filter by player or world…" autocomplete="off" aria-label="Filter players"/></div>
-    <div class="card"><table class="adm" id="people-table">
-      <thead><tr><th>Player</th><th>Status</th><th>Worlds they own</th><th>Played</th><th>Joined</th></tr></thead>
-      <tbody>${rows.map(row).join("")}</tbody>
-    </table></div>
+    <div class="ppl" id="people-list">
+      <div class="ppl-head"><div>Player</div><div>Status</div><div>Worlds they own</div><div class="ppl-num">Played</div><div class="ppl-num">Joined</div><div></div></div>
+      ${rows.map(row).join("")}
+    </div>
+    <style>
+      .ppl{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+      .ppl-head,.ppl-row{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(140px,1.2fr) minmax(0,2.8fr) 5.5rem 5.5rem 6.5rem;gap:1rem;align-items:center;padding:.7rem 1.1rem}
+      .ppl-head{font:700 .62rem var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line);padding-top:.8rem;padding-bottom:.6rem}
+      .ppl-row{border-bottom:1px solid var(--line);min-height:3.6rem}
+      .ppl-row:last-child{border-bottom:0}
+      .ppl-row:hover{background:var(--panel2)}
+      .ppl-row.me{box-shadow:inset 3px 0 0 var(--accent)}
+      .ppl-name{display:flex;align-items:center;gap:.45rem;min-width:0}
+      .ppl-name b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .ppl-you{flex:none;font:700 .6rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);border:1px solid #244a36;border-radius:999px;padding:.05rem .4rem}
+      .ppl-status{min-width:0}
+      .ppl-st{display:flex;align-items:center;gap:.4rem;font-size:.86rem;color:var(--muted);white-space:nowrap}
+      .ppl-sub{font-size:.78rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.15rem}
+      .ppl-worlds{display:flex;align-items:center;gap:.4rem;min-width:0}
+      .ppl-chips{display:flex;gap:.35rem;flex-wrap:nowrap;overflow:hidden;min-width:0;flex:1}
+      .ppl-chips.clip{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 3.5rem),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 3.5rem),transparent)}
+      .ppl-chips.open{flex-wrap:wrap;-webkit-mask-image:none;mask-image:none}
+      .ppl-chips .pill{flex:none}
+      .ppl-more{flex:none;background:none;border:1px solid var(--line2);border-radius:999px;color:var(--muted);font:600 .74rem var(--mono);padding:.15rem .5rem;cursor:pointer;white-space:nowrap;align-self:flex-start;margin-top:.2rem}
+      .ppl-more:hover{color:var(--text);border-color:var(--accent)}
+      .ppl-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.88rem}
+      .ppl-num a{color:var(--text)}
+      .ppl-head .ppl-num{font-size:inherit}
+      .ppl-act{display:flex;justify-content:flex-end}
+      .ppl-go{white-space:nowrap}
+      @media (max-width:820px){
+        .ppl-head{display:none}
+        .ppl-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n a" "s s" "w w" "p j";gap:.4rem .8rem}
+        .ppl-name{grid-area:n}.ppl-status{grid-area:s}.ppl-worlds{grid-area:w}.ppl-act{grid-area:a}
+        .ppl-row .ppl-num:nth-of-type(4){grid-area:p;text-align:left}.ppl-row .ppl-num:nth-of-type(5){grid-area:j}
+      }
+    </style>
     <script>(function(){
+      // Worlds that don't fit on one line fade out behind a "+N more" button.
+      function fit(){
+        document.querySelectorAll("#people-list .ppl-chips").forEach(function(c){
+          var btn = c.nextElementSibling; if (!btn || c.classList.contains("open")) return;
+          var box = c.getBoundingClientRect(), hidden = 0;
+          Array.prototype.forEach.call(c.children, function(p){ if (p.getBoundingClientRect().right > box.right - 40) hidden++; });
+          var over = c.scrollWidth > c.clientWidth + 1;
+          c.classList.toggle("clip", over);
+          btn.hidden = !over; btn.textContent = "+" + Math.max(hidden, 1) + " more";
+        });
+      }
+      document.querySelectorAll("#people-list .ppl-more").forEach(function(btn){
+        btn.addEventListener("click", function(){
+          var c = btn.previousElementSibling, open = c.classList.toggle("open");
+          c.classList.remove("clip");
+          if (open) btn.textContent = "Show less"; else fit();
+        });
+      });
+      fit(); window.addEventListener("resize", fit);
       var f = document.getElementById("people-filter"); if (!f) return;
       f.addEventListener("input", function(){
         var q = f.value.trim().toLowerCase();
-        document.querySelectorAll("#people-table tbody tr").forEach(function(r){ r.style.display = !q || r.dataset.q.indexOf(q) !== -1 ? "" : "none"; });
+        document.querySelectorAll("#people-list .ppl-row").forEach(function(r){ r.style.display = !q || r.dataset.q.indexOf(q) !== -1 ? "" : "none"; });
+        fit();
       });
     })();</script>`;
-}
-function u_date(sec: number | null | undefined): string {
-  return sec ? new Date(sec * 1000).toISOString().slice(0, 10) : "—";
 }
 
 // ── Stats view: per-player game stats from each server's own stats files.
@@ -160,11 +220,14 @@ function fmtDuration(sec: number): string {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
   return h ? `${h}h ${m}m` : `${m}m`;
 }
-function fmtDistance(cm: number): string {
+type DistUnit = "mi" | "km";
+function fmtDistance(cm: number, unit: DistUnit = "mi"): string {
   const mtr = cm / 100;
-  return mtr >= 1000 ? `${(mtr / 1000).toFixed(mtr >= 100000 ? 0 : 1)} km` : `${Math.round(mtr)} m`;
+  if (unit === "km") return mtr >= 1000 ? `${(mtr / 1000).toFixed(mtr >= 100000 ? 0 : 1)} km` : `${Math.round(mtr)} m`;
+  const mi = mtr / 1609.344, ft = mtr * 3.28084;
+  return mi >= 0.5 ? `${mi.toFixed(mi >= 100 ? 0 : 1)} mi` : `${Math.round(ft).toLocaleString("en-US")} ft`;
 }
-function statsView(me: { username: string }, srv: ServerId): string {
+function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi"): string {
   const servers = enabledServers();
   const rows = serverStats(srv).sort((a, b) => b.playSec - a.playSec);
   const switcher = servers.length > 1
@@ -172,9 +235,12 @@ function statsView(me: { username: string }, srv: ServerId): string {
         `<a class="pill"${s === srv ? ' style="border-color:var(--accent);color:var(--text)"' : ""} href="/worlds?view=stats&amp;server=${s}">${edBadge(s)} Minecraft ${serverLabel(s)}</a>`).join("")}</div>`
     : "";
   const tot = (f: (r: PlayerStats) => number) => rows.reduce((a, r) => a + f(r), 0);
+  const unitLink = (u: DistUnit, label: string) =>
+    `<a class="pill"${u === unit ? ' style="border-color:var(--accent);color:var(--text)" aria-current="true"' : ""} href="/worlds?view=stats&amp;server=${srv}&amp;units=${u}">${label}</a>`;
+  const unitToggle = `<div class="row" style="margin:0 0 .8rem;gap:.4rem;justify-content:flex-end;align-items:center"><span class="hint">Distance in</span>${unitLink("mi", "Miles")}${unitLink("km", "Kilometres")}</div>`;
   const cols: Array<{ k: string; label: string; v: (r: PlayerStats) => number; fmt: (n: number) => string; tip?: string }> = [
     { k: "time", label: "Time played", v: (r) => r.playSec, fmt: fmtDuration },
-    { k: "dist", label: "Distance", v: (r) => r.distanceCm, fmt: fmtDistance, tip: "Walking, sprinting, swimming, flying, riding: everything except falling" },
+    { k: "dist", label: "Distance", v: (r) => r.distanceCm, fmt: (n) => fmtDistance(n, unit), tip: "Walking, sprinting, swimming, flying, riding: everything except falling" },
     { k: "mined", label: "Blocks broken", v: (r) => r.mined, fmt: (n) => n.toLocaleString("en-US") },
     { k: "placed", label: "Blocks placed", v: (r) => r.placed, fmt: (n) => n.toLocaleString("en-US"), tip: "Counted from block items used (the game has no exact placed-blocks stat)" },
     { k: "kills", label: "Mob kills", v: (r) => r.mobKills, fmt: (n) => n.toLocaleString("en-US") },
@@ -188,14 +254,14 @@ function statsView(me: { username: string }, srv: ServerId): string {
     </tr>`;
   const mine = rows.find(isMe);
   return `
-    ${switcher}
+    <div class="row" style="justify-content:space-between;align-items:flex-start;margin:0;gap:.6rem;flex-wrap:wrap">${switcher || "<span></span>"}${unitToggle}</div>
     ${tiles([
       { k: "Players", v: rows.length, f: multiServer() ? `have played on ${serverLabel(srv)}` : "have played here", tone: srv, icon: "users", href: "/worlds?view=people" },
       { k: "Time played", v: fmtDuration(tot((r) => r.playSec)), f: "everyone together", icon: "activity" },
-      { k: "Distance", v: fmtDistance(tot((r) => r.distanceCm)), f: "everyone together", icon: "map" },
+      { k: "Distance", v: fmtDistance(tot((r) => r.distanceCm), unit), f: "everyone together", icon: "map" },
       { k: "Blocks broken", v: tot((r) => r.mined).toLocaleString("en-US"), f: `${tot((r) => r.placed).toLocaleString("en-US")} placed`, tone: "acc", icon: "pickaxe" },
     ])}
-    ${mine ? `<p class="hint" style="margin:.2rem 0 .8rem">You: ${fmtDuration(mine.playSec)} played, ${fmtDistance(mine.distanceCm)} travelled, ${mine.mined.toLocaleString("en-US")} blocks broken, ${mine.placed.toLocaleString("en-US")} placed.</p>` : ""}
+    ${mine ? `<p class="hint" style="margin:.2rem 0 .8rem">You: ${fmtDuration(mine.playSec)} played, ${fmtDistance(mine.distanceCm, unit)} travelled, ${mine.mined.toLocaleString("en-US")} blocks broken, ${mine.placed.toLocaleString("en-US")} placed.</p>` : ""}
     ${rows.length ? `<div class="card"><table class="adm" id="stats-table">
       <thead><tr><th data-k="name" style="cursor:pointer">Player</th>${cols.map((c) => `<th data-k="${c.k}" style="cursor:pointer;text-align:right"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(tr).join("")}</tbody>
@@ -221,7 +287,7 @@ function statsView(me: { username: string }, srv: ServerId): string {
 }
 
 type WorldsView = "worlds" | "people" | "stats";
-function worldsPage(me: { sub: string; username: string; admin: boolean; owner: boolean }, onlineAll: OnlinePlayer[], msg?: string, err?: string, view: WorldsView = "worlds", statsServer?: ServerId | null): string {
+function worldsPage(me: { sub: string; username: string; admin: boolean; owner: boolean }, onlineAll: OnlinePlayer[], msg?: string, err?: string, view: WorldsView = "worlds", statsServer?: ServerId | null, unit: DistUnit = "mi"): string {
   const on = new Set(enabledServers());
   const owned = listWorldsOwnedBy(me.sub).filter((w) => on.has(w.server));
   const shared = listWorldsSharedWith(me.sub).filter((w) => on.has(w.server));
@@ -371,7 +437,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
 `;
 
   const peopleBody = view === "people" ? peopleView(me, onlineAll, online, onlineRow) : "";
-  const statsBody = view === "stats" ? statsView(me, statsServer && on.has(statsServer) ? statsServer : (here ?? (on.has("26") ? "26" : servers[0]!))) : "";
+  const statsBody = view === "stats" ? statsView(me, statsServer && on.has(statsServer) ? statsServer : (here ?? (on.has("26") ? "26" : servers[0]!)), unit) : "";
 
   const body = `
     ${head}
@@ -959,7 +1025,11 @@ export function mountWorlds(app: Hono): void {
     const online = await getPresence();
     const v = c.req.query("view");
     const view = v === "people" || v === "stats" ? v : "worlds";
-    return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err"), view, parseServer(c.req.query("server") ?? "")));
+    // Distance units: ?units=mi|km switches and is remembered in a cookie; miles by default.
+    const qu = c.req.query("units");
+    if (qu === "mi" || qu === "km") setCookie(c, "mc_units", qu, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "Lax" });
+    const unit: DistUnit = qu === "km" || qu === "mi" ? qu : getCookie(c, "mc_units") === "km" ? "km" : "mi";
+    return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err"), view, parseServer(c.req.query("server") ?? ""), unit));
   });
 
   // Create a brand-new world (admin). Caller becomes owner.
@@ -1112,6 +1182,43 @@ export function mountWorlds(app: Hono): void {
   // Permanently delete a world. Only the world's creator (owner_user_id) may do
   // this; admins get no override (owner's call, 2026-12-05). Type-to-confirm is
   // enforced again server-side. Evacuates occupants to the lobby, then tears down.
+  // People → "Go": teleport to a player's live spot, or their last-known one.
+  app.post("/worlds/goto-player", async (c) => {
+    const m = await me(c); if (!m) return c.redirect("/login");
+    const form = await c.req.parseBody();
+    const target = userByUsername(String(form.target ?? "").trim());
+    const srv = parseServer(String(form.server ?? ""));
+    if (!target || !srv || !isEnabled(srv)) return redirect(c, "?err=" + encodeURIComponent("Unknown player."));
+    const name = target.username;
+    const all = await getPresence();
+    const meOn = all.find((p) => p.server === srv && p.name.toLowerCase() === m.username.toLowerCase());
+    const tOn = all.find((p) => p.server === srv && p.name.toLowerCase() === name.toLowerCase());
+    const loc = tOn && typeof tOn.x === "number"
+      ? { world: tOn.world, x: tOn.x, y: tOn.y as number, z: tOn.z as number }
+      : getLocation(name, srv);
+    const world = tOn?.world ?? loc?.world;
+    if (!world) return redirect(c, "?err=" + encodeURIComponent(`No known location for ${name} on ${serverLabel(srv)} yet.`));
+    const tw = getWorldByMv(world, srv);
+    if (tw && !canAccess(tw, m)) return redirect(c, "?err=" + encodeURIComponent(`You don't have access to ${world}.`));
+    if (!meOn) {
+      // Not in the game: queue the world; coordinates need you online.
+      setPendingDestination(m.username, world, srv);
+      return redirect(c, "?msg=" + encodeURIComponent(`Queued: hit Play${multiServer() ? " " + serverLabel(srv) : ""} and you'll land in ${world}. Press Go again once you're in to jump to ${name}${tOn ? "" : "'s last spot"}.`));
+    }
+    try {
+      if (tOn) {
+        await rcon(`tp ${m.username} ${name}`, 5000, srv);
+      } else {
+        if (meOn.world !== world) await teleportTo(m.username, world, srv);
+        await rcon(tpCoordsCommand(m.username, world, loc!.x, loc!.y, loc!.z, srv), 5000, srv);
+      }
+      if (loc) recordTeleport(m.sub, srv, world, loc.x, loc.y, loc.z, "→ " + name, target.id);
+      return redirect(c, "?msg=" + encodeURIComponent(tOn ? `Sent you to ${name}. Switch to your game tab.` : `Sent you to ${name}'s last spot in ${world} (${loc!.x}, ${loc!.y}, ${loc!.z}). Switch to your game tab.`));
+    } catch (e: any) {
+      return redirect(c, "?err=" + encodeURIComponent("Teleport failed: " + (e?.message || e)));
+    }
+  });
+
   app.post("/worlds/:id/rename", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
