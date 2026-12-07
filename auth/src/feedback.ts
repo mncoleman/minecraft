@@ -137,19 +137,14 @@ const PROGRESS_LABELS = ["in-progress", "in progress", "wip", "working-on-it"];
 let issueCache: { at: number; map: Map<number, LiveIssue> } | null = null;
 const ISSUE_TTL_MS = 60_000;
 
-// GitHub answers in a few hundred ms, which used to block the Feedback page
-// once a minute. Now an expired list (up to ISSUE_STALE_MS old) is shown at once
-// while one background fetch refreshes it; only a cold or very old cache waits.
-const ISSUE_STALE_MS = 10 * 60_000;
+// Page loads that arrive while a refresh is under way share it instead of
+// each calling GitHub.
 let issueInflight: Promise<Map<number, LiveIssue>> | null = null;
 
 async function fetchIssueStatuses(): Promise<Map<number, LiveIssue>> {
   if (!config.github.token || !/^[\w.-]+\/[\w.-]+$/.test(config.github.repo)) return new Map<number, LiveIssue>();
-  const age = issueCache ? Date.now() - issueCache.at : Infinity;
-  if (issueCache && age < ISSUE_TTL_MS) return issueCache.map;
-  const run = issueInflight ??= loadIssueStatuses().finally(() => { issueInflight = null; });
-  if (issueCache && age < ISSUE_STALE_MS) return issueCache.map;
-  return run;
+  if (issueCache && Date.now() - issueCache.at < ISSUE_TTL_MS) return issueCache.map;
+  return issueInflight ??= loadIssueStatuses().finally(() => { issueInflight = null; });
 }
 
 async function loadIssueStatuses(): Promise<Map<number, LiveIssue>> {
