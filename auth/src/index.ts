@@ -22,6 +22,7 @@ import { mountMap, startMapRenderer, setBlueMapProbe, setBlueMapStatusProbe } fr
 import { mountBlueMap, startBlueMapSync, blueMapMaps, blueMapStatus } from "./bluemap.ts";
 import { reconcile, bootstrapWorlds } from "./worlds.ts";
 import { startHopAutoRoute, startLocationLogger } from "./presence.ts";
+import { startClaudeJournalSweep } from "./stats.ts";
 import { startTelegramNotifications } from "./telegram_notify.ts";
 
 bootstrapAllowlist();
@@ -145,6 +146,7 @@ startLocationLogger();
 startMapRenderer();
 // BlueMap (26): map configs with secret masks + Map-tab markers, every 10 minutes.
 startBlueMapSync();
+startClaudeJournalSweep();
 
 // Owner-only Telegram presence notifications (no-op unless the bot env is set).
 startTelegramNotifications();

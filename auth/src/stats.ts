@@ -101,3 +101,80 @@ export function serverStats(srv: ServerId): PlayerStats[] {
   cache.set(srv, { at: Date.now(), rows });
   return rows;
 }
+
+// ── Claude's builds ──────────────────────────────────────────────────────────
+// The 26 build plugin writes an undo journal per build job
+// (plugins/ClaudeBuild/undo/<job>.gz, format "CB26" v1, see JobManager.writeJournal).
+// It keeps only the newest 100, so each finished job's block counts are copied into
+// claude_job_blocks the first time we see it; mcp_jobs says which player asked for it.
+db.run(`CREATE TABLE IF NOT EXISTS claude_job_blocks (
+  job_id      TEXT PRIMARY KEY,
+  server      TEXT NOT NULL,
+  placed      INTEGER NOT NULL,
+  broken      INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL
+)`);
+
+const AIR = /^minecraft:(cave_|void_)?air(\[|$)/;
+
+/** Blocks a finished build job set (non-air) and cleared (to air over something). */
+export function readJournal(buf: Uint8Array): { state: string; placed: number; broken: number } | null {
+  const b = Bun.gunzipSync(buf as Uint8Array<ArrayBuffer>);
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let o = 0;
+  const utf = () => { const n = v.getUint16(o); o += 2; const s = new TextDecoder().decode(b.subarray(o, o + n)); o += n; return s; };
+  if (v.getInt32(o) !== 0x43423236) return null; o += 4;
+  if (v.getInt8(o) !== 1) return null; o += 1;
+  utf(); utf(); utf(); // world, actor, label
+  const state = utf();
+  const np = v.getInt32(o); o += 4;
+  const air: boolean[] = [];
+  for (let k = 0; k < np; k++) air.push(AIR.test(utf()));
+  const n = v.getInt32(o); o += 4;
+  let placed = 0, broken = 0;
+  for (let i = 0; i < n; i++) {
+    o += 4 + 2 + 4; // x, y, z
+    const cur = v.getInt32(o), prev = v.getInt32(o + 4); o += 8;
+    const applied = v.getInt8(o) !== 0; o += 1;
+    if (!applied || cur === prev || cur < 0) continue;
+    if (!air[cur]) placed++;
+    else if (prev >= 0 && !air[prev]) broken++;
+  }
+  return { state, placed, broken };
+}
+
+/** Copy counts for any finished job journal we haven't recorded yet. */
+export function sweepClaudeJournals(): number {
+  const dir = `${SERVERS["26"].gamedataDir}/plugins/ClaudeBuild/undo`;
+  let files: string[] = [];
+  try { files = readdirSync(dir).filter((f) => /^b\d+\.gz$/.test(f)); } catch { return 0; }
+  const have = new Set((db.query("SELECT job_id FROM claude_job_blocks").all() as Array<{ job_id: string }>).map((r) => r.job_id));
+  let added = 0;
+  for (const f of files) {
+    const id = f.replace(/\.gz$/, "") + "@26";
+    if (have.has(id)) continue;
+    try {
+      const j = readJournal(readFileSync(`${dir}/${f}`));
+      if (!j || !["done", "cancelled", "failed"].includes(j.state)) continue;
+      db.run("INSERT OR IGNORE INTO claude_job_blocks (job_id, server, placed, broken, recorded_at) VALUES (?,?,?,?,?)",
+        [id, "26", j.placed, j.broken, Math.floor(Date.now() / 1000)]);
+      added++;
+    } catch { /* unreadable journal: skip */ }
+  }
+  return added;
+}
+
+/** Per player (lowercased username): blocks Claude placed/broke and builds it ran for them. */
+export function claudeStats(srv: ServerId): Map<string, { placed: number; broken: number; jobs: number }> {
+  if (srv === "26") sweepClaudeJournals();
+  const rows = db.query(`SELECT u.username AS name, COUNT(j.job_id) AS jobs, COALESCE(SUM(c.placed),0) AS placed, COALESCE(SUM(c.broken),0) AS broken
+    FROM mcp_jobs j JOIN users u ON u.id = j.user_id LEFT JOIN claude_job_blocks c ON c.job_id = j.job_id
+    WHERE j.server = ? AND j.label NOT LIKE 'undo %' GROUP BY u.id`).all(srv) as Array<{ name: string; jobs: number; placed: number; broken: number }>;
+  return new Map(rows.map((r) => [r.name.toLowerCase(), { placed: r.placed, broken: r.broken, jobs: r.jobs }]));
+}
+
+/** Background: record journals every few minutes so none rotate out unseen. */
+export function startClaudeJournalSweep(): void {
+  setTimeout(() => sweepClaudeJournals(), 30_000);
+  setInterval(() => sweepClaudeJournals(), 3 * 60_000);
+}

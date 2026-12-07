@@ -16,7 +16,7 @@ import {
 import { getPresence, serverOfPlayer, type OnlinePlayer } from "./presence.ts";
 import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, DEFAULT_SERVER, type ServerId } from "./servers.ts";
 import { ownedWorldCount } from "./db.ts";
-import { serverStats, type PlayerStats } from "./stats.ts";
+import { serverStats, claudeStats, type PlayerStats } from "./stats.ts";
 import { visibleOnlineUsernames, listFriends, areFriends } from "./friends.ts";
 
 function canAccess(w: World, m: { sub: string; admin: boolean }): boolean {
@@ -88,7 +88,7 @@ function peopleView(
   const on = new Set(enabledServers());
   const users = db.query("SELECT id, username, created_at, last_login_at FROM users ORDER BY username COLLATE NOCASE").all() as Array<{ id: string; username: string; created_at: number; last_login_at: number | null }>;
   // Most recent in-game spot per player across both servers.
-  const locs = db.query("SELECT username, server, world, updated_at FROM player_locations ORDER BY updated_at DESC").all() as Array<{ username: string; server: ServerId; world: string; updated_at: number }>;
+  const locs = db.query("SELECT username, server, world, x, y, z, updated_at FROM player_locations ORDER BY updated_at DESC").all() as Array<{ username: string; server: ServerId; world: string; x: number; y: number; z: number; updated_at: number }>;
   const lastLoc = new Map<string, (typeof locs)[number]>();
   for (const l of locs) if (!lastLoc.has(l.username.toLowerCase())) lastLoc.set(l.username.toLowerCase(), l);
   const worldsByOwner = new Map<string, World[]>();
@@ -227,9 +227,14 @@ function fmtDistance(cm: number, unit: DistUnit = "mi"): string {
   const mi = mtr / 1609.344, ft = mtr * 3.28084;
   return mi >= 0.5 ? `${mi.toFixed(mi >= 100 ? 0 : 1)} mi` : `${Math.round(ft).toLocaleString("en-US")} ft`;
 }
-function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi"): string {
+function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi", withClaude = false): string {
   const servers = enabledServers();
-  const rows = serverStats(srv).sort((a, b) => b.playSec - a.playSec);
+  // Optionally fold in the blocks Claude placed/broke on each player's behalf.
+  const cl = withClaude ? claudeStats(srv) : null;
+  const rows = serverStats(srv).map((r) => {
+    const c = cl?.get(r.name.toLowerCase());
+    return c ? { ...r, placed: r.placed + c.placed, mined: r.mined + c.broken, claudeJobs: c.jobs } : { ...r, claudeJobs: 0 };
+  }).sort((a, b) => b.playSec - a.playSec);
   const switcher = servers.length > 1
     ? `<div class="row" style="margin:0 0 .8rem;gap:.4rem">${servers.map((s) =>
         `<a class="pill"${s === srv ? ' style="border-color:var(--accent);color:var(--text)"' : ""} href="/worlds?view=stats&amp;server=${s}">${edBadge(s)} Minecraft ${serverLabel(s)}</a>`).join("")}</div>`
@@ -237,7 +242,10 @@ function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi
   const tot = (f: (r: PlayerStats) => number) => rows.reduce((a, r) => a + f(r), 0);
   const unitLink = (u: DistUnit, label: string) =>
     `<a class="pill"${u === unit ? ' style="border-color:var(--accent);color:var(--text)" aria-current="true"' : ""} href="/worlds?view=stats&amp;server=${srv}&amp;units=${u}">${label}</a>`;
-  const unitToggle = `<div class="row" style="margin:0 0 .8rem;gap:.4rem;justify-content:flex-end;align-items:center"><span class="hint">Distance in</span>${unitLink("mi", "Miles")}${unitLink("km", "Kilometres")}</div>`;
+  const claudeToggle = srv === "26"
+    ? `<a class="pill"${withClaude ? ' style="border-color:var(--accent);color:var(--text)" aria-pressed="true"' : ' aria-pressed="false"'} href="/worlds?view=stats&amp;server=${srv}&amp;claude=${withClaude ? 0 : 1}" title="Add the blocks Claude placed and broke in builds each player asked for">${icon("sparkles")} ${withClaude ? "Including" : "Include"} Claude's builds</a>`
+    : "";
+  const unitToggle = `<div class="row" style="margin:0 0 .8rem;gap:.4rem;justify-content:flex-end;align-items:center">${claudeToggle}<span class="hint" style="margin-left:.4rem">Distance in</span>${unitLink("mi", "Miles")}${unitLink("km", "Kilometres")}</div>`;
   const cols: Array<{ k: string; label: string; v: (r: PlayerStats) => number; fmt: (n: number) => string; tip?: string }> = [
     { k: "time", label: "Time played", v: (r) => r.playSec, fmt: fmtDuration },
     { k: "dist", label: "Distance", v: (r) => r.distanceCm, fmt: (n) => fmtDistance(n, unit), tip: "Walking, sprinting, swimming, flying, riding: everything except falling" },
@@ -266,7 +274,7 @@ function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi
       <thead><tr><th data-k="name" style="cursor:pointer">Player</th>${cols.map((c) => `<th data-k="${c.k}" style="cursor:pointer;text-align:right"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(tr).join("")}</tbody>
     </table></div>
-    <p class="hint">Click a column to sort. The game saves these about every 5 minutes and when a player leaves. Blocks broken only counts survival mode: the game doesn't count blocks broken in creative.${srv === "26" ? ` Totals include each player's time on the old 1.8 server${multiServer() ? "" : " (before November 2026)"}.` : ""}</p>
+    <p class="hint">Click a column to sort. The game saves these about every 5 minutes and when a player leaves. Blocks broken only counts survival mode: the game doesn't count blocks broken in creative.${withClaude ? " Claude's builds are included in blocks placed and broken. Counts for builds before December 2026 are partial: only the most recent builds' records were still on disk." : ""}${srv === "26" ? ` Totals include each player's time on the old 1.8 server${multiServer() ? "" : " (before November 2026)"}.` : ""}</p>
     <script>(function(){
       var t = document.getElementById("stats-table"); if (!t) return;
       var dir = {};
@@ -287,7 +295,7 @@ function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi
 }
 
 type WorldsView = "worlds" | "people" | "stats";
-function worldsPage(me: { sub: string; username: string; admin: boolean; owner: boolean }, onlineAll: OnlinePlayer[], msg?: string, err?: string, view: WorldsView = "worlds", statsServer?: ServerId | null, unit: DistUnit = "mi"): string {
+function worldsPage(me: { sub: string; username: string; admin: boolean; owner: boolean }, onlineAll: OnlinePlayer[], msg?: string, err?: string, view: WorldsView = "worlds", statsServer?: ServerId | null, unit: DistUnit = "mi", withClaude = false): string {
   const on = new Set(enabledServers());
   const owned = listWorldsOwnedBy(me.sub).filter((w) => on.has(w.server));
   const shared = listWorldsSharedWith(me.sub).filter((w) => on.has(w.server));
@@ -437,7 +445,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
 `;
 
   const peopleBody = view === "people" ? peopleView(me, onlineAll, online, onlineRow) : "";
-  const statsBody = view === "stats" ? statsView(me, statsServer && on.has(statsServer) ? statsServer : (here ?? (on.has("26") ? "26" : servers[0]!)), unit) : "";
+  const statsBody = view === "stats" ? statsView(me, statsServer && on.has(statsServer) ? statsServer : (here ?? (on.has("26") ? "26" : servers[0]!)), unit, withClaude) : "";
 
   const body = `
     ${head}
@@ -1029,7 +1037,10 @@ export function mountWorlds(app: Hono): void {
     const qu = c.req.query("units");
     if (qu === "mi" || qu === "km") setCookie(c, "mc_units", qu, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "Lax" });
     const unit: DistUnit = qu === "km" || qu === "mi" ? qu : getCookie(c, "mc_units") === "km" ? "km" : "mi";
-    return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err"), view, parseServer(c.req.query("server") ?? ""), unit));
+    const qc = c.req.query("claude");
+    if (qc === "0" || qc === "1") setCookie(c, "mc_claude", qc, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "Lax" });
+    const withClaude = (qc ?? getCookie(c, "mc_claude")) === "1";
+    return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err"), view, parseServer(c.req.query("server") ?? ""), unit, withClaude));
   });
 
   // Create a brand-new world (admin). Caller becomes owner.

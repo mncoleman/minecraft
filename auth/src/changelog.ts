@@ -30,6 +30,7 @@ export const CHANGELOG: Release[] = [
       "The cards at the top of Home and Worlds are clickable and take you to the matching page.",
       "World creators can rename their worlds: hit Rename on the Worlds tab.",
       "People has Go buttons: jump to a player, or to the last place they were. Distances on Stats show in miles or kilometres (your choice).",
+      "Stats can include Claude's builds: turn on Include Claude's builds to add the blocks Claude placed and broke for each player.",
       "The Shared World is called the Lobby again.",
     ],
   },
