@@ -137,10 +137,18 @@ const PROGRESS_LABELS = ["in-progress", "in progress", "wip", "working-on-it"];
 let issueCache: { at: number; map: Map<number, LiveIssue> } | null = null;
 const ISSUE_TTL_MS = 60_000;
 
+// Page loads that arrive while a refresh is under way share it instead of
+// each calling GitHub.
+let issueInflight: Promise<Map<number, LiveIssue>> | null = null;
+
 async function fetchIssueStatuses(): Promise<Map<number, LiveIssue>> {
-  const empty = new Map<number, LiveIssue>();
-  if (!config.github.token || !/^[\w.-]+\/[\w.-]+$/.test(config.github.repo)) return empty;
+  if (!config.github.token || !/^[\w.-]+\/[\w.-]+$/.test(config.github.repo)) return new Map<number, LiveIssue>();
   if (issueCache && Date.now() - issueCache.at < ISSUE_TTL_MS) return issueCache.map;
+  return issueInflight ??= loadIssueStatuses().finally(() => { issueInflight = null; });
+}
+
+async function loadIssueStatuses(): Promise<Map<number, LiveIssue>> {
+  const empty = new Map<number, LiveIssue>();
   try {
     const res = await fetch(
       `https://api.github.com/repos/${config.github.repo}/issues?labels=panel-feedback&state=all&per_page=100`,

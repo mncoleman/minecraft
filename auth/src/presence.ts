@@ -12,11 +12,10 @@ const caches: Record<ServerId, { at: number; players: OnlinePlayer[] }> = {
   "26": { at: 0, players: [] },
 };
 
-/** Online players on ONE server (cached ~3s). Empty if its endpoint is down. */
-export async function getPresenceFor(srv: ServerId): Promise<OnlinePlayer[]> {
-  const cache = caches[srv];
-  if (Date.now() - cache.at < 3000) return cache.players;
-  if (!TOKEN) return [];
+// One fetch per server at a time: concurrent callers share it.
+const inflight: Partial<Record<ServerId, Promise<OnlinePlayer[]>>> = {};
+
+async function fetchPresence(srv: ServerId): Promise<OnlinePlayer[]> {
   const s = SERVERS[srv];
   try {
     const r = await fetch(`http://${s.host}:${s.presencePort}/presence`, {
@@ -32,16 +31,33 @@ export async function getPresenceFor(srv: ServerId): Promise<OnlinePlayer[]> {
   return caches[srv].players;
 }
 
+/** Display-only page renders pass `{ stale: true }`: a list up to 15s old is
+ *  returned at once and refreshed in the background (the location logger polls
+ *  every 6s, so it is normally a few seconds old). Anything that acts on where a
+ *  player is (teleports, gives, the Command page) leaves it off and waits. */
+export interface PresenceOpts { stale?: boolean }
+
+/** Online players on ONE server (cached ~3s). Empty if its endpoint is down. */
+export async function getPresenceFor(srv: ServerId, opts: PresenceOpts = {}): Promise<OnlinePlayer[]> {
+  const cache = caches[srv];
+  const age = Date.now() - cache.at;
+  if (age < 3000) return cache.players;
+  if (!TOKEN) return [];
+  const run = inflight[srv] ??= fetchPresence(srv).finally(() => { delete inflight[srv]; });
+  if (opts.stale && cache.at && age < 15_000) return cache.players;
+  return run;
+}
+
 /** Online players across every enabled server (each tagged with its server). */
-export async function getPresence(): Promise<OnlinePlayer[]> {
-  const lists = await Promise.all(enabledServers().map((s) => getPresenceFor(s)));
+export async function getPresence(opts: PresenceOpts = {}): Promise<OnlinePlayer[]> {
+  const lists = await Promise.all(enabledServers().map((s) => getPresenceFor(s, opts)));
   return lists.flat();
 }
 
 /** Which server a player is on right now (null if offline). */
-export async function serverOfPlayer(username: string): Promise<OnlinePlayer | null> {
+export async function serverOfPlayer(username: string, opts: PresenceOpts = {}): Promise<OnlinePlayer | null> {
   const lc = username.toLowerCase();
-  return (await getPresence()).find((p) => p.name.toLowerCase() === lc) ?? null;
+  return (await getPresence(opts)).find((p) => p.name.toLowerCase() === lc) ?? null;
 }
 
 /** Poll loop: record each online player's location so the command center can

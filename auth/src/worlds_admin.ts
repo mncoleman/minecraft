@@ -1030,7 +1030,7 @@ export function mountWorlds(app: Hono): void {
   app.get("/worlds", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
-    const online = await getPresence();
+    const online = await getPresence({ stale: true });
     const v = c.req.query("view");
     const view = v === "people" || v === "stats" ? v : "worlds";
     // Distance units: ?units=mi|km switches and is remembered in a cookie; miles by default.

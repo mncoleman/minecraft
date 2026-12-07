@@ -331,6 +331,13 @@ body.full .wrap.full{max-width:none;margin:0;padding:0;height:100%}
 }
 `;
 
+// The shell's stylesheet (SHARED_CSS + ICON_CSS) is served as one file named by
+// its content hash (index.ts mounts it), instead of being inlined into every
+// page: the browser downloads it once and reuses it on every navigation, and a
+// deploy that changes the CSS changes the name.
+export const PANEL_CSS = SHARED_CSS + ICON_CSS;
+export const PANEL_CSS_PATH = `/assets/panel.${Bun.hash(PANEL_CSS).toString(36)}.css`;
+
 // Floating feedback widget: a small FAB that opens a compact popup version of
 // the Feedback form, submitting to /feedback over fetch (X-Feedback-Widget: 1 →
 // the route answers with JSON instead of redirecting). Fully self-contained
@@ -480,7 +487,7 @@ export function shell(o: ShellOpts): string {
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"/><link rel="apple-touch-icon" href="/email-logo.png"/>
-<title>${esc(o.title)} · Minecraft</title><style>${SHARED_CSS}${ICON_CSS}</style></head><body${o.full ? ' class="full"' : ""}>
+<title>${esc(o.title)} · Minecraft</title><link rel="stylesheet" href="${PANEL_CSS_PATH}"/></head><body${o.full ? ' class="full"' : ""}>
 <div class="app">
 <nav class="nav" aria-label="Panel">
   <a class="brand" href="/">${icon("pickaxe")}<span>Minecraft<small>Command center</small></span></a>

@@ -24,6 +24,7 @@ import { reconcile, bootstrapWorlds } from "./worlds.ts";
 import { startHopAutoRoute, startLocationLogger } from "./presence.ts";
 import { startClaudeJournalSweep } from "./stats.ts";
 import { startTelegramNotifications } from "./telegram_notify.ts";
+import { PANEL_CSS, PANEL_CSS_PATH } from "./layout.ts";
 
 bootstrapAllowlist();
 
@@ -118,6 +119,17 @@ app.get("/favicon.svg", async (c) => {
   const f = Bun.file(new URL("../public/favicon.svg", import.meta.url).pathname);
   if (!(await f.exists())) return c.text("not found", 404);
   return new Response(f, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" } });
+});
+
+// The panel stylesheet (layout.ts PANEL_CSS), ungated like the favicon: it holds
+// nothing private. The current hashed name is immutable for a year. Any other
+// panel.<hash>.css (a page rendered before a deploy) gets today's CSS, revalidated.
+const PANEL_CSS_FILE = PANEL_CSS_PATH.slice("/assets/".length);
+app.get("/assets/:file", (c) => {
+  const file = c.req.param("file");
+  if (!/^panel\.[a-z0-9]+\.css$/.test(file)) return c.text("not found", 404);
+  const cacheCtl = file === PANEL_CSS_FILE ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate";
+  return c.body(PANEL_CSS, 200, { "Content-Type": "text/css; charset=utf-8", "Cache-Control": cacheCtl });
 });
 
 // Boot reconciler: seed + re-push all world access grants so the live server

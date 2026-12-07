@@ -183,13 +183,18 @@ export interface Bm3dStatus {
 }
 let bmRawCache: { at: number; status: string; maps: string } | null = null;
 const clean = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").replace(/§[0-9a-fk-orx]/gi, "");
+// The Map page asks for the full API and the status poll at the same time on
+// load: both share one pair of RCON calls instead of queueing four.
+let bmRawInflight: Promise<{ status: string; maps: string } | null> | null = null;
 async function bmRaw(): Promise<{ status: string; maps: string } | null> {
   if (bmRawCache && Date.now() - bmRawCache.at < 8000) return bmRawCache;
-  try {
-    const [status, maps] = [clean(await rcon("bluemap", 6000, SRV)), clean(await rcon("bluemap maps", 6000, SRV))];
-    bmRawCache = { at: Date.now(), status, maps };
-    return bmRawCache;
-  } catch { return null; }
+  return bmRawInflight ??= (async () => {
+    try {
+      const [status, maps] = [clean(await rcon("bluemap", 6000, SRV)), clean(await rcon("bluemap maps", 6000, SRV))];
+      bmRawCache = { at: Date.now(), status, maps };
+      return bmRawCache;
+    } catch { return null; }
+  })().finally(() => { bmRawInflight = null; });
 }
 /** Where a world's 3D map is: done, rendering (with % and time left), queued, or why not. */
 export async function blueMapStatus(mv: string): Promise<Bm3dStatus> {

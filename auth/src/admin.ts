@@ -143,7 +143,7 @@ export function mountAdmin(app: Hono): void {
   app.get("/admin", async (c) => {
     const m = await meAdmin(c);
     if (!m) return c.redirect("/worlds?err=" + encodeURIComponent("Admins only."));
-    const online = new Set((await getPresence()).map((p) => p.name.toLowerCase()));
+    const online = new Set((await getPresence({ stale: true })).map((p) => p.name.toLowerCase()));
     const q = c.req.query("invites");
     const filter: InviteFilter = (INVITE_FILTERS as readonly string[]).includes(q ?? "") ? (q as InviteFilter) : "pending";
     return c.html(adminPage(m, online, filter, c.req.query("msg"), c.req.query("err")));

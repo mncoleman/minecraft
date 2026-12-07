@@ -199,7 +199,7 @@ export function mountPacks(app: Hono): void {
     const s = await currentSession(c);
     if (!s) return c.redirect("/login");
     if (!isEnabled("26")) return c.text("The 26 server isn't set up.", 404);
-    const where = await serverOfPlayer(s.username);
+    const where = await serverOfPlayer(s.username, { stale: true });
     return c.html(await packsPage({ username: s.username, admin: !!s.admin }, where?.server === "26"));
   });
 
