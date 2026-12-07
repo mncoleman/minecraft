@@ -141,6 +141,11 @@ code{overflow-wrap:anywhere}
 .tile .v{font:800 1.9rem/1.15 var(--mono);letter-spacing:-.03em;margin:.3rem 0 .1rem;color:var(--text)}
 .tile .v.sm{font-size:1.15rem;margin:.55rem 0 .25rem;overflow-wrap:anywhere}
 .tile .f{font-size:.8rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.tile.tlink{display:block;color:inherit;text-decoration:none;cursor:pointer;transition:border-color .15s ease,background .15s ease,transform .15s ease}
+a.tile.tlink:hover{border-color:var(--line2);background:var(--panel2);transform:translateY(-1px)}
+a.tile.tlink:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tile .go{margin-left:auto;color:var(--dim);opacity:0;transition:opacity .15s ease}
+a.tile.tlink:hover .go,a.tile.tlink:focus-visible .go{opacity:1;color:var(--accent)}
 .tile::after{content:"";position:absolute;inset:auto 0 0 0;height:2px;background:var(--line2)}
 .tile.t18::after{background:var(--c18)}.tile.t26::after{background:var(--c26)}.tile.tacc::after{background:#e3b34a}
 .tile.t18 .v{color:#c9f3da}.tile.t26 .v{color:#cfe5ff}
@@ -163,6 +168,21 @@ code{overflow-wrap:anywhere}
 .srv-18 .chip.live{color:#bff0d0;border-color:var(--c18-line);background:var(--c18-bg)}
 .srv-26 .chip.live{color:#cfe5ff;border-color:var(--c26-line);background:var(--c26-bg)}
 .srv .sect{font:700 .62rem var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin:.9rem 0 .35rem}
+.srv details > summary.sect{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.4rem;user-select:none}
+.srv details > summary.sect::-webkit-details-marker{display:none}
+.srv details > summary.sect::before{content:"▸";font-size:.7rem;transition:transform .15s ease}
+.srv details[open] > summary.sect::before{transform:rotate(90deg)}
+.srv details > summary.sect:hover{color:var(--muted)}
+/* sub-tabs inside a page (e.g. Worlds | People) */
+.subtabs{display:flex;gap:.3rem;margin:.2rem 0 1rem;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.subtabs::-webkit-scrollbar{display:none}
+.subtab{display:inline-flex;align-items:center;gap:.4rem;padding:.5rem .85rem;color:#aeb6c2;font-weight:600;font-size:.9rem;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.subtab:hover{color:var(--text)}
+.subtab.active{color:#dcf5e6;border-bottom-color:var(--accent)}
+.subtab .count{font:600 .7rem var(--mono);color:var(--dim);border:1px solid var(--line2);border-radius:999px;padding:0 .4rem}
+.subtab.active .count{color:var(--accent);border-color:#244a36}
+.filterbar{display:flex;gap:.5rem;align-items:center;margin:0 0 .6rem}
+.filterbar input{flex:1;min-width:0}
 .srv .sect:first-child{margin-top:.1rem}
 /* world rows / cards */
 .world{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.7rem .85rem;margin:.45rem 0}
@@ -418,10 +438,18 @@ export function edBadge(srv: ServerId): string {
 export function pageHead(o: { eyebrow?: string; title: string; sub?: string; actions?: string }): string {
   return `<div class="page-head"><div>${o.eyebrow ? `<div class="eyebrow">${esc(o.eyebrow)}</div>` : ""}<h1>${o.title}</h1>${o.sub ? `<p class="sub">${o.sub}</p>` : ""}</div>${o.actions ? `<div class="actions">${o.actions}</div>` : ""}</div>`;
 }
-export interface Tile { k: string; v: string | number; f?: string; tone?: "18" | "26" | "acc"; icon?: string; sm?: boolean }
+export interface Tile { k: string; v: string | number; f?: string; tone?: "18" | "26" | "acc"; icon?: string; sm?: boolean; /** Makes the whole tile a link. `f` must not contain links then. */ href?: string }
 /** Row of stat tiles. Values are escaped; `f` (footnote) may contain markup. */
 export function tiles(list: Tile[]): string {
-  return `<div class="stats">${list.map((t) => `<div class="tile${t.tone ? " t" + t.tone : ""}"><div class="k">${t.icon ? icon(t.icon) : ""}${esc(t.k)}</div><div class="v${t.sm ? " sm" : ""}">${esc(String(t.v))}</div>${t.f ? `<div class="f">${t.f}</div>` : ""}</div>`).join("")}</div>`;
+  return `<div class="stats">${list.map((t) => {
+    const tag = t.href ? `a href="${esc(t.href)}"` : "div";
+    return `<${tag} class="tile${t.tone ? " t" + t.tone : ""}${t.href ? " tlink" : ""}"><div class="k">${t.icon ? icon(t.icon) : ""}${esc(t.k)}${t.href ? '<span class="go">→</span>' : ""}</div><div class="v${t.sm ? " sm" : ""}">${esc(String(t.v))}</div>${t.f ? `<div class="f">${t.f}</div>` : ""}</${t.href ? "a" : "div"}>`;
+  }).join("")}</div>`;
+}
+/** In-page sub-tabs (e.g. Worlds | People). Each item is a plain link, so views are bookmarkable. */
+export function subtabs(items: Array<{ id: string; href: string; label: string; ic?: string; count?: number }>, active: string): string {
+  return `<nav class="subtabs" aria-label="Sections">${items.map((t) =>
+    `<a class="subtab${t.id === active ? " active" : ""}" href="${t.href}"${t.id === active ? ' aria-current="page"' : ""}>${t.ic ? icon(t.ic) : ""}<span>${t.label}</span>${t.count != null ? `<span class="count">${t.count}</span>` : ""}</a>`).join("")}</nav>`;
 }
 /** Card with a header bar. */
 export function panel(title: string, inner: string, right = ""): string {

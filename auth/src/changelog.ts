@@ -20,6 +20,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-07",
+    title: "People, Stats, and a tidier Worlds tab",
+    items: [
+      "The Worlds tab has three sections now: Worlds, People and Stats.",
+      "People shows who's online (with Join) and every player: when they were last on, the worlds they own and how long they've played.",
+      "Stats shows each player's time played, distance travelled, blocks broken and placed, mob kills, deaths and jumps. Click a column to sort.",
+      "Worlds has a filter box, and you can fold away Your worlds or Everyone's worlds. Everyone's worlds are grouped by owner.",
+      "The cards at the top of pages are clickable and take you to the matching page.",
+      "The Shared World is called the Lobby again.",
+    ],
+  },
+  {
     date: "2026-11-30",
     title: "One server, open worlds, no friend lists",
     items: [
@@ -201,9 +213,12 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/claude">${icon("sparkles")} Claude</a>`,
     })}
     ${tiles([
-      ...servers.map((s): Tile => ({ k: multi ? `Online · ${serverLabel(s)}` : "Online now", v: onCount(s), f: multi ? `${worldsOn(s)} worlds on ${serverLabel(s)}` : `${worldsOn(s)} worlds`, tone: s, icon: "activity" })),
-      { k: "Others online", v: friendsOn.length, f: friendsOn.length ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "") : "no one else right now", icon: "users" },
-      { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : `<a href="/worlds#create">Create one →</a>`, tone: "acc", icon: "globe" },
+      // One online tile: everyone in the game (you included), names of the others underneath.
+      { k: "Online now", v: onlineAll.length, f: friendsOn.length
+          ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "")
+          : onlineAll.length ? "just you" : "no one right now", tone: servers[0], icon: "activity", href: "/worlds?view=people" },
+      { k: "Worlds", v: servers.reduce((a, s) => a + worldsOn(s), 0), f: multi ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "hop into any of them", icon: "globe", href: "/worlds" },
+      { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : "Create one →", tone: "acc", icon: "user", href: mine.length ? "/worlds" : "/worlds#create" },
     ])}
     <div class="cols-3">
       <div>

@@ -81,9 +81,9 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
     ${pageHead({ eyebrow: "Manage", title: `${icon("shield")} Admin`, sub: "Invite people, manage roles, and see every world. Only you and admins can invite." })}
     ${tiles([
       { k: "Players", v: users.length, f: `${users.filter((u) => u.is_admin).length} admins`, icon: "users" },
-      { k: "Online now", v: users.filter((u) => online.has(u.username.toLowerCase())).length, f: "across both servers", tone: "18", icon: "activity" },
+      { k: "Online now", v: users.filter((u) => online.has(u.username.toLowerCase())).length, f: "across both servers", tone: "18", icon: "activity", href: "/worlds?view=people" },
       { k: "Pending invites", v: counts.pending, f: `${counts.accepted} accepted`, tone: "acc", icon: "inbox" },
-      { k: "Worlds", v: worlds.length, f: `${worlds.filter((w) => w.server === "18").length} on 1.8 · ${worlds.filter((w) => w.server === "26").length} on 26`, tone: "26", icon: "globe" },
+      { k: "Worlds", v: worlds.length, f: `${worlds.filter((w) => w.server === "18").length} on 1.8 · ${worlds.filter((w) => w.server === "26").length} on 26`, tone: "26", icon: "globe", href: "/worlds" },
     ])}
     <div class="cols">
     <div>

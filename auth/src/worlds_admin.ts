@@ -15,6 +15,7 @@ import {
 import { getPresence, serverOfPlayer, type OnlinePlayer } from "./presence.ts";
 import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, DEFAULT_SERVER, type ServerId } from "./servers.ts";
 import { ownedWorldCount } from "./db.ts";
+import { serverStats, type PlayerStats } from "./stats.ts";
 import { visibleOnlineUsernames, listFriends, areFriends } from "./friends.ts";
 
 function canAccess(w: World, m: { sub: string; admin: boolean }): boolean {
@@ -24,7 +25,7 @@ function canAccess(w: World, m: { sub: string; admin: boolean }): boolean {
 }
 import { rcon, stripColor } from "./rcon.ts";
 import { config } from "./config.ts";
-import { shell, icon, edBadge, pageHead, tiles, type Tile } from "./layout.ts";
+import { shell, icon, edBadge, pageHead, tiles, subtabs, type Tile } from "./layout.ts";
 
 // Names currently mid-upload. A retried upload attempt (see the client's
 // auto-retry on connection drop) reuses the same name; without this, an
@@ -67,7 +68,160 @@ function mapUrl(seed: string, srv: ServerId): string {
   return `https://www.chunkbase.com/apps/seed-map#seed=${encodeURIComponent(seed)}${platform}&dimension=overworld`;
 }
 // ── page ─────────────────────────────────────────────────────────────────────
-function worldsPage(me: { sub: string; username: string; admin: boolean; owner: boolean }, onlineAll: OnlinePlayer[], msg?: string, err?: string): string {
+// ── People view: who's online now, then every player with where/when they were last seen.
+function agoText(sec: number | null | undefined): string {
+  if (!sec) return "never";
+  const d = Math.max(0, Math.floor(Date.now() / 1000) - sec);
+  if (d < 90) return "just now";
+  if (d < 3600) return `${Math.round(d / 60)}m ago`;
+  if (d < 86400) return `${Math.round(d / 3600)}h ago`;
+  if (d < 86400 * 60) return `${Math.round(d / 86400)}d ago`;
+  return new Date(sec * 1000).toISOString().slice(0, 10);
+}
+function peopleView(
+  me: { sub: string; username: string; admin: boolean },
+  onlineAll: OnlinePlayer[],
+  online: OnlinePlayer[],
+  onlineRow: (p: OnlinePlayer) => string,
+): string {
+  const on = new Set(enabledServers());
+  const users = db.query("SELECT id, username, created_at, last_login_at FROM users ORDER BY username COLLATE NOCASE").all() as Array<{ id: string; username: string; created_at: number; last_login_at: number | null }>;
+  // Most recent in-game spot per player across both servers.
+  const locs = db.query("SELECT username, server, world, updated_at FROM player_locations ORDER BY updated_at DESC").all() as Array<{ username: string; server: ServerId; world: string; updated_at: number }>;
+  const lastLoc = new Map<string, (typeof locs)[number]>();
+  for (const l of locs) if (!lastLoc.has(l.username.toLowerCase())) lastLoc.set(l.username.toLowerCase(), l);
+  const worldsByOwner = new Map<string, World[]>();
+  for (const w of listAllWorlds()) {
+    if (w.status !== "active" || !on.has(w.server) || isLobby(w.mv_world_name)) continue;
+    const arr = worldsByOwner.get(w.owner_user_id) || [];
+    arr.push(w); worldsByOwner.set(w.owner_user_id, arr);
+  }
+  const liveBy = new Map(onlineAll.map((p) => [p.name.toLowerCase(), p]));
+  // Time played per player (the larger of the two servers; 26 already carries 1.8 history),
+  // and the stats file's save time as a fallback "last seen".
+  const played = new Map<string, { sec: number; at: number }>();
+  for (const srv of on) for (const st of serverStats(srv)) {
+    const k = st.name.toLowerCase(), cur = played.get(k);
+    played.set(k, { sec: Math.max(cur?.sec ?? 0, st.playSec), at: Math.max(cur?.at ?? 0, st.updated) });
+  }
+  const rows = users.map((u) => {
+    const k = u.username.toLowerCase();
+    const live = liveBy.get(k);
+    const loc = lastLoc.get(k);
+    const pl = played.get(k);
+    return { u, live, loc, pl, worlds: worldsByOwner.get(u.id) || [], sort: live ? Infinity : Math.max(loc?.updated_at ?? 0, pl?.at ?? 0) };
+  }).sort((a, b) => b.sort - a.sort || a.u.username.localeCompare(b.u.username));
+
+  const row = (r: (typeof rows)[number]) => {
+    const isMe = r.u.id === me.sub;
+    const status = r.live
+      ? `<span class="dot on"></span> online ${edBadge(r.live.server)} <span class="hint">in ${esc(r.live.world)}</span>`
+      : r.loc
+        ? `<span class="hint">seen ${agoText(Math.max(r.loc.updated_at, r.pl?.at ?? 0))} · ${edBadge(r.loc.server)} ${esc(r.loc.world)}</span>`
+        : r.pl
+          ? `<span class="hint">seen ${agoText(r.pl.at)}</span>`
+          : '<span class="hint">hasn\'t played yet</span>';
+    const worlds = r.worlds.length
+      ? r.worlds.map((w) => `<a class="pill" href="/worlds/${w.id}/console" title="${esc(w.mv_world_name)}">${edBadge(w.server)} ${esc(w.name)}</a>`).join("")
+      : '<span class="hint">no worlds</span>';
+    return `<tr data-q="${esc(`${r.u.username} ${r.worlds.map((w) => w.name).join(" ")}`.toLowerCase())}">
+      <td data-label="Player"><b>${esc(r.u.username)}</b>${isMe ? ' <span class="hint">(you)</span>' : ""}</td>
+      <td data-label="Status">${status}</td>
+      <td data-label="Worlds"><div class="row" style="margin:0;gap:.3rem">${worlds}</div></td>
+      <td data-label="Played"><a href="/worlds?view=stats" class="hint" title="See their stats">${r.pl ? fmtDuration(r.pl.sec) : "—"}</a></td>
+      <td data-label="Joined"><span class="hint">${u_date(r.u.created_at)}</span></td>
+    </tr>`;
+  };
+  return `
+    <h2>${icon("activity")} Online now (${online.length})</h2>
+    ${online.length
+      ? `<div class="card">${online.map(onlineRow).join("")}</div>`
+      : '<div class="empty">No one is online right now. Hit <b>Play</b> to jump on.</div>'}
+    <h2 style="margin-top:1.4rem">${icon("users")} Everyone (${users.length})</h2>
+    <div class="filterbar"><input type="search" id="people-filter" placeholder="Filter by player or world…" autocomplete="off" aria-label="Filter players"/></div>
+    <div class="card"><table class="adm" id="people-table">
+      <thead><tr><th>Player</th><th>Status</th><th>Worlds they own</th><th>Played</th><th>Joined</th></tr></thead>
+      <tbody>${rows.map(row).join("")}</tbody>
+    </table></div>
+    <script>(function(){
+      var f = document.getElementById("people-filter"); if (!f) return;
+      f.addEventListener("input", function(){
+        var q = f.value.trim().toLowerCase();
+        document.querySelectorAll("#people-table tbody tr").forEach(function(r){ r.style.display = !q || r.dataset.q.indexOf(q) !== -1 ? "" : "none"; });
+      });
+    })();</script>`;
+}
+function u_date(sec: number | null | undefined): string {
+  return sec ? new Date(sec * 1000).toISOString().slice(0, 10) : "—";
+}
+
+// ── Stats view: per-player game stats from each server's own stats files.
+function fmtDuration(sec: number): string {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+function fmtDistance(cm: number): string {
+  const mtr = cm / 100;
+  return mtr >= 1000 ? `${(mtr / 1000).toFixed(mtr >= 100000 ? 0 : 1)} km` : `${Math.round(mtr)} m`;
+}
+function statsView(me: { username: string }, srv: ServerId): string {
+  const servers = enabledServers();
+  const rows = serverStats(srv).sort((a, b) => b.playSec - a.playSec);
+  const switcher = servers.length > 1
+    ? `<div class="row" style="margin:0 0 .8rem;gap:.4rem">${servers.map((s) =>
+        `<a class="pill"${s === srv ? ' style="border-color:var(--accent);color:var(--text)"' : ""} href="/worlds?view=stats&amp;server=${s}">${edBadge(s)} Minecraft ${serverLabel(s)}</a>`).join("")}</div>`
+    : "";
+  const tot = (f: (r: PlayerStats) => number) => rows.reduce((a, r) => a + f(r), 0);
+  const cols: Array<{ k: string; label: string; v: (r: PlayerStats) => number; fmt: (n: number) => string; tip?: string }> = [
+    { k: "time", label: "Time played", v: (r) => r.playSec, fmt: fmtDuration },
+    { k: "dist", label: "Distance", v: (r) => r.distanceCm, fmt: fmtDistance, tip: "Walking, sprinting, swimming, flying, riding: everything except falling" },
+    { k: "mined", label: "Blocks broken", v: (r) => r.mined, fmt: (n) => n.toLocaleString("en-US") },
+    { k: "placed", label: "Blocks placed", v: (r) => r.placed, fmt: (n) => n.toLocaleString("en-US"), tip: "Counted from block items used (the game has no exact placed-blocks stat)" },
+    { k: "kills", label: "Mob kills", v: (r) => r.mobKills, fmt: (n) => n.toLocaleString("en-US") },
+    { k: "deaths", label: "Deaths", v: (r) => r.deaths, fmt: (n) => n.toLocaleString("en-US") },
+    { k: "jumps", label: "Jumps", v: (r) => r.jumps, fmt: (n) => n.toLocaleString("en-US") },
+  ];
+  const isMe = (r: PlayerStats) => r.name.toLowerCase() === me.username.toLowerCase();
+  const tr = (r: PlayerStats) => `<tr${isMe(r) ? ' style="background:rgba(70,209,127,.06)"' : ""}>
+      <td data-label="Player" data-v="${esc(r.name.toLowerCase())}"><b>${esc(r.name)}</b>${isMe(r) ? ' <span class="hint">(you)</span>' : ""}</td>
+      ${cols.map((c) => `<td data-label="${c.label}" data-v="${c.v(r)}" style="text-align:right;font-variant-numeric:tabular-nums">${c.fmt(c.v(r))}</td>`).join("")}
+    </tr>`;
+  const mine = rows.find(isMe);
+  return `
+    ${switcher}
+    ${tiles([
+      { k: "Players", v: rows.length, f: `have played on ${serverLabel(srv)}`, tone: srv, icon: "users", href: "/worlds?view=people" },
+      { k: "Time played", v: fmtDuration(tot((r) => r.playSec)), f: "everyone together", icon: "activity" },
+      { k: "Distance", v: fmtDistance(tot((r) => r.distanceCm)), f: "everyone together", icon: "map" },
+      { k: "Blocks broken", v: tot((r) => r.mined).toLocaleString("en-US"), f: `${tot((r) => r.placed).toLocaleString("en-US")} placed`, tone: "acc", icon: "pickaxe" },
+    ])}
+    ${mine ? `<p class="hint" style="margin:.2rem 0 .8rem">You: ${fmtDuration(mine.playSec)} played, ${fmtDistance(mine.distanceCm)} travelled, ${mine.mined.toLocaleString("en-US")} blocks broken, ${mine.placed.toLocaleString("en-US")} placed.</p>` : ""}
+    ${rows.length ? `<div class="card"><table class="adm" id="stats-table">
+      <thead><tr><th data-k="name" style="cursor:pointer">Player</th>${cols.map((c) => `<th data-k="${c.k}" style="cursor:pointer;text-align:right"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(tr).join("")}</tbody>
+    </table></div>
+    <p class="hint">Click a column to sort. The game saves these about every 5 minutes and when a player leaves.${srv === "26" ? " 26 totals include each player's 1.8 history up to the move to 26 (November 2026)." : ""}</p>
+    <script>(function(){
+      var t = document.getElementById("stats-table"); if (!t) return;
+      var dir = {};
+      t.querySelectorAll("th[data-k]").forEach(function(th, i){
+        th.addEventListener("click", function(){
+          var k = th.dataset.k, d = dir[k] = dir[k] === "desc" ? "asc" : "desc", body = t.tBodies[0];
+          var rows = Array.prototype.slice.call(body.rows);
+          rows.sort(function(a, b){
+            var x = a.cells[i].dataset.v, y = b.cells[i].dataset.v;
+            var c = i === 0 ? x.localeCompare(y) : Number(x) - Number(y);
+            return d === "desc" ? -c : c;
+          });
+          rows.forEach(function(r){ body.appendChild(r); });
+        });
+      });
+    })();</script>`
+    : `<div class="empty">No stats on ${serverLabel(srv)} yet. They appear once someone has played there.</div>`}`;
+}
+
+type WorldsView = "worlds" | "people" | "stats";
+function worldsPage(me: { sub: string; username: string; admin: boolean; owner: boolean }, onlineAll: OnlinePlayer[], msg?: string, err?: string, view: WorldsView = "worlds", statsServer?: ServerId | null): string {
   const on = new Set(enabledServers());
   const owned = listWorldsOwnedBy(me.sub).filter((w) => on.has(w.server));
   const shared = listWorldsSharedWith(me.sub).filter((w) => on.has(w.server));
@@ -102,7 +256,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     </span>`;
 
   // One world → a compact row card: name + edition, meta line, actions.
-  const worldRow = (w: World, meta: string, title = esc(w.name)) => `<div class="world">
+  const worldRow = (w: World, meta: string, title = esc(w.name)) => `<div class="world" data-q="${esc(`${w.name} ${w.mv_world_name} ${userById(w.owner_user_id)?.username || ""}`.toLowerCase())}">
     <div class="wname"><b>${title}</b> <code>${esc(w.mv_world_name)}</code></div>
     ${meta ? `<div class="wmeta">${meta}</div>` : ""}
     <div class="wacts">${cardLinks(w)}${canDeleteWorld(w, me)
@@ -126,6 +280,11 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     return `<div class="row" style="justify-content:space-between;margin:.3rem 0"><span><span class="dot on"></span><b>${esc(p.name)}</b> ${edBadge(p.server)} <span class="hint">in ${esc(p.world)}</span></span>${right}</div>`;
   };
 
+  // Everyone's worlds, sorted by owner then name, so one player's worlds sit together.
+  const othersByOwner = (list: World[]) => [...list]
+    .sort((a, b) => ownerName(a).localeCompare(ownerName(b)) || a.name.localeCompare(b.name))
+    .map((w) => worldRow(w, `Owner: ${ownerName(w)}`)).join("");
+
   const servers = enabledServers();
   const onCount = (s: ServerId) => onlineAll.filter((p) => p.server === s).length;
   const allActive = listAllWorlds().filter((w) => w.status === "active" && on.has(w.server) && !isLobby(w.mv_world_name));
@@ -141,51 +300,76 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       <div class="srv-h"><div><div class="name">${icon("server")} ${multiServer() ? `Minecraft ${serverLabel(s)}` : "All worlds"}</div><div class="ver">${multiServer() ? SRV_NOTE[s] : "Hop in to any of them"}</div></div>
         <span class="chip${n ? " live" : ""}">${n ? '<span class="dot on"></span>' : ""}${n} online</span></div>
       <div class="srv-b">
-        ${lobby ? `<div class="sect">Shared World</div>${worldRow(lobby, "The main world everyone shares. Anyone can build.", "Shared World")}` : ""}
-        <div class="sect">Your worlds (${mineHere.length})</div>
+        ${lobby ? `<div class="sect">Lobby</div>${worldRow(lobby, "The main world everyone shares. Anyone can build.", "Lobby")}` : ""}
+        <details open data-k="mine-${s}"><summary class="sect">Your worlds (${mineHere.length})</summary>
         ${mineHere.length ? mineHere.map((w) => worldRow(w, "You own this world")).join("") : `<div class="empty">You don't own a ${multiServer() ? serverLabel(s) + " " : ""}world yet. <a href="#create">Create one →</a></div>`}
-        <div class="sect">Everyone's worlds (${othersHere.length})</div>
-        ${othersHere.length ? othersHere.map((w) => worldRow(w, `Owner: ${ownerName(w)}`)).join("") : '<div class="empty">No other worlds on this server.</div>'}
+        </details>
+        <details open data-k="others-${s}"><summary class="sect">Everyone's worlds (${othersHere.length})</summary>
+        ${othersHere.length ? othersByOwner(othersHere) : '<div class="empty">No other worlds on this server.</div>'}
+        </details>
       </div>
     </section>`;
   };
 
-  const body = `
-    ${pageHead({
+  const head = pageHead({
       eyebrow: "Command center",
       title: `${icon("globe")} Worlds`,
       sub: `${WORLD_EXPLAINER} Hit <b>Play</b> first (it connects you), then <b>Hop in</b> or <b>Join</b> to go there.`,
       actions: `<a class="pill" href="/">${icon("play")} Play</a><a class="pill" href="#create">${icon("plus")} New world</a>`,
-    })}
+    }) + subtabs([
+      { id: "worlds", href: "/worlds", label: "Worlds", ic: "globe", count: allActive.length + lobbies.length },
+      { id: "people", href: "/worlds?view=people", label: "People", ic: "users", count: online.length },
+      { id: "stats", href: "/worlds?view=stats", label: "Stats", ic: "activity" },
+    ], view);
+
+  const worldsBody = `
     ${tiles([
-      ...servers.map((s): Tile => ({ k: multiServer() ? `Online · ${serverLabel(s)}` : "Online now", v: onCount(s), f: multiServer() ? `${worldsOn(s)} worlds on ${serverLabel(s)}` : "players in the game", tone: s, icon: "activity" })),
+      ...servers.map((s): Tile => ({ k: multiServer() ? `Online · ${serverLabel(s)}` : "Online now", v: onCount(s), f: multiServer() ? `${worldsOn(s)} worlds on ${serverLabel(s)}` : "players in the game", tone: s, icon: "activity", href: "/worlds?view=people" })),
       { k: "Worlds", v: allActive.length + lobbies.length, f: multiServer() ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "including the shared Lobby", icon: "globe" },
-      { k: "Your worlds", v: owned.length, f: me.admin ? "no limit for admins" : `limit ${PER_USER_WORLD_CAP}`, tone: "acc", icon: "user" },
+      { k: "Your worlds", v: owned.length, f: me.admin ? "no limit for admins" : `limit ${PER_USER_WORLD_CAP}`, tone: "acc", icon: "user", href: "#create" },
     ])}
     ${servers.length > 1 ? `<div class="card" style="border-color:${here === "26" ? "var(--c26-line)" : here ? "var(--c18-line)" : "var(--line)"}">${here
       ? `${icon("activity")} You're playing on ${edBadge(here)} <b>${serverLabel(here)}</b> right now. Its worlds are one click away. ${here === "26" ? "1.8" : "26"} worlds stay on the ${here === "26" ? "1.8" : "26"} server: open <b>Play ${here === "26" ? "1.8" : "26"}</b> to visit them.`
       : `You're not in the game. Each world lives on one server, ${edBadge("18")} or ${edBadge("26")}. <b>Hop in</b> queues your trip, then the matching Play button drops you there.`}</div>` : ""}
 
+    <div class="filterbar"><input type="search" id="world-filter" placeholder="Filter worlds by name or owner…" autocomplete="off" aria-label="Filter worlds"/>${online.length ? `<a class="pill" href="/worlds?view=people">${icon("users")} ${online.length} online →</a>` : ""}</div>
+    <div class="empty" id="world-filter-none" style="display:none">No worlds match that filter.</div>
     <div class="split">${servers.map(serverPanel).join("")}</div>
 
     <div class="cols">
-      <div>
-        <h2>${icon("users")} Who's online</h2>
-        ${online.length
-          ? `<div class="card">${online.map(onlineRow).join("")}</div>`
-          : me.admin
-            ? '<div class="empty">No one is online right now. Hit <b>Play</b> to jump on.</div>'
-            : '<div class="empty">No one else is online right now.</div>'}
-        <div class="card hint" style="margin-top:.8rem"><b style="color:var(--text)">What's a world?</b> A Minecraft map. <b style="color:var(--text)">Play</b> drops you in the <b style="color:var(--text)">Shared World</b>, which belongs to everyone. Create your own world for a space you own: it saves as you build, and everyone can visit and build there too.</div>
-      </div>
-      <div>
-        <h2>${icon("plus")} Create a world</h2>
-        <div class="card">
-          <p class="hint" style="margin:.1rem 0 .7rem">Make a world of your own. It saves as you build, and everyone can visit and build in it.</p>
-          <button type="button" class="btn-primary" data-open-create>${icon("plus")} New world</button>
-        </div>
+      <div class="card hint"><b style="color:var(--text)">What's a world?</b> A Minecraft map. <b style="color:var(--text)">Play</b> drops you in the <b style="color:var(--text)">Lobby</b>, which belongs to everyone. Create your own world for a space you own: it saves as you build, and everyone can visit and build there too.</div>
+      <div class="card">
+        <p class="hint" style="margin:.1rem 0 .7rem">Make a world of your own. It saves as you build, and everyone can visit and build in it.</p>
+        <button type="button" class="btn-primary" data-open-create>${icon("plus")} New world</button>
       </div>
     </div>
+    <script>(function(){
+      // Collapsible sections remember open/closed per browser.
+      document.querySelectorAll(".srv details[data-k]").forEach(function(d){
+        var k = "mc-sect-" + d.dataset.k;
+        try { if (localStorage.getItem(k) === "0") d.open = false; } catch (e) {}
+        d.addEventListener("toggle", function(){ try { localStorage.setItem(k, d.open ? "1" : "0"); } catch (e) {} });
+      });
+      // Filter world rows by name / folder / owner. Matching sections open while filtering.
+      var f = document.getElementById("world-filter"), none = document.getElementById("world-filter-none");
+      if (!f) return;
+      f.addEventListener("input", function(){
+        var q = f.value.trim().toLowerCase(), shown = 0;
+        document.querySelectorAll(".srv .world[data-q]").forEach(function(r){
+          var ok = !q || r.dataset.q.indexOf(q) !== -1; r.style.display = ok ? "" : "none"; if (ok) shown++;
+        });
+        if (q) document.querySelectorAll(".srv details[data-k]").forEach(function(d){ d.open = true; });
+        none.style.display = q && !shown ? "" : "none";
+      });
+    })();</script>
+`;
+
+  const peopleBody = view === "people" ? peopleView(me, onlineAll, online, onlineRow) : "";
+  const statsBody = view === "stats" ? statsView(me, statsServer && on.has(statsServer) ? statsServer : (here ?? (on.has("26") ? "26" : servers[0]!))) : "";
+
+  const body = `
+    ${head}
+    ${view === "people" ? peopleBody : view === "stats" ? statsBody : worldsBody}
     <dialog id="create" class="create-dlg" aria-labelledby="create-title">
       <div class="create-dlg-h"><h2 id="create-title" style="margin:0">${icon("plus")} Create a world</h2><button type="button" class="btn-ghost" data-close-create aria-label="Close">✕</button></div>
       <p class="hint" style="margin:.1rem 0 .7rem">Pick a short name (letters, numbers and dashes). You'll become its owner; everyone can visit and build in it.</p>
@@ -468,7 +652,7 @@ function notesPage(w: World, meCtx: { username: string; admin: boolean }, note: 
   const body = `
     ${pageHead({
       eyebrow: `Notes · Minecraft ${serverLabel(w.server)}`,
-      title: `${icon("note")} ${esc(isLobby(w.mv_world_name) ? "Shared World" : w.name)} ${edBadge(w.server)}`,
+      title: `${icon("note")} ${esc(isLobby(w.mv_world_name) ? "Lobby" : w.name)} ${edBadge(w.server)}`,
       sub: `<a href="/worlds">← All worlds</a> · Shared notepad for this world: everyone can read and edit. ${when ? `Last saved ${when}${editor ? " by " + esc(editor) : ""}.` : "No notes yet."}`,
       actions: `<a class="pill" href="/worlds/${w.id}/console">${icon("terminal")} Command</a>`,
     })}
@@ -611,11 +795,11 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
     ${pageHead(global ? {
       eyebrow: "Command center · follows you",
       title: `${icon("terminal")} Command Center`,
-      sub: `Commands go to the world you're in right now: <b>${esc(isLobby(w.mv_world_name) ? "Shared World" : w.name)}</b> ${edBadge(w.server)} on the ${serverLabel(w.server)} server. Move to another world and this page follows.`,
+      sub: `Commands go to the world you're in right now: <b>${esc(isLobby(w.mv_world_name) ? "Lobby" : w.name)}</b> ${edBadge(w.server)} on the ${serverLabel(w.server)} server. Move to another world and this page follows.`,
       actions: `<a class="pill" href="/worlds/${w.id}/console">${icon("globe")} This world's page</a><a class="pill" href="/worlds/${w.id}/notes">${icon("note")} Notes</a>${status}`,
     } : {
       eyebrow: `Command center · Minecraft ${serverLabel(w.server)}`,
-      title: `${icon("terminal")} ${esc(isLobby(w.mv_world_name) ? "Shared World" : w.name)} <code>${esc(w.mv_world_name)}</code> ${edBadge(w.server)}`,
+      title: `${icon("terminal")} ${esc(isLobby(w.mv_world_name) ? "Lobby" : w.name)} <code>${esc(w.mv_world_name)}</code> ${edBadge(w.server)}`,
       sub: `<a href="/worlds">← All worlds</a> · <a href="/command">Command Center for wherever you are →</a>`,
       actions: `<a class="pill" href="/worlds/${w.id}/notes">${icon("note")} Notes</a>${status}`,
     })}
@@ -733,7 +917,9 @@ export function mountWorlds(app: Hono): void {
     const m = await me(c);
     if (!m) return c.redirect("/login");
     const online = await getPresence();
-    return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err")));
+    const v = c.req.query("view");
+    const view = v === "people" || v === "stats" ? v : "worlds";
+    return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err"), view, parseServer(c.req.query("server") ?? "")));
   });
 
   // Create a brand-new world (admin). Caller becomes owner.
@@ -981,7 +1167,7 @@ export function mountWorlds(app: Hono): void {
     if (!here) return c.html(commandIdlePage(m, "You're not in the game right now", "Hit <b>Play</b> and join, then come back. This page picks up the world you're in automatically.", msg, err));
     const w = getWorldByMv(here.world, here.server);
     if (!w || w.status !== "active") return c.html(commandIdlePage(m, `You're in <code>${esc(here.world)}</code> on ${serverLabel(here.server)}`, "That place isn't one of the panel's worlds (for example the Nether or the End), so there are no controls for it. Head back to a world, or use the <a href=\"/worlds\">Worlds</a> page.", msg, err));
-    if (isLobby(w.mv_world_name) && !m.admin) return c.html(commandIdlePage(m, `You're in the Shared World on ${serverLabel(here.server)}`, "The Shared World's Command Center is admin-only. Hop into your own world (or anyone's) on the <a href=\"/worlds\">Worlds</a> page and this page will follow you there.", msg, err));
+    if (isLobby(w.mv_world_name) && !m.admin) return c.html(commandIdlePage(m, `You're in the Lobby on ${serverLabel(here.server)}`, "The Lobby's Command Center is admin-only. Hop into your own world (or anyone's) on the <a href=\"/worlds\">Worlds</a> page and this page will follow you there.", msg, err));
     const curDiff = ((await readMvWorld(w.mv_world_name, w.server)).difficulty || "").toLowerCase();
     c.header("Cache-Control", "no-store");
     return c.html(consolePage(w, m, all, curDiff, msg, err, true));
