@@ -1,0 +1,330 @@
+package com.mncoleman.mc.mythos.lotr;
+
+import com.mncoleman.mc.mythos.MythosPlugin;
+import com.mncoleman.mc.mythos.Settings;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
+import org.bukkit.entity.AbstractSkeleton;
+import org.bukkit.entity.Enemy;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Phantom;
+import org.bukkit.entity.PiglinAbstract;
+import org.bukkit.entity.Pillager;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Lord of the Rings artefacts: Sting, the elven cloak, the One Ring, the
+ * dwarven pickaxe (once-a-second tick) and the Phial, Palantir and Athelas
+ * (on use).
+ */
+public final class LotrEngine implements Listener {
+    private static final int INVIS_TICKS = 40;
+    private static final String[] WHISPERS = {
+        "...it wants to go home...", "...my precious...", "...he is looking for it...",
+        "...one ring to rule them all...", "...you could wield it...", "...put it on...",
+        "...the Eye sees...", "...it is mine, my own...", "...ash nazg durbatulûk..."
+    };
+
+    private final MythosPlugin plugin;
+    private final NamespacedKey corruptionKey, eyeHunterKey;
+    /** Players currently hidden by the cloak or the Ring (their equipment is blanked for others). */
+    private final Set<UUID> hidden = new HashSet<>();
+    private final Map<UUID, Long> nextEye = new HashMap<>();
+    private final Map<UUID, Long> nextWhisper = new HashMap<>();
+    /** Phial lights waiting to be removed: block -> time to remove (ms). */
+    private final Map<Block, Long> lights = new LinkedHashMap<>();
+
+    public LotrEngine(MythosPlugin plugin) {
+        this.plugin = plugin;
+        corruptionKey = new NamespacedKey(plugin, "corruption");
+        eyeHunterKey = new NamespacedKey(plugin, "eye_hunter");
+    }
+
+    private Settings s() { return plugin.settings(); }
+
+    public static boolean isOrc(Entity e) {
+        return e instanceof Zombie || e instanceof AbstractSkeleton || e instanceof PiglinAbstract || e instanceof Pillager;
+    }
+
+    public double corruption(Player p) {
+        Double v = p.getPersistentDataContainer().get(corruptionKey, PersistentDataType.DOUBLE);
+        return v == null ? 0 : v;
+    }
+
+    public void setCorruption(Player p, double v) {
+        double c = Math.max(0, Math.min(Corruption.MAX, v));
+        if (c == 0) p.getPersistentDataContainer().remove(corruptionKey);
+        else p.getPersistentDataContainer().set(corruptionKey, PersistentDataType.DOUBLE, c);
+    }
+
+    private boolean ringWorn(Player p) { return plugin.items().is(p.getInventory().getItemInOffHand(), "one_ring"); }
+
+    private boolean cloakHidden(Player p) { return p.isSneaking() && plugin.items().is(p.getInventory().getChestplate(), "elven_cloak"); }
+
+    // ================================================================== tick
+
+    public void tick() {
+        long now = System.currentTimeMillis();
+        expireLights(now);
+        for (Player p : plugin.getServer().getOnlinePlayers()) {
+            sting(p);
+            ring(p, now);
+            boolean hide = ringWorn(p) || cloakHidden(p);
+            if (hide) {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, INVIS_TICKS, 0, true, false, true));
+                blankEquipment(p);
+                hidden.add(p.getUniqueId());
+            } else if (hidden.remove(p.getUniqueId())) reveal(p);
+            if (plugin.items().is(p.getInventory().getItemInMainHand(), "dwarven_pickaxe")) {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 50, 1, true, false, true));
+            }
+        }
+    }
+
+    private void sting(Player p) {
+        ItemStack main = p.getInventory().getItemInMainHand(), off = p.getInventory().getItemInOffHand();
+        ItemStack sting = plugin.items().is(main, "sting") ? main : plugin.items().is(off, "sting") ? off : null;
+        if (sting == null) return;
+        int r = s().stingRange, orcs = 0;
+        for (Entity e : p.getNearbyEntities(r, r, r)) if (isOrc(e) && e.getLocation().distanceSquared(p.getLocation()) <= r * r) orcs++;
+        boolean glow = orcs > 0;
+        ItemMeta m = sting.getItemMeta();
+        if (!Boolean.valueOf(glow).equals(m.getEnchantmentGlintOverride())) {
+            m.setEnchantmentGlintOverride(glow);
+            sting.setItemMeta(m);
+        }
+        if (glow) {
+            plugin.bars().put(p, "sting", Component.text("Sting glows blue: " + orcs + (orcs == 1 ? " orc" : " orcs") + " near", NamedTextColor.AQUA), 30, 1500);
+            p.spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 3, 0.4, 0.3, 0.4, 0,
+                new Particle.DustOptions(org.bukkit.Color.fromRGB(0x6FB6FF), 0.7f));
+        }
+    }
+
+    private void ring(Player p, long now) {
+        boolean worn = ringWorn(p);
+        double before = corruption(p);
+        if (!worn && before == 0) return;
+        double c = Corruption.step(before, worn, s().ringGain, s().ringDecay, 1.0);
+        setCorruption(p, c);
+        if (!worn) return;
+
+        // Monsters ignore the bearer: drop any existing targeting too (the event only stops new ones).
+        int r = s().ringMobRange;
+        for (Entity e : p.getNearbyEntities(r, r, r)) {
+            if (e instanceof Mob mob && e instanceof Enemy && mob.getTarget() == p && !isEyeHunter(e)) mob.setTarget(null);
+        }
+        plugin.bars().put(p, "ring", Component.text("The Ring: corruption " + Math.round(c) + "%", NamedTextColor.GOLD), 25, 1500);
+
+        Corruption.Stage stage = Corruption.stage(c, s().whisperAt, s().witherAt, s().eyeAt);
+        ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        if (stage != Corruption.Stage.CLEAN && now >= nextWhisper.getOrDefault(p.getUniqueId(), 0L)) {
+            nextWhisper.put(p.getUniqueId(), now + 5000 + rnd.nextInt(5000));
+            plugin.bars().put(p, "whisper", Component.text(WHISPERS[rnd.nextInt(WHISPERS.length)], NamedTextColor.DARK_GRAY)
+                .decorate(net.kyori.adventure.text.format.TextDecoration.ITALIC), 26, 3000);
+        }
+        if ((stage == Corruption.Stage.WITHERING || stage == Corruption.Stage.EYE) && rnd.nextDouble() < s().witherChance) {
+            p.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 60, 0));
+        }
+        if (stage == Corruption.Stage.EYE && now >= nextEye.getOrDefault(p.getUniqueId(), 0L)) {
+            nextEye.put(p.getUniqueId(), now + s().eyeCooldownSeconds * 1000L);
+            eye(p);
+        }
+    }
+
+    private void eye(Player p) {
+        p.showTitle(Title.title(Component.text("The Eye has noticed you", NamedTextColor.DARK_RED),
+            Component.text("Take off the Ring.", NamedTextColor.GRAY)));
+        p.playSound(p.getLocation(), "minecraft:entity.elder_guardian.curse", 0.8f, 0.6f);
+        ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        for (int i = 0; i < s().eyePhantoms; i++) {
+            Location at = p.getLocation().add(rnd.nextDouble(-6, 6), 10 + rnd.nextDouble(4), rnd.nextDouble(-6, 6));
+            if (!at.getBlock().isPassable()) at = p.getLocation().add(0, 3, 0);
+            p.getWorld().spawn(at, Phantom.class, ph -> {
+                ph.getPersistentDataContainer().set(eyeHunterKey, PersistentDataType.BYTE, (byte) 1);
+                ph.setShouldBurnInDay(false);
+                ph.setTarget(p);
+            });
+        }
+    }
+
+    private boolean isEyeHunter(Entity e) { return e.getPersistentDataContainer().has(eyeHunterKey, PersistentDataType.BYTE); }
+
+    // ======================================================= equipment hiding
+
+    private void blankEquipment(Player p) {
+        Map<EquipmentSlot, ItemStack> blank = new EnumMap<>(EquipmentSlot.class);
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HAND, EquipmentSlot.OFF_HAND, EquipmentSlot.HEAD,
+            EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) blank.put(slot, ItemStack.empty());
+        for (Player o : p.getWorld().getPlayers()) if (o != p) o.sendEquipmentChange(p, blank);
+    }
+
+    private void reveal(Player p) {
+        Map<EquipmentSlot, ItemStack> real = new EnumMap<>(EquipmentSlot.class);
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HAND, EquipmentSlot.OFF_HAND, EquipmentSlot.HEAD,
+            EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) real.put(slot, p.getInventory().getItem(slot));
+        for (Player o : p.getWorld().getPlayers()) if (o != p) o.sendEquipmentChange(p, real);
+        PotionEffect inv = p.getPotionEffect(PotionEffectType.INVISIBILITY);
+        if (inv != null && inv.getDuration() <= INVIS_TICKS && inv.isAmbient()) p.removePotionEffect(PotionEffectType.INVISIBILITY);
+    }
+
+    // ================================================================ phial
+
+    private void phial(Player p, ItemStack item) {
+        if (p.hasCooldown(item)) return;
+        int seconds = Math.max(1, s().phialSeconds);
+        p.setCooldown(item, (seconds + 2) * 20);
+        Location eye = p.getEyeLocation();
+        Block b = eye.getBlock();
+        if (!(b.getType() == Material.AIR || b.getType() == Material.CAVE_AIR)) b = p.getLocation().getBlock();
+        if ((b.getType() == Material.AIR || b.getType() == Material.CAVE_AIR) && !lights.containsKey(b)) {
+            b.setType(Material.LIGHT, false);
+            lights.put(b, System.currentTimeMillis() + seconds * 1000L);
+        }
+        p.getWorld().spawnParticle(Particle.END_ROD, eye, 40, 1.2, 1.0, 1.2, 0.02);
+        p.getWorld().playSound(eye, "minecraft:block.beacon.activate", 0.7f, 1.8f);
+        p.sendActionBar(Component.text("A light in dark places, when all other lights go out.", NamedTextColor.WHITE));
+    }
+
+    private void expireLights(long now) {
+        var it = lights.entrySet().iterator();
+        while (it.hasNext()) {
+            var e = it.next();
+            if (e.getValue() > now) continue;
+            Block b = e.getKey();
+            if (b.getType() == Material.LIGHT) b.setType(Material.AIR, false);
+            it.remove();
+        }
+    }
+
+    /** Removes every pending phial light now (plugin disable). */
+    public void restoreAll() {
+        for (Block b : new ArrayList<>(lights.keySet())) if (b.getType() == Material.LIGHT) b.setType(Material.AIR, false);
+        lights.clear();
+        for (UUID id : new ArrayList<>(hidden)) {
+            Player p = plugin.getServer().getPlayer(id);
+            if (p != null) reveal(p);
+        }
+        hidden.clear();
+    }
+
+    // ============================================================= palantir
+
+    private void palantir(Player p, ItemStack item) {
+        if (p.hasCooldown(item)) return;
+        p.setCooldown(item, Math.max(1, s().palantirCooldownSeconds) * 20);
+        List<Player> others = new ArrayList<>(plugin.getServer().getOnlinePlayers());
+        others.remove(p);
+        p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 50, 0, true, false, false));
+        p.playSound(p.getLocation(), "minecraft:block.respawn_anchor.charge", 0.6f, 0.5f);
+        if (others.isEmpty()) {
+            p.showTitle(Title.title(Component.text("The stone is clouded", NamedTextColor.DARK_PURPLE),
+                Component.text("No other traveller walks the world.", NamedTextColor.GRAY)));
+            return;
+        }
+        Player seen = others.get(ThreadLocalRandom.current().nextInt(others.size()));
+        Location l = seen.getLocation();
+        String where = l.getWorld().getName() + "  " + l.getBlockX() + " " + l.getBlockY() + " " + l.getBlockZ();
+        p.showTitle(Title.title(Component.text("You see " + seen.getName(), NamedTextColor.LIGHT_PURPLE),
+            Component.text(where, NamedTextColor.GRAY)));
+        p.sendMessage(Component.text("The palantír shows " + seen.getName() + " at " + where + ".", NamedTextColor.LIGHT_PURPLE));
+    }
+
+    // ============================================================ listeners
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onUse(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        ItemStack it = e.getItem();
+        String id = plugin.items().idOf(it);
+        if (id == null || MythosPlugin.usesBlock(e)) return;
+        switch (id) {
+            case "phial" -> { e.setCancelled(true); phial(e.getPlayer(), it); }
+            case "palantir" -> { e.setCancelled(true); palantir(e.getPlayer(), it); }
+            default -> { }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onConsume(PlayerItemConsumeEvent e) {
+        if (!plugin.items().is(e.getItem(), "athelas")) return;
+        Player p = e.getPlayer();
+        AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
+        p.setHealth(Math.min(max == null ? 20 : max.getValue(), p.getHealth() + 6));
+        for (PotionEffectType t : new PotionEffectType[]{PotionEffectType.POISON, PotionEffectType.WITHER, PotionEffectType.DARKNESS,
+            PotionEffectType.BLINDNESS, PotionEffectType.NAUSEA, PotionEffectType.WEAKNESS}) p.removePotionEffect(t);
+        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 0));
+        setCorruption(p, corruption(p) - 10);
+        p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0, 1, 0), 12, 0.4, 0.5, 0.4, 0);
+        p.sendMessage(Component.text("The scent of athelas clears your head.", NamedTextColor.GREEN));
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTarget(EntityTargetLivingEntityEvent e) {
+        if (!(e.getTarget() instanceof Player p) || !(e.getEntity() instanceof Enemy)) return;
+        if (ringWorn(p) && !isEyeHunter(e.getEntity())) e.setCancelled(true);
+    }
+
+    /** Sting: +50% damage to orcs. */
+    @EventHandler(ignoreCancelled = true)
+    public void onHit(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Player p && isOrc(e.getEntity()) && plugin.items().is(p.getInventory().getItemInMainHand(), "sting")) {
+            e.setDamage(e.getDamage() * 1.5);
+        }
+    }
+
+    /** Cloak: vanish the moment you sneak, reappear when you stand. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSneak(PlayerToggleSneakEvent e) {
+        Player p = e.getPlayer();
+        if (!plugin.items().is(p.getInventory().getChestplate(), "elven_cloak") || ringWorn(p)) return;
+        if (e.isSneaking()) {
+            p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, INVIS_TICKS, 0, true, false, true));
+            blankEquipment(p);
+            hidden.add(p.getUniqueId());
+        } else if (hidden.remove(p.getUniqueId())) reveal(p);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        hidden.remove(id);
+        nextWhisper.remove(id);
+    }
+}

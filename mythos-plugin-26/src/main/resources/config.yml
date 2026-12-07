@@ -1,0 +1,90 @@
+# Mythos: Allomancy (Mistborn) + Lord of the Rings. /mythos reload re-reads this file.
+
+allomancy:
+  # Worlds where allomancy works (names, case-insensitive). Empty = every world.
+  worlds: []
+  # One unit burns for one second at normal strength.
+  vial-amount: 100
+  reserve-cap: 300
+  drain-per-second: 1
+  flare-multiplier: 3          # flaring drains this many times faster
+  rare:                        # gold and atium
+    vial-amount: 40
+    reserve-cap: 80
+    gold-drain-per-second: 1
+    atium-drain-per-second: 4  # a 40-unit atium vial lasts 10 s
+  sight:                       # steel/iron lines (drawn every 8 ticks, to the burner only)
+    range: 15
+    vertical: 8
+    max-lines: 8
+    rescan-ticks: 40           # block scan interval per player (staggered)
+    particle-spacing: 1.2      # blocks between particles (fewer packets for browser clients)
+  push:
+    range: 20
+    cone-degrees: 15           # how close to the crosshair a target must be
+    strength: 1.3              # blocks/tick impulse at point blank (half at max range)
+    flare-bonus: 1.5
+    max-velocity: 2.2
+    cooldown-ms: 350
+    fall-protect-seconds: 6
+    cost: 1                    # reserve units per push (times flare-multiplier when flaring)
+    coin-throw-speed: 0.9
+  # Blocks that count as metal sources (unknown names are logged and skipped).
+  metal-blocks:
+    - IRON_BLOCK
+    - GOLD_BLOCK
+    - COPPER_BLOCK
+    - EXPOSED_COPPER
+    - WEATHERED_COPPER
+    - OXIDIZED_COPPER
+    - WAXED_COPPER_BLOCK
+    - RAW_IRON_BLOCK
+    - RAW_GOLD_BLOCK
+    - RAW_COPPER_BLOCK
+    - NETHERITE_BLOCK
+    - IRON_BARS
+    - COPPER_BARS
+    - IRON_CHAIN
+    - COPPER_CHAIN
+    - ANVIL
+    - CHIPPED_ANVIL
+    - DAMAGED_ANVIL
+    - RAIL
+    - POWERED_RAIL
+    - DETECTOR_RAIL
+    - ACTIVATOR_RAIL
+    - CAULDRON
+    - WATER_CAULDRON
+    - LAVA_CAULDRON
+    - POWDER_SNOW_CAULDRON
+    - IRON_DOOR
+    - IRON_TRAPDOOR
+    - LANTERN
+    - SOUL_LANTERN
+    - COPPER_LANTERN
+    - HOPPER
+    - HEAVY_WEIGHTED_PRESSURE_PLATE
+    - LIGHT_WEIGHTED_PRESSURE_PLATE
+    - BELL
+    - LIGHTNING_ROD
+  bronze-range: 40
+  brass-zinc-range: 12
+  tin-range: 20
+  gold-range: 64
+  pewter-amplifier: 0          # potion level - 1 (0 = level I)
+  pewter-flare-amplifier: 1
+
+lotr:
+  sting-range: 24
+  phial-seconds: 6
+  palantir-cooldown-seconds: 30
+  ring:
+    gain-per-second: 0.4       # corruption % per second worn (0 -> 80 in ~3.3 min)
+    decay-per-second: 0.25
+    whisper-at: 10
+    wither-at: 40
+    eye-at: 80
+    wither-chance-per-second: 0.04
+    eye-cooldown-seconds: 300
+    eye-phantoms: 2
+    mob-range: 24

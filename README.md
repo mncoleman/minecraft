@@ -122,6 +122,7 @@ Plugins in this repository (built in Docker, no local Java or Maven necessary):
 | --- | --- | --- | --- |
 | EaglerJwtAuth | `plugin/` | `bash plugin/build.sh 26` | Login check at the WebSocket handshake. |
 | ClaudeBuild | `build-plugin-26/` | `bash build-plugin-26/build.sh` | Build API for the panel and the MCP connector. Also the `/hud` coordinates bar and `/torchbow [bow\|crossbow]` (a bow that places a torch where its arrow lands, 1 torch per shot). |
+| Mythos | `mythos-plugin-26/` | `bash mythos-plugin-26/build.sh` | Mistborn Allomancy (metal vials, `/burn`, steel push / iron pull, pewter, tin, brass, zinc, copper, bronze, gold, atium) and Lord of the Rings artefacts (`/lotr list`). Server-side only: vanilla items, particles and effects, no client mod. Admin: `/allomancy grant <player> mistborn`, `/allomancy give`, `/lotr give`, `/mythos selftest`. Tunables in `server26/data/plugins/Mythos/config.yml`. |
 
 Web panel: Bun 1, Hono, SQLite, Python 3 (map tiles). See `auth/Dockerfile`.
 
@@ -147,6 +148,7 @@ auth/             mc-auth: login and web panel (Bun, TypeScript)
   scripts/                one-time scripts for map data of the production worlds
 plugin/           EaglerJwtAuth (Java)
 build-plugin-26/  ClaudeBuild for 26.3 (Java)
+mythos-plugin-26/ Mythos for 26.3: Allomancy + Lord of the Rings (Java)
 clients/          browser clients served by mc-auth
   26/                     Eaglercraft 26.3, gun pack and icons
   wasm/, js/, index.html  Eaglercraft 1.8 clients (legacy)
@@ -250,6 +252,7 @@ docker network create server_default      # shared network for mc-auth and the g
 bash server26/scripts/fetch-plugins.sh
 bash plugin/build.sh 26                   # EaglerJwtAuth
 bash build-plugin-26/build.sh             # ClaudeBuild
+bash mythos-plugin-26/build.sh            # Mythos (Allomancy + Lord of the Rings)
 ```
 
 Change `audience` and `kick-message` in `plugin/src/main/resources/config.yml`
@@ -438,7 +441,7 @@ Use a UUID, not a name. With online mode off, a name can resolve to a different 
 | Part | Procedure |
 | --- | --- |
 | `auth/` | Do the build and the `bun build` check in step 5.10. Run `docker rm -f mc-auth`. Run the `docker run` command in step 5.10. |
-| `plugin/`, `build-plugin-26/` | Run the build script, then `docker restart mc-eagler26`. |
+| `plugin/`, `build-plugin-26/`, `mythos-plugin-26/` | Run the build script, then `docker restart mc-eagler26`. |
 | `clients/` | Copy the files. No restart is necessary. |
 | Plugin versions | Change the URL and SHA-256 in `fetch-plugins.sh`, run it, remove the old jar, restart. |
 

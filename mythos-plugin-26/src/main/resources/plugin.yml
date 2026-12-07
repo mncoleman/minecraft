@@ -1,0 +1,28 @@
+name: Mythos
+version: 0.1.0
+author: mncoleman
+description: Mistborn Allomancy and Lord of the Rings artefacts, server-side only (vanilla client). Paper 26.3.
+main: com.mncoleman.mc.mythos.MythosPlugin
+api-version: '26.3'
+commands:
+  allomancy:
+    description: "Allomancy help and admin: /allomancy help | metals | recipes | status | grant | revoke | give | fill"
+    usage: "/allomancy [help|metals|recipes|status|grant|revoke|give|fill]"
+    permission: mythos.use
+  burn:
+    description: "Burn or stop burning a metal (/burn alone opens the menu)"
+    usage: "/burn [metal|flare|off|menu]"
+    permission: mythos.use
+  lotr:
+    description: "Lord of the Rings items: /lotr list | give <item> [player] [amount] | corruption [player] [value]"
+    usage: "/lotr [list|give|corruption]"
+    permission: mythos.use
+  mythos:
+    description: "Mythos admin: /mythos selftest | reload"
+    usage: "/mythos [selftest|reload]"
+    permission: mythos.admin
+permissions:
+  mythos.use:
+    default: true
+  mythos.admin:
+    default: op

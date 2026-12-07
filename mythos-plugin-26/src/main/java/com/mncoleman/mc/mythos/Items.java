@@ -1,0 +1,281 @@
+package com.mncoleman.mc.mythos;
+
+import com.mncoleman.mc.mythos.allomancy.Metal;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Color;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemRarity;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.inventory.meta.components.FoodComponent;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Every Mythos item. Items are vanilla materials re-skinned with components
+ * (name, lore, glint, item_model of an existing vanilla model) and tagged in
+ * their PersistentDataContainer with {@code mythos:item = <id>}.
+ */
+public final class Items {
+    public enum Domain { ALLOMANCY, LOTR }
+
+    public record Def(String id, Domain domain, String summary, Supplier<ItemStack> factory) {}
+
+    private final NamespacedKey idKey;
+    private final Supplier<Settings> settings;
+    private final Map<String, Def> defs = new LinkedHashMap<>();
+
+    public Items(Plugin plugin, Supplier<Settings> settings) {
+        this.idKey = new NamespacedKey(plugin, "item");
+        this.settings = settings;
+        registerAllomancy();
+        registerLotr();
+    }
+
+    // ------------------------------------------------------------------ lookup
+
+    public ItemStack create(String id) {
+        Def d = defs.get(id);
+        return d == null ? null : d.factory.get();
+    }
+
+    public ItemStack create(String id, int amount) {
+        ItemStack it = create(id);
+        if (it != null) it.setAmount(Math.max(1, Math.min(amount, it.getMaxStackSize())));
+        return it;
+    }
+
+    public Map<String, Def> all() { return defs; }
+
+    public List<Def> domain(Domain d) { return defs.values().stream().filter(x -> x.domain == d).toList(); }
+
+    /** The Mythos id of a stack, or null. */
+    public String idOf(ItemStack it) {
+        if (it == null || it.isEmpty() || !it.hasItemMeta()) return null;
+        return it.getItemMeta().getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
+    }
+
+    public boolean is(ItemStack it, String id) { return id.equals(idOf(it)); }
+
+    public static Metal vialMetal(String id) {
+        return id != null && id.startsWith("vial_") ? Metal.parse(id.substring(5)) : null;
+    }
+
+    // --------------------------------------------------------------- builders
+
+    private void def(String id, Domain d, String summary, Supplier<ItemStack> f) { defs.put(id, new Def(id, d, summary, f)); }
+
+    private ItemStack base(Material m, String id, Component name, ItemRarity rarity, List<String> lore, String recipeId) {
+        ItemStack it = new ItemStack(m);
+        ItemMeta meta = it.getItemMeta();
+        meta.displayName(name.decoration(TextDecoration.ITALIC, false));
+        List<Component> lines = new ArrayList<>();
+        for (String l : lore) lines.add(Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+        for (RecipeBook.Spec s : RecipeBook.forResult(recipeId == null ? id : recipeId)) {
+            lines.add(Component.text("Recipe: " + s.describeIngredients(), NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
+        }
+        meta.lore(lines);
+        meta.setRarity(rarity);
+        meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private static ItemStack edit(ItemStack it, java.util.function.Consumer<ItemMeta> fn) {
+        ItemMeta m = it.getItemMeta();
+        fn.accept(m);
+        it.setItemMeta(m);
+        return it;
+    }
+
+    private static void food(ItemMeta m, int nutrition, float saturation, boolean always) {
+        FoodComponent f = m.getFood();
+        f.setNutrition(nutrition);
+        f.setSaturation(saturation);
+        f.setCanAlwaysEat(always);
+        m.setFood(f);
+    }
+
+    private static void armor(ItemMeta m, NamespacedKey key, double armor, double toughness) {
+        m.addAttributeModifier(Attribute.ARMOR, new AttributeModifier(new NamespacedKey(key.getNamespace(), key.getKey() + "_armor"),
+            armor, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.CHEST));
+        m.addAttributeModifier(Attribute.ARMOR_TOUGHNESS, new AttributeModifier(new NamespacedKey(key.getNamespace(), key.getKey() + "_toughness"),
+            toughness, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.CHEST));
+    }
+
+    private static Component named(String s, int rgb) { return Component.text(s, TextColor.color(rgb)); }
+
+    // -------------------------------------------------------------- allomancy
+
+    private void registerAllomancy() {
+        for (Metal metal : Metal.values()) {
+            String id = "vial_" + metal.id();
+            def(id, Domain.ALLOMANCY, metal.display + " vial: " + metal.power, () -> vial(metal));
+        }
+        def("metal_vial_case", Domain.ALLOMANCY, "Right-click to open the burn menu.", () -> {
+            ItemStack it = base(Material.LEATHER, "metal_vial_case", named("Metal Vial Case", 0xC9A86A), ItemRarity.UNCOMMON,
+                List.of("A leather case of metal vials.", "Right-click: open the burn menu."), null);
+            return edit(it, m -> { m.setItemModel(Material.BUNDLE.getKey()); m.setMaxStackSize(1); });
+        });
+        def("coin", Domain.ALLOMANCY, "A throwable clip to steelpush.", () ->
+            base(Material.IRON_NUGGET, "coin", named("Clip", 0xB8C4CF), ItemRarity.COMMON,
+                List.of("A small coin.", "Right-click: throw one.", "Burning steel: left-click it to push off it."), "coins"));
+        def("lerasium_bead", Domain.ALLOMANCY, "Eat it to become Mistborn.", () -> {
+            ItemStack it = base(Material.DRIED_KELP, "lerasium_bead", named("Lerasium Bead", 0xF5E6A8), ItemRarity.EPIC,
+                List.of("A bead of the god Preservation's own metal.", "Eat it: you become Mistborn,", "able to burn every metal."), null);
+            return edit(it, m -> {
+                m.setItemModel(Material.GOLD_NUGGET.getKey());
+                m.setEnchantmentGlintOverride(true);
+                m.setMaxStackSize(1);
+                food(m, 1, 0f, true);
+            });
+        });
+    }
+
+    private ItemStack vial(Metal metal) {
+        int amount = metal.rare() ? settings.get().rareVialAmount : settings.get().vialAmount;
+        List<String> lore = new ArrayList<>();
+        lore.add("Metal flakes suspended in alcohol.");
+        lore.add("Drink: +" + amount + " " + metal.display.toLowerCase() + " reserve.");
+        lore.add(metal.power);
+        if (metal == Metal.ATIUM) lore.add("Admin only: it cannot be crafted.");
+        ItemStack it = base(Material.POTION, "vial_" + metal.id(), named(metal.display + " Vial", metal.rgb),
+            metal.rare() ? ItemRarity.RARE : ItemRarity.COMMON, lore, null);
+        PotionMeta pm = (PotionMeta) it.getItemMeta();
+        pm.setColor(Color.fromRGB(metal.rgb));
+        pm.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
+        pm.setMaxStackSize(16);
+        if (metal == Metal.ATIUM) pm.setEnchantmentGlintOverride(true);
+        it.setItemMeta(pm);
+        return it;
+    }
+
+    // ------------------------------------------------------------------- lotr
+
+    private void registerLotr() {
+        NamespacedKey k = idKey;
+        def("sting", Domain.LOTR, "Elven blade; glows blue when orcs are within range.", () -> {
+            ItemStack it = base(Material.IRON_SWORD, "sting", named("Sting", 0x9FC9FF), ItemRarity.RARE,
+                List.of("An elven blade of Gondolin.", "It glows blue when orcs are near", "(zombies, skeletons, piglins, pillagers).", "Bane of orcs: +50% damage to them."), null);
+            return edit(it, m -> {
+                m.addEnchant(Enchantment.SHARPNESS, 4, true);
+                m.addEnchant(Enchantment.LOOTING, 2, true);
+                m.setUnbreakable(true);
+                m.setEnchantmentGlintOverride(false);
+            });
+        });
+        def("anduril", Domain.LOTR, "Flame of the West, reforged from Narsil.", () -> {
+            ItemStack it = base(Material.NETHERITE_SWORD, "anduril", named("Andúril", 0xFF9A3C), ItemRarity.EPIC,
+                List.of("Flame of the West.", "Reforged from the shards of Narsil."), null);
+            return edit(it, m -> {
+                m.addEnchant(Enchantment.SHARPNESS, 5, true);
+                m.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
+                m.addEnchant(Enchantment.LOOTING, 3, true);
+                m.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
+                m.setUnbreakable(true);
+            });
+        });
+        def("glamdring", Domain.LOTR, "Foe-hammer, the sword of Gandalf.", () -> {
+            ItemStack it = base(Material.DIAMOND_SWORD, "glamdring", named("Glamdring", 0xCFE3FF), ItemRarity.EPIC,
+                List.of("Foe-hammer.", "Forged in Gondolin for the Elven-king,", "later borne by Gandalf."), null);
+            return edit(it, m -> {
+                m.addEnchant(Enchantment.SHARPNESS, 5, true);
+                m.addEnchant(Enchantment.KNOCKBACK, 2, true);
+                m.addEnchant(Enchantment.LOOTING, 2, true);
+                m.setUnbreakable(true);
+            });
+        });
+        def("mithril_shirt", Domain.LOTR, "Light, unbreakable, strong as diamond.", () -> {
+            ItemStack it = base(Material.CHAINMAIL_CHESTPLATE, "mithril_shirt", named("Mithril Shirt", 0xE8F0FF), ItemRarity.EPIC,
+                List.of("Light as a feather, hard as dragon-scales.", "Worth more than the whole Shire."), null);
+            return edit(it, m -> {
+                armor(m, k, 8, 3);
+                m.addEnchant(Enchantment.PROTECTION, 4, true);
+                m.setUnbreakable(true);
+            });
+        });
+        def("elven_cloak", Domain.LOTR, "Sneak while wearing it to vanish.", () -> {
+            ItemStack it = base(Material.LEATHER_CHESTPLATE, "elven_cloak", named("Elven Cloak", 0x8FA77A), ItemRarity.RARE,
+                List.of("Woven in Lothlórien.", "Sneak while wearing it: you become invisible."), null);
+            LeatherArmorMeta lm = (LeatherArmorMeta) it.getItemMeta();
+            lm.setColor(Color.fromRGB(0x4E5B3A));
+            lm.addEnchant(Enchantment.PROTECTION, 2, true);
+            lm.setUnbreakable(true);
+            lm.addItemFlags(ItemFlag.HIDE_DYE);
+            it.setItemMeta(lm);
+            return it;
+        });
+        def("phial", Domain.LOTR, "Right-click for a light in dark places.", () -> {
+            ItemStack it = base(Material.GLOWSTONE_DUST, "phial", named("Phial of Galadriel", 0xFFFBE0), ItemRarity.EPIC,
+                List.of("The light of Eärendil's star.", "Right-click: a light in dark places,", "for a few seconds."), null);
+            return edit(it, m -> { m.setItemModel(Material.EXPERIENCE_BOTTLE.getKey()); m.setEnchantmentGlintOverride(true); m.setMaxStackSize(1); });
+        });
+        def("palantir", Domain.LOTR, "Right-click to see where another player is.", () -> {
+            ItemStack it = base(Material.HEART_OF_THE_SEA, "palantir", named("Palantír", 0x6B5B95), ItemRarity.EPIC,
+                List.of("A seeing-stone.", "Right-click: glimpse another traveller,", "and where they stand."), null);
+            return edit(it, m -> m.setMaxStackSize(1));
+        });
+        def("one_ring", Domain.LOTR, "Hold in your offhand: invisible, ignored by monsters. It corrupts.", () -> {
+            ItemStack it = base(Material.GOLD_NUGGET, "one_ring", named("The One Ring", 0xFFD34D), ItemRarity.EPIC,
+                List.of("One Ring to rule them all.", "Offhand: you vanish and monsters ignore you.", "But it corrupts the bearer, and the Eye", "is always searching."), null);
+            return edit(it, m -> { m.setEnchantmentGlintOverride(true); m.setMaxStackSize(1); });
+        });
+        def("lembas", Domain.LOTR, "Elven waybread: one bite fills a grown man.", () -> {
+            ItemStack it = base(Material.BREAD, "lembas", named("Lembas", 0xF2E3B3), ItemRarity.UNCOMMON,
+                List.of("Elven waybread.", "One small bite is enough", "to fill the stomach of a grown man."), null);
+            return edit(it, m -> { food(m, 12, 16f, false); m.setMaxStackSize(16); });
+        });
+        def("miruvor", Domain.LOTR, "A cordial that gives regeneration.", () -> {
+            ItemStack it = base(Material.POTION, "miruvor", named("Miruvor", 0xF2D16B), ItemRarity.UNCOMMON,
+                List.of("The cordial of Imladris.", "Drink: Regeneration II for 12 seconds."), null);
+            PotionMeta pm = (PotionMeta) it.getItemMeta();
+            pm.setColor(Color.fromRGB(0xF2D16B));
+            pm.addCustomEffect(new PotionEffect(PotionEffectType.REGENERATION, 240, 1), true);
+            pm.setMaxStackSize(16);
+            it.setItemMeta(pm);
+            return it;
+        });
+        def("dwarven_pickaxe", Domain.LOTR, "Gives Haste while held.", () -> {
+            ItemStack it = base(Material.DIAMOND_PICKAXE, "dwarven_pickaxe", named("Dwarven Pickaxe", 0xC9A227), ItemRarity.RARE,
+                List.of("Forged in the deeps of Khazad-dûm.", "Held: Haste II."), null);
+            return edit(it, m -> {
+                m.addEnchant(Enchantment.EFFICIENCY, 4, true);
+                m.addEnchant(Enchantment.UNBREAKING, 3, true);
+                m.addEnchant(Enchantment.FORTUNE, 2, true);
+            });
+        });
+        def("elven_bow", Domain.LOTR, "Power III, Infinity, unbreakable.", () -> {
+            ItemStack it = base(Material.BOW, "elven_bow", named("Elven Bow", 0xB5D99C), ItemRarity.RARE,
+                List.of("A bow of the Galadhrim.", "Never runs out of arrows", "(keep one arrow in your inventory)."), null);
+            return edit(it, m -> {
+                m.addEnchant(Enchantment.POWER, 3, true);
+                m.addEnchant(Enchantment.INFINITY, 1, true);
+                m.setUnbreakable(true);
+            });
+        });
+        def("athelas", Domain.LOTR, "Kingsfoil: heals and cleanses.", () -> {
+            ItemStack it = base(Material.DRIED_KELP, "athelas", named("Athelas", 0x9ACD68), ItemRarity.UNCOMMON,
+                List.of("Kingsfoil, a healing herb.", "Eat: heals 3 hearts and cures poison,", "wither and darkness. Eases the Ring's pull."), null);
+            return edit(it, m -> { m.setItemModel(Material.FERN.getKey()); food(m, 1, 1f, true); m.setMaxStackSize(16); });
+        });
+    }
+}

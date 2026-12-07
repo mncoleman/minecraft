@@ -16,8 +16,8 @@
 #   Multiverse-NetherPortals  links each world's nether portals to its own nether
 #                  (homeland <-> homeland_nether), see DEPLOY.md.
 #
-# EaglerJwtAuth (plugin/build.sh) and ClaudeBuild-26 (build-plugin-26/build.sh)
-# are built separately.
+# EaglerJwtAuth (plugin/build.sh), ClaudeBuild-26 (build-plugin-26/build.sh) and
+# Mythos (mythos-plugin-26/build.sh) are built from this repo separately.
 #
 # Run from the server26/ directory:  bash scripts/fetch-plugins.sh
 set -euo pipefail
@@ -63,4 +63,4 @@ for entry in "${PINNED[@]}"; do
 done
 
 ( cd "$DEST" && sha256 *.jar | tee SHA256SUMS )
-echo "Done. Next: plugin/build.sh 26 and build-plugin-26/build.sh."
+echo "Done. Next: plugin/build.sh 26, build-plugin-26/build.sh and mythos-plugin-26/build.sh."

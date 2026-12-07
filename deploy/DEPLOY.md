@@ -133,6 +133,23 @@ docker exec mc-eagler26 rcon-cli "mv modify homeland_nether set difficulty easy"
   built-in "ArchMC" server entry to "Home26", and splits the file.
 - Do not run `clients/stage-clients.sh` (1.8). It removes the edits in the 1.8 clients.
 
+### Mythos (Allomancy + Lord of the Rings)
+
+Repo plugin in `mythos-plugin-26/` (README section 3). Not deployed yet. To
+deploy, after the rsync above:
+
+```bash
+ssh -i "$KEY" "$HOST" 'cd /home/ubuntu/minecraft && bash mythos-plugin-26/build.sh && docker restart mc-eagler26'
+```
+
+`build.sh` builds and unit-tests in Docker, then copies the jar to
+`server26/data/plugins/mythos.jar` (owner 1001). On the first boot the plugin
+writes `server26/data/plugins/Mythos/config.yml`. Check the log for the
+`Mythos enabled: 26 items, 17/17 recipes` line, then run `mythos selftest` over
+RCON (it should say OK). Rollback: `sudo rm server26/data/plugins/mythos.jar`
+and `docker restart mc-eagler26`. Player powers, reserves and Ring corruption
+live in player data (PersistentDataContainer), so removing the jar keeps them.
+
 ## 1.8 server (stopped 2026-11-18)
 
 The 1.8 server is stopped, not deleted. This gave about 3.8 GB of memory.
