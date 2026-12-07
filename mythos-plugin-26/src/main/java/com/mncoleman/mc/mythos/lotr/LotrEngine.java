@@ -71,10 +71,47 @@ public final class LotrEngine implements Listener {
     /** Phial lights waiting to be removed: block -> time to remove (ms). */
     private final Map<Block, Long> lights = new LinkedHashMap<>();
 
+    /** Pending lights on disk, so a crash inside the light window can be cleaned up on the next enable. */
+    private final java.io.File lightsFile;
+
     public LotrEngine(MythosPlugin plugin) {
         this.plugin = plugin;
         corruptionKey = new NamespacedKey(plugin, "corruption");
         eyeHunterKey = new NamespacedKey(plugin, "eye_hunter");
+        lightsFile = new java.io.File(plugin.getDataFolder(), "pending-lights.txt");
+        sweepStaleLights();
+    }
+
+    /** Removes LIGHT blocks left by a phial when the server stopped without disabling the plugin. */
+    private void sweepStaleLights() {
+        if (!lightsFile.exists()) return;
+        int removed = 0;
+        try {
+            for (String line : java.nio.file.Files.readAllLines(lightsFile.toPath())) {
+                String[] f = line.trim().split(" ");
+                if (f.length != 4) continue;
+                org.bukkit.World w = plugin.getServer().getWorld(f[0]);
+                if (w == null) continue;
+                Block b = w.getBlockAt(Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]));
+                if (b.getType() == Material.LIGHT) { b.setType(Material.AIR, false); removed++; }
+            }
+        } catch (java.io.IOException | NumberFormatException ex) {
+            plugin.getLogger().warning("Could not read " + lightsFile + ": " + ex);
+        }
+        if (removed > 0) plugin.getLogger().info("Removed " + removed + " stray phial light(s) from an unclean shutdown.");
+        lightsFile.delete();
+    }
+
+    private void saveLights() {
+        try {
+            if (lights.isEmpty()) { lightsFile.delete(); return; }
+            plugin.getDataFolder().mkdirs();
+            List<String> out = new ArrayList<>();
+            for (Block b : lights.keySet()) out.add(b.getWorld().getName() + " " + b.getX() + " " + b.getY() + " " + b.getZ());
+            java.nio.file.Files.write(lightsFile.toPath(), out);
+        } catch (java.io.IOException ex) {
+            plugin.getLogger().warning("Could not write " + lightsFile + ": " + ex);
+        }
     }
 
     private Settings s() { return plugin.settings(); }
@@ -216,6 +253,7 @@ public final class LotrEngine implements Listener {
         if ((b.getType() == Material.AIR || b.getType() == Material.CAVE_AIR) && !lights.containsKey(b)) {
             b.setType(Material.LIGHT, false);
             lights.put(b, System.currentTimeMillis() + seconds * 1000L);
+            saveLights();
         }
         p.getWorld().spawnParticle(Particle.END_ROD, eye, 40, 1.2, 1.0, 1.2, 0.02);
         p.getWorld().playSound(eye, "minecraft:block.beacon.activate", 0.7f, 1.8f);
@@ -223,6 +261,7 @@ public final class LotrEngine implements Listener {
     }
 
     private void expireLights(long now) {
+        boolean changed = false;
         var it = lights.entrySet().iterator();
         while (it.hasNext()) {
             var e = it.next();
@@ -230,13 +269,16 @@ public final class LotrEngine implements Listener {
             Block b = e.getKey();
             if (b.getType() == Material.LIGHT) b.setType(Material.AIR, false);
             it.remove();
+            changed = true;
         }
+        if (changed) saveLights();
     }
 
     /** Removes every pending phial light now (plugin disable). */
     public void restoreAll() {
         for (Block b : new ArrayList<>(lights.keySet())) if (b.getType() == Material.LIGHT) b.setType(Material.AIR, false);
         lights.clear();
+        saveLights();
         for (UUID id : new ArrayList<>(hidden)) {
             Player p = plugin.getServer().getPlayer(id);
             if (p != null) reveal(p);
