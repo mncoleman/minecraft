@@ -200,6 +200,10 @@ a.tile.tlink:hover .go,a.tile.tlink:focus-visible .go{opacity:1;color:var(--acce
 .wname b{font-size:.98rem}
 .wmeta{font-size:.8rem;color:var(--dim);margin-top:.15rem}
 .wacts{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.55rem}
+/* every control in a world's action row: same height, type size and corners */
+.wacts .row{gap:.35rem!important;flex-wrap:wrap}
+.wacts .pill,.wacts button,.wacts code[data-copy]{height:2rem;box-sizing:border-box;display:inline-flex;align-items:center;gap:.3rem;padding:0 .7rem;font-size:.82rem;font-weight:600;line-height:1;border-radius:8px;margin:0}
+.wacts code[data-copy]{font-weight:500;font-size:.78rem;color:var(--muted)}
 .empty{border:1px dashed var(--line2);border-radius:10px;padding:.8rem .9rem;color:var(--muted);font-size:.88rem;margin:.45rem 0}
 code{background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:.1rem .4rem;font-family:var(--mono);font-size:.82rem;color:#a8e6c0}
 input,select,button,textarea{font:inherit;padding:.55rem .7rem;border-radius:9px;border:1px solid var(--line2);background:#141920;color:var(--text)}
