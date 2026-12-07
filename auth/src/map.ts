@@ -720,7 +720,16 @@ export async function mapTool(u: User, srv: ServerId, mv: string, a: any): Promi
 }
 
 // ── pages + JSON API ─────────────────────────────────────────────────────────
-const ASSET_V = String(Date.now());
+// Map assets: Leaflet (vendored from node_modules) + the map client.
+const LEAFLET_DIR = new URL("../node_modules/leaflet/dist/", import.meta.url).pathname;
+const PUB_DIR = new URL("../public/", import.meta.url).pathname;
+const MAP_ASSETS = [LEAFLET_DIR + "leaflet.js", LEAFLET_DIR + "leaflet.css", PUB_DIR + "map.js", PUB_DIR + "map.css"];
+// Content hash of the four files, so a restart with unchanged assets keeps the
+// browser's cached copies, and the URLs can be cached as immutable.
+const ASSET_V = (() => {
+  try { return Bun.hash(MAP_ASSETS.map((p) => readFileSync(p, "utf8")).join("\0")).toString(36); }
+  catch { return String(Date.now()); }
+})();
 const NO_STORE = { "Cache-Control": "private, no-store" };
 function worldFromParams(c: Context): { srv: ServerId; mv: string; w: World } | null {
   const srv = parseServer(c.req.param("srv"));
@@ -766,19 +775,19 @@ function worldSelect(cur: { srv: ServerId; mv: string }): string {
 }
 
 export function mountMap(app: Hono): void {
-  // assets: Leaflet (vendored from node_modules) + the map client
-  const LEAFLET = new URL("../node_modules/leaflet/dist/", import.meta.url).pathname;
-  const PUB = new URL("../public/", import.meta.url).pathname;
+  // Pages link these with ?v=<content hash>, so a versioned URL never changes
+  // content: cache it for a year. An unversioned request gets the old 1-day TTL.
   const asset = (file: string, type: string) => async (c: Context) => {
     if (!(await currentSession(c))) return c.text("unauthorized", 401);
     const f = Bun.file(file);
     if (!(await f.exists())) return c.text("not found", 404);
-    return new Response(f, { headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400" } });
+    const cc = c.req.query("v") === ASSET_V ? "private, max-age=31536000, immutable" : "private, max-age=86400";
+    return new Response(f, { headers: { "Content-Type": type, "Cache-Control": cc } });
   };
-  app.get("/map/assets/leaflet.js", asset(LEAFLET + "leaflet.js", "text/javascript; charset=utf-8"));
-  app.get("/map/assets/leaflet.css", asset(LEAFLET + "leaflet.css", "text/css; charset=utf-8"));
-  app.get("/map/assets/map.js", asset(PUB + "map.js", "text/javascript; charset=utf-8"));
-  app.get("/map/assets/map.css", asset(PUB + "map.css", "text/css; charset=utf-8"));
+  app.get("/map/assets/leaflet.js", asset(LEAFLET_DIR + "leaflet.js", "text/javascript; charset=utf-8"));
+  app.get("/map/assets/leaflet.css", asset(LEAFLET_DIR + "leaflet.css", "text/css; charset=utf-8"));
+  app.get("/map/assets/map.js", asset(PUB_DIR + "map.js", "text/javascript; charset=utf-8"));
+  app.get("/map/assets/map.css", asset(PUB_DIR + "map.css", "text/css; charset=utf-8"));
 
   // Must come before /map/:srv/:world, which would otherwise swallow it.
   app.get("/map/api/ack", (c) => c.json({ msg: c.req.query("msg") || null, err: c.req.query("err") || null }, 200, NO_STORE));
@@ -903,8 +912,17 @@ export function mountMap(app: Hono): void {
     const ms = mapWorld(srv, mv);
     const man = manifest(srv, mv);
     const updates = recentUpdates(srv, mv, priv, 12);
-    const bm = srv === "26" && blueMapProbe ? (await blueMapProbe()).includes(mv) : false;
-    const bm3d = srv === "26" && blueMapStatusProbe ? await blueMapStatusProbe(mv).catch(() => null) : null;
+    // BlueMap's settings, its RCON status and the live lever states are
+    // independent upstream calls: run them side by side, not one after another.
+    const [bm, bm3d, features] = await Promise.all([
+      srv === "26" && blueMapProbe ? blueMapProbe().then((maps) => maps.includes(mv)) : false,
+      srv === "26" && blueMapStatusProbe ? blueMapStatusProbe(mv).catch(() => null) : null,
+      (async () => {
+        const fs = listFeatures(srv, mv, priv);
+        const st = await controlStates(srv, mv, fs.filter((f) => f.kind === "control" && f.x !== null && f.y !== null && f.z !== null));
+        return fs.map((f) => ({ ...featureJson(f), state: st[f.id] }));
+      })(),
+    ]);
     return c.json({
       bluemap: bm,
       bluemap3d: bm3d,
@@ -915,11 +933,7 @@ export function mountMap(app: Hono): void {
         status: running === `${srv}/${mv}` ? "rendering" : ms.status, rendered_at: man?.rendered_at ?? ms.rendered_at, requested_at: ms.requested_at,
         bounds: man?.bounds ?? null, min_zoom: man?.min_zoom ?? -2, pending: man?.pending ?? 0, tiles: man?.tiles ?? {},
       } : null,
-      features: await (async () => {
-        const fs = listFeatures(srv, mv, priv);
-        const st = await controlStates(srv, mv, fs.filter((f) => f.kind === "control" && f.x !== null && f.y !== null && f.z !== null));
-        return fs.map((f) => ({ ...featureJson(f), state: st[f.id] }));
-      })(),
+      features,
       places: listSavedLocations(v.sub, srv, mv).map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, z: p.z })),
       updates: updates.map((u) => ({ ...u, feature: u.feature_id })),
     }, 200, NO_STORE);

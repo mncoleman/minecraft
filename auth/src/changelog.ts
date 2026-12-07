@@ -175,7 +175,7 @@ const SRV_NOTE: Record<ServerId, string> = { "18": "Classic 1.8 · Paper 1.12.2"
 async function homePage(me: { sub: string; username: string; admin: boolean }): Promise<string> {
   const servers = enabledServers();
   const on = new Set(servers);
-  const onlineAll = await getPresence();
+  const onlineAll = await getPresence({ stale: true });
   const onCount = (s: ServerId) => onlineAll.filter((p) => p.server === s).length;
   const worlds = listAllWorlds().filter((w) => w.status === "active" && on.has(w.server));
   const worldsOn = (s: ServerId) => worlds.filter((w) => w.server === s).length;

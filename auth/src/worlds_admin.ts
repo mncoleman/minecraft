@@ -956,7 +956,7 @@ export function mountWorlds(app: Hono): void {
   app.get("/worlds", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
-    const online = await getPresence();
+    const online = await getPresence({ stale: true });
     const v = c.req.query("view");
     const view = v === "people" || v === "stats" ? v : "worlds";
     return c.html(worldsPage(m, online, c.req.query("msg"), c.req.query("err"), view, parseServer(c.req.query("server") ?? "")));
