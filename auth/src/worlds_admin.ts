@@ -630,7 +630,6 @@ async function me(c: Context) {
   const owner = !!u?.email && u.email.toLowerCase() === OWNER_EMAIL;
   return { sub: s.sub, username: s.username, admin: !!s.admin, owner };
 }
-/** Creator-only world deletion; never the lobby or a protected world. */
 // Renaming changes only the display name; the folder (mv_world_name) stays, since
 // maps, saved places, Claude's tools and BlueMap all key off it.
 function canRenameWorld(w: World, m: { sub: string; admin: boolean }): boolean {
@@ -639,6 +638,7 @@ function canRenameWorld(w: World, m: { sub: string; admin: boolean }): boolean {
 function cleanWorldDisplayName(raw: unknown): string {
   return String(raw ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
 }
+/** Creator-only world deletion; never the lobby or a protected world. */
 function canDeleteWorld(w: World, m: { sub: string }): boolean {
   return w.owner_user_id === m.sub && !isLobby(w.mv_world_name) && !isProtectedWorld(w.mv_world_name);
 }
@@ -1117,7 +1117,7 @@ export function mountWorlds(app: Hono): void {
     if (!m) return c.redirect("/login");
     const w = getWorld(c.req.param("id"));
     if (!w) return redirect(c, "?err=" + encodeURIComponent("World not found."));
-    if (!canRenameWorld(w, m)) return redirect(c, "?err=" + encodeURIComponent("Only the player who created a world can rename it."));
+    if (!canRenameWorld(w, m)) return redirect(c, "?err=" + encodeURIComponent("Only the player who created a world (or an admin) can rename it."));
     const name = cleanWorldDisplayName((await c.req.parseBody()).name);
     if (!name) return redirect(c, "?err=" + encodeURIComponent("Give the world a name."));
     if (name === w.name) return redirect(c);

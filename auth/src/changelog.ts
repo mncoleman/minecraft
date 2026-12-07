@@ -27,7 +27,7 @@ export const CHANGELOG: Release[] = [
       "People shows who's online (with Join) and every player: when they were last on, the worlds they own and how long they've played.",
       "Stats shows each player's time played, distance travelled, blocks broken and placed, mob kills, deaths and jumps. Click a column to sort.",
       "Worlds has a filter box, and you can fold away Your worlds or Everyone's worlds. Everyone's worlds are grouped by owner.",
-      "The cards at the top of pages are clickable and take you to the matching page.",
+      "The cards at the top of Home and Worlds are clickable and take you to the matching page.",
       "World creators can rename their worlds: hit Rename on the Worlds tab.",
       "The Shared World is called the Lobby again.",
     ],

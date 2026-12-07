@@ -8,6 +8,12 @@ import { multiServer, type ServerId } from "./servers.ts";
 export function esc(s: string): string {
   return (s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 }
+/** A value for inside a single-quoted JS string in an inline HTML handler
+ *  (onsubmit="confirm('…')"): JS-escape first, then HTML-escape, because the
+ *  browser HTML-decodes the attribute before running it. */
+export function jsq(s: string): string {
+  return esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\r?\n/g, "\\n").replace(/[\u2028\u2029]/g, " "));
+}
 
 // ── inline SVG icons (replace emoji platform-wide) ────────────────────────────
 // Lucide-style, monochrome via currentColor so they inherit text color. Sized to

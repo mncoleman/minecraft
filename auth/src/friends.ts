@@ -5,7 +5,7 @@ import { config } from "./config.ts";
 import { currentSession } from "./session.ts";
 import { clientIp, rateLimited } from "./session.ts";
 import { sendFriendRequest } from "./mailer.ts";
-import { shell, esc, icon, edBadge, pageHead, tiles, panel } from "./layout.ts";
+import { shell, esc, jsq, icon, edBadge, pageHead, tiles, panel } from "./layout.ts";
 import { getPresence, type OnlinePlayer } from "./presence.ts";
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -169,7 +169,7 @@ async function friendsPage(
   const friendRow = (f: { id: string; username: string }) =>
     `<div class="row" style="justify-content:space-between;margin:.3rem 0">
       <span><span class="dot"></span><b>${esc(f.username)}</b></span>
-      <form method="post" action="/friends/remove" style="margin:0" onsubmit="return confirm('Remove ${esc(f.username)} from your friends?')">
+      <form method="post" action="/friends/remove" style="margin:0" onsubmit="return confirm('Remove ${jsq(f.username)} from your friends?')">
         <input type="hidden" name="id" value="${esc(f.id)}"/><button class="btn-danger">Remove</button></form>
     </div>`;
 
@@ -195,7 +195,7 @@ async function friendsPage(
       <div class="wmeta">${p ? `Playing in ${esc(p.world)}` : "Offline"}</div>
       <div class="wacts">
         ${p ? `<form method="post" action="/worlds/hop-to" style="margin:0"><input type="hidden" name="mv" value="${esc(p.world)}"/><input type="hidden" name="server" value="${p.server}"/><button class="btn-ghost">Join →</button></form>` : ""}
-        <form method="post" action="/friends/remove" style="margin:0 0 0 auto" onsubmit="return confirm('Remove ${esc(f.username)} from your friends?')">
+        <form method="post" action="/friends/remove" style="margin:0 0 0 auto" onsubmit="return confirm('Remove ${jsq(f.username)} from your friends?')">
           <input type="hidden" name="id" value="${esc(f.id)}"/><button class="btn-danger">Remove</button></form>
       </div></div>`;
   };

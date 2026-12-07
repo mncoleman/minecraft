@@ -2,7 +2,7 @@ import type { Hono, Context } from "hono";
 import { currentSession } from "./session.ts";
 import { db, type User } from "./db.ts";
 import { config } from "./config.ts";
-import { shell, esc, icon, edBadge, pageHead, tiles, panel } from "./layout.ts";
+import { shell, esc, jsq, icon, edBadge, pageHead, tiles, panel } from "./layout.ts";
 import { listInvites } from "./invites.ts";
 import { listAllWorlds, sharesForWorld } from "./worlds.ts";
 import { getPresence } from "./presence.ts";
@@ -61,13 +61,13 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
     // yourself, and only the owner can delete another admin.
     const canDelete = !isOwnerRow && u.id !== me.sub && (me.owner || !u.is_admin);
     const deleteForm = canDelete
-      ? `<form method="post" action="/admin/users/${u.id}/delete" style="margin:0;display:inline" onsubmit="return confirm('Delete ${esc(u.username)}? This permanently removes their account and revokes all access. They must not own any worlds. This cannot be undone.')"><button class="btn-danger">delete</button></form>`
+      ? `<form method="post" action="/admin/users/${u.id}/delete" style="margin:0;display:inline" onsubmit="return confirm('Delete ${jsq(u.username)}? This permanently removes their account and revokes all access. They must not own any worlds. This cannot be undone.')"><button class="btn-danger">delete</button></form>`
       : "";
     // Admins can rename any non-owner. The target keeps their worlds, shares and
     // builds; in-game access is re-granted under the new name. They must re-login
     // for it to take effect in their own game session (we can't rotate their cookie).
     const renameForm = !isOwnerRow
-      ? `<form method="post" action="/admin/users/${u.id}/username" style="margin:0;display:inline-flex;gap:.3rem" onsubmit="return confirm('Rename ${esc(u.username)}? Everything carries over — worlds, shares, builds, and their full in-game character (inventory, position, XP). ${esc(u.username)} must sign out and back in for it to take effect in-game.')"><input name="username" placeholder="new name" minlength="3" maxlength="16" style="width:7.5rem;padding:.3rem .5rem;font-size:.85rem" required/><button class="btn-ghost" style="padding:.3rem .55rem;font-size:.85rem">rename</button></form>`
+      ? `<form method="post" action="/admin/users/${u.id}/username" style="margin:0;display:inline-flex;gap:.3rem" onsubmit="return confirm('Rename ${jsq(u.username)}? Everything carries over — worlds, shares, builds, and their full in-game character (inventory, position, XP). ${jsq(u.username)} must sign out and back in for it to take effect in-game.')"><input name="username" placeholder="new name" minlength="3" maxlength="16" style="width:7.5rem;padding:.3rem .5rem;font-size:.85rem" required/><button class="btn-ghost" style="padding:.3rem .55rem;font-size:.85rem">rename</button></form>`
       : "";
     return `<tr>
       <td data-label="Player"><span class="dot ${online.has(u.username.toLowerCase()) ? "on" : ""}"></span><b>${esc(u.username)}</b>${u.is_admin ? ' <span class="badge badge-admin">admin</span>' : ""}</td>
@@ -125,7 +125,7 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
           <span>${edBadge(w.server)} <b>${esc(w.name)}</b> <code>${esc(w.mv_world_name)}</code> <span class="hint">owner: ${esc(o?.username || "?")} · ${shared} shared</span></span>
           <span class="row" style="margin:0;gap:.4rem">
             ${opts && w.mv_world_name !== "world"
-              ? `<form method="post" action="/worlds/${w.id}/reassign" class="row" style="margin:0" onsubmit="return confirm('Reassign ${esc(w.name)} to the selected user? The current owner becomes a shared build member, and you can then delete them if needed.')">
+              ? `<form method="post" action="/worlds/${w.id}/reassign" class="row" style="margin:0" onsubmit="return confirm('Reassign ${jsq(w.name)} to the selected user? The current owner becomes a shared build member, and you can then delete them if needed.')">
                    <select name="username" required style="min-width:120px">${opts}</select>
                    <button class="btn-ghost">Reassign</button>
                  </form>`
