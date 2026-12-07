@@ -28,6 +28,7 @@ export const CHANGELOG: Release[] = [
       "Stats shows each player's time played, distance travelled, blocks broken and placed, mob kills, deaths and jumps. Click a column to sort.",
       "Worlds has a filter box, and you can fold away Your worlds or Everyone's worlds. Everyone's worlds are grouped by owner.",
       "The cards at the top of pages are clickable and take you to the matching page.",
+      "World creators can rename their worlds: hit Rename on the Worlds tab.",
       "The Shared World is called the Lobby again.",
     ],
   },

@@ -190,7 +190,7 @@ function statsView(me: { username: string }, srv: ServerId): string {
   return `
     ${switcher}
     ${tiles([
-      { k: "Players", v: rows.length, f: `have played on ${serverLabel(srv)}`, tone: srv, icon: "users", href: "/worlds?view=people" },
+      { k: "Players", v: rows.length, f: multiServer() ? `have played on ${serverLabel(srv)}` : "have played here", tone: srv, icon: "users", href: "/worlds?view=people" },
       { k: "Time played", v: fmtDuration(tot((r) => r.playSec)), f: "everyone together", icon: "activity" },
       { k: "Distance", v: fmtDistance(tot((r) => r.distanceCm)), f: "everyone together", icon: "map" },
       { k: "Blocks broken", v: tot((r) => r.mined).toLocaleString("en-US"), f: `${tot((r) => r.placed).toLocaleString("en-US")} placed`, tone: "acc", icon: "pickaxe" },
@@ -200,7 +200,7 @@ function statsView(me: { username: string }, srv: ServerId): string {
       <thead><tr><th data-k="name" style="cursor:pointer">Player</th>${cols.map((c) => `<th data-k="${c.k}" style="cursor:pointer;text-align:right"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(tr).join("")}</tbody>
     </table></div>
-    <p class="hint">Click a column to sort. The game saves these about every 5 minutes and when a player leaves.${srv === "26" ? " 26 totals include each player's 1.8 history up to the move to 26 (November 2026)." : ""}</p>
+    <p class="hint">Click a column to sort. The game saves these about every 5 minutes and when a player leaves. Blocks broken only counts survival mode: the game doesn't count blocks broken in creative.${srv === "26" ? ` Totals include each player's time on the old 1.8 server${multiServer() ? "" : " (before November 2026)"}.` : ""}</p>
     <script>(function(){
       var t = document.getElementById("stats-table"); if (!t) return;
       var dir = {};
@@ -259,7 +259,9 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
   const worldRow = (w: World, meta: string, title = esc(w.name)) => `<div class="world" data-q="${esc(`${w.name} ${w.mv_world_name} ${userById(w.owner_user_id)?.username || ""}`.toLowerCase())}">
     <div class="wname"><b>${title}</b> <code>${esc(w.mv_world_name)}</code></div>
     ${meta ? `<div class="wmeta">${meta}</div>` : ""}
-    <div class="wacts">${cardLinks(w)}${canDeleteWorld(w, me)
+    <div class="wacts">${cardLinks(w)}${canRenameWorld(w, me)
+      ? `<button type="button" class="btn-ghost mc-ren" data-id="${w.id}" data-name="${esc(w.name)}" data-mv="${esc(w.mv_world_name)}">Rename</button>`
+      : ""}${canDeleteWorld(w, me)
       ? `<button type="button" class="btn-danger mc-del" data-id="${w.id}" data-name="${esc(w.name)}" data-mv="${esc(w.mv_world_name)}">Delete</button>`
       : ""}</div>
   </div>`;
@@ -318,7 +320,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       actions: `<a class="pill" href="/">${icon("play")} Play</a><a class="pill" href="#create">${icon("plus")} New world</a>`,
     }) + subtabs([
       { id: "worlds", href: "/worlds", label: "Worlds", ic: "globe", count: allActive.length + lobbies.length },
-      { id: "people", href: "/worlds?view=people", label: "People", ic: "users", count: online.length },
+      { id: "people", href: "/worlds?view=people", label: "People", ic: "users", count: (db.query("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n },
       { id: "stats", href: "/worlds?view=stats", label: "Stats", ic: "activity" },
     ], view);
 
@@ -348,7 +350,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       document.querySelectorAll(".srv details[data-k]").forEach(function(d){
         var k = "mc-sect-" + d.dataset.k;
         try { if (localStorage.getItem(k) === "0") d.open = false; } catch (e) {}
-        d.addEventListener("toggle", function(){ try { localStorage.setItem(k, d.open ? "1" : "0"); } catch (e) {} });
+        d.addEventListener("toggle", function(){ var fi = document.getElementById("world-filter"); if (fi && fi.value.trim()) return; try { localStorage.setItem(k, d.open ? "1" : "0"); } catch (e) {} });
       });
       // Filter world rows by name / folder / owner. Matching sections open while filtering.
       var f = document.getElementById("world-filter"), none = document.getElementById("world-filter-none");
@@ -358,7 +360,11 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
         document.querySelectorAll(".srv .world[data-q]").forEach(function(r){
           var ok = !q || r.dataset.q.indexOf(q) !== -1; r.style.display = ok ? "" : "none"; if (ok) shown++;
         });
-        if (q) document.querySelectorAll(".srv details[data-k]").forEach(function(d){ d.open = true; });
+        // While filtering, open every section without saving that; on clear, put back the saved state.
+        document.querySelectorAll(".srv details[data-k]").forEach(function(d){
+          var saved = "1"; try { saved = localStorage.getItem("mc-sect-" + d.dataset.k) || "1"; } catch (e) {}
+          d.open = q ? true : saved !== "0";
+        });
         none.style.display = q && !shown ? "" : "none";
       });
     })();</script>
@@ -393,6 +399,29 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
         <p class="hint" style="margin:.6rem 0 0">Register applies to the <b>1.8</b> server only. Manage users &amp; invites in the <a href="/admin">Admin</a> tab.</p>
       </div>` : ""}
     </dialog>
+    <div class="modal-overlay" id="ren-modal">
+      <div class="modal">
+        <h3>Rename world</h3>
+        <p class="hint" style="margin:0 0 .7rem">This changes the name everyone sees in the panel and on the map. The world itself, its builds and its folder name <code id="rn-mv"></code> stay the same.</p>
+        <form method="post" id="rn-form">
+          <input id="rn-input" name="name" maxlength="40" autocomplete="off" required style="width:100%"/>
+          <div class="row" style="justify-content:flex-end;margin-top:.85rem">
+            <button class="btn-ghost" type="button" id="rn-cancel">Cancel</button>
+            <button class="btn-primary" type="submit">Rename</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <script>(function(){
+      var modal=document.getElementById("ren-modal"),form=document.getElementById("rn-form"),inp=document.getElementById("rn-input"),mv=document.getElementById("rn-mv");
+      function close(){modal.classList.remove("open");}
+      document.getElementById("rn-cancel").onclick=close;
+      modal.addEventListener("click",function(e){if(e.target===modal)close();});
+      document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+      Array.prototype.forEach.call(document.querySelectorAll(".mc-ren"),function(b){
+        b.onclick=function(){ form.action="/worlds/"+b.dataset.id+"/rename"; inp.value=b.dataset.name; mv.textContent=b.dataset.mv; modal.classList.add("open"); inp.focus(); inp.select(); };
+      });
+    })();</script>
     <div class="modal-overlay" id="del-modal">
       <div class="modal">
         <h3>Delete world <span id="dm-name"></span>?</h3>
@@ -602,11 +631,22 @@ async function me(c: Context) {
   return { sub: s.sub, username: s.username, admin: !!s.admin, owner };
 }
 /** Creator-only world deletion; never the lobby or a protected world. */
+// Renaming changes only the display name; the folder (mv_world_name) stays, since
+// maps, saved places, Claude's tools and BlueMap all key off it.
+function canRenameWorld(w: World, m: { sub: string; admin: boolean }): boolean {
+  return (w.owner_user_id === m.sub || m.admin) && !isLobby(w.mv_world_name);
+}
+function cleanWorldDisplayName(raw: unknown): string {
+  return String(raw ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+}
 function canDeleteWorld(w: World, m: { sub: string }): boolean {
   return w.owner_user_id === m.sub && !isLobby(w.mv_world_name) && !isProtectedWorld(w.mv_world_name);
 }
 
 function redirect(c: Context, q = ""): Response {
+  // Stay on the sub-tab the form was posted from (e.g. Join on People).
+  const view = /[?&]view=(people|stats)\b/.exec(c.req.header("referer") || "")?.[1];
+  if (view) q = q ? `?view=${view}&${q.slice(1)}` : `?view=${view}`;
   return c.redirect("/worlds" + q);
 }
 
@@ -1072,6 +1112,24 @@ export function mountWorlds(app: Hono): void {
   // Permanently delete a world. Only the world's creator (owner_user_id) may do
   // this; admins get no override (owner's call, 2026-12-05). Type-to-confirm is
   // enforced again server-side. Evacuates occupants to the lobby, then tears down.
+  app.post("/worlds/:id/rename", async (c) => {
+    const m = await me(c);
+    if (!m) return c.redirect("/login");
+    const w = getWorld(c.req.param("id"));
+    if (!w) return redirect(c, "?err=" + encodeURIComponent("World not found."));
+    if (!canRenameWorld(w, m)) return redirect(c, "?err=" + encodeURIComponent("Only the player who created a world can rename it."));
+    const name = cleanWorldDisplayName((await c.req.parseBody()).name);
+    if (!name) return redirect(c, "?err=" + encodeURIComponent("Give the world a name."));
+    if (name === w.name) return redirect(c);
+    try {
+      db.run("UPDATE worlds SET name = ? WHERE id = ?", [name, w.id]);
+    } catch (e: any) {
+      if (/UNIQUE/i.test(String(e?.message))) return redirect(c, "?err=" + encodeURIComponent(`The owner already has a world called '${name}'.`));
+      throw e;
+    }
+    return redirect(c, "?msg=" + encodeURIComponent(`Renamed '${w.name}' to '${name}'.`));
+  });
+
   app.post("/worlds/:id/delete", async (c) => {
     const m = await me(c);
     if (!m) return c.redirect("/login");
