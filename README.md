@@ -122,7 +122,7 @@ Plugins in this repository (built in Docker, no local Java or Maven necessary):
 | --- | --- | --- | --- |
 | EaglerJwtAuth | `plugin/` | `bash plugin/build.sh 26` | Login check at the WebSocket handshake. |
 | ClaudeBuild | `build-plugin-26/` | `bash build-plugin-26/build.sh` | Build API for the panel and the MCP connector. Also the `/hud` coordinates bar and `/torchbow [bow\|crossbow]` (a bow that places a torch where its arrow lands, 1 torch per shot). |
-| Mythos | `mythos-plugin-26/` | `bash mythos-plugin-26/build.sh` | Mistborn Allomancy (metal vials, `/burn`, steel push / iron pull, pewter, tin, brass, zinc, copper, bronze, gold, atium) and Lord of the Rings artefacts (`/lotr list`). Server-side only: vanilla items, particles and effects, no client mod. Admin: `/allomancy grant <player> mistborn`, `/allomancy give`, `/lotr give`, `/mythos selftest`. Tunables in `server26/data/plugins/Mythos/config.yml`. |
+| Mythos | `mythos-plugin-26/` | `bash mythos-plugin-26/build.sh` | Mistborn Allomancy (metal vials, `/burn`, steel push / iron pull, pewter, tin, brass, zinc, copper, bronze, gold, atium) and Lord of the Rings artefacts (`/lotr list`). Server-side only: vanilla items, particles and effects, no client mod. Also the **Auto-Drill** (a marked dispenser; craft iron + diamond pickaxe + redstone + dispenser): on a redstone pulse, or every 10 ticks while held powered by a lever, it mines the whitelisted natural stone in front of its face (cobblestone, stone, deepslate, basalt, blackstone, netherrack; never block entities or bedrock, at most once per 4 ticks) into a chest/hopper/dropper behind, below, above or beside it; with no container it drops at the face, with full containers it waits. The mark is stored in the block, so drills survive restarts. Admin: `/allomancy grant <player> mistborn`, `/allomancy give`, `/lotr give`, `/mythos give <item>`, `/mythos drill list\|mark\|unmark\|test <x> <y> <z> <world>` (mark turns a build-tool dispenser into a drill), `/mythos selftest`. Tunables in `server26/data/plugins/Mythos/config.yml`. |
 
 Web panel: Bun 1, Hono, SQLite, Python 3 (map tiles). See `auth/Dockerfile`.
 
@@ -148,7 +148,7 @@ auth/             mc-auth: login and web panel (Bun, TypeScript)
   scripts/                one-time scripts for map data of the production worlds
 plugin/           EaglerJwtAuth (Java)
 build-plugin-26/  ClaudeBuild for 26.3 (Java)
-mythos-plugin-26/ Mythos for 26.3: Allomancy + Lord of the Rings (Java)
+mythos-plugin-26/ Mythos for 26.3: Allomancy + Lord of the Rings + Auto-Drill (Java)
 clients/          browser clients served by mc-auth
   26/                     Eaglercraft 26.3, gun pack and icons
   wasm/, js/, index.html  Eaglercraft 1.8 clients (legacy)

@@ -18,8 +18,8 @@ commands:
     usage: "/lotr [list|give|corruption]"
     permission: mythos.use
   mythos:
-    description: "Mythos admin: /mythos selftest | reload"
-    usage: "/mythos [selftest|reload]"
+    description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test"
+    usage: "/mythos [selftest|reload|give|drill|help]"
     permission: mythos.admin
 permissions:
   mythos.use:

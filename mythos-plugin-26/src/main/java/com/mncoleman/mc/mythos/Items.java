@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  * their PersistentDataContainer with {@code mythos:item = <id>}.
  */
 public final class Items {
-    public enum Domain { ALLOMANCY, LOTR }
+    public enum Domain { ALLOMANCY, LOTR, WORKS }
 
     public record Def(String id, Domain domain, String summary, Supplier<ItemStack> factory) {}
 
@@ -49,6 +49,7 @@ public final class Items {
         this.settings = settings;
         registerAllomancy();
         registerLotr();
+        registerWorks();
     }
 
     // ------------------------------------------------------------------ lookup
@@ -276,6 +277,20 @@ public final class Items {
             ItemStack it = base(Material.DRIED_KELP, "athelas", named("Athelas", 0x9ACD68), ItemRarity.UNCOMMON,
                 List.of("Kingsfoil, a healing herb.", "Eat: heals 3 hearts and cures poison,", "wither and darkness. Eases the Ring's pull."), null);
             return edit(it, m -> { m.setItemModel(Material.FERN.getKey()); food(m, 1, 1f, true); m.setMaxStackSize(16); });
+        });
+    }
+
+    // ------------------------------------------------------------------ works
+
+    private void registerWorks() {
+        def("auto_drill", Domain.WORKS, "Mines the stone in front of it on redstone; drops go to a chest/hopper behind or below.", () -> {
+            ItemStack it = base(Material.DISPENSER, "auto_drill", named("Auto-Drill", 0xD9A441), ItemRarity.UNCOMMON,
+                List.of("Place it facing a cobblestone or basalt generator.",
+                    "Redstone power: it mines the block in front", "(cobblestone, stone, deepslate, basalt,",
+                    "blackstone, netherrack) - nothing else.",
+                    "A lever keeps it mining every half second.",
+                    "Drops go into a chest or hopper behind,", "below or beside it."), null);
+            return edit(it, m -> m.setEnchantmentGlintOverride(true));
         });
     }
 }

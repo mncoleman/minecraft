@@ -6,6 +6,7 @@ import org.bukkit.World;
 
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.logging.Logger;
@@ -31,6 +32,11 @@ public final class Settings {
     public final double ringGain, ringDecay, whisperAt, witherAt, eyeAt;
     public final double witherChance;
     public final int eyeCooldownSeconds, eyePhantoms, ringMobRange;
+
+    // Auto-Drill (Material names, upper case)
+    public final boolean drillEnabled;
+    public final int drillMinInterval, drillRepeatTicks;
+    public final Set<String> drillBlocks = new HashSet<>();
 
     public Settings(FileConfiguration c, Logger log) {
         for (String w : c.getStringList("allomancy.worlds")) worlds.add(w.toLowerCase(Locale.ROOT));
@@ -83,6 +89,18 @@ public final class Settings {
         eyeCooldownSeconds = c.getInt("lotr.ring.eye-cooldown-seconds", 300);
         eyePhantoms = c.getInt("lotr.ring.eye-phantoms", 2);
         ringMobRange = c.getInt("lotr.ring.mob-range", 24);
+
+        drillEnabled = c.getBoolean("autodrill.enabled", true);
+        drillMinInterval = Math.max(4, c.getInt("autodrill.min-interval-ticks", 4));
+        drillRepeatTicks = Math.max(0, c.getInt("autodrill.repeat-ticks", 10));
+        List<String> blocks = c.isList("autodrill.blocks") ? c.getStringList("autodrill.blocks")
+            : List.of("COBBLESTONE", "STONE", "COBBLED_DEEPSLATE", "DEEPSLATE", "BASALT", "SMOOTH_BASALT", "BLACKSTONE", "NETHERRACK");
+        for (String name : blocks) {
+            Material m = Material.matchMaterial(name);
+            if (m == null || !m.isBlock()) log.warning("autodrill.blocks: unknown block '" + name + "', skipped");
+            else if (com.mncoleman.mc.mythos.works.DrillLogic.NEVER.contains(m.name())) log.warning("autodrill.blocks: '" + name + "' is never mined, skipped");
+            else drillBlocks.add(m.name());
+        }
     }
 
     public boolean allomancyAllowed(World w) {

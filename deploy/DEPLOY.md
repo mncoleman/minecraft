@@ -135,12 +135,16 @@ docker exec mc-eagler26 rcon-cli "mv modify homeland_nether set difficulty easy"
 
 ### Mythos (Allomancy + Lord of the Rings)
 
-Repo plugin in `mythos-plugin-26/` (README section 3). Not deployed yet. To
-deploy, after the rsync above:
+Repo plugin in `mythos-plugin-26/` (README section 3). Deployed. To update it,
+rsync only `mythos-plugin-26/` (never the whole repo), then:
 
 ```bash
 ssh -i "$KEY" "$HOST" 'cd /home/ubuntu/minecraft && bash mythos-plugin-26/build.sh && docker restart mc-eagler26'
 ```
+
+Check the log for `Mythos enabled` and run `mythos selftest` over RCON. Auto-Drills
+placed by the build tool are plain dispensers: mark each one with
+`mythos drill mark <x> <y> <z> <world>` (the chunk must be loaded).
 
 `build.sh` builds and unit-tests in Docker, then copies the jar to
 `server26/data/plugins/mythos.jar` (owner 1001). On the first boot the plugin

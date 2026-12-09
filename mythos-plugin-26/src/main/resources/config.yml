@@ -88,3 +88,19 @@ lotr:
     eye-cooldown-seconds: 300
     eye-phantoms: 2
     mob-range: 24
+
+# Auto-Drill: a marked dispenser that mines the block in front of its face on redstone.
+autodrill:
+  enabled: true
+  min-interval-ticks: 4        # never faster than this (4 is the floor)
+  repeat-ticks: 10             # held powered (a lever): mine again every N ticks. 0 = rising edges only
+  # Only these blocks are ever mined (natural stone, so a drill cannot eat builds or block entities).
+  blocks:
+    - COBBLESTONE
+    - STONE
+    - COBBLED_DEEPSLATE
+    - DEEPSLATE
+    - BASALT
+    - SMOOTH_BASALT
+    - BLACKSTONE
+    - NETHERRACK

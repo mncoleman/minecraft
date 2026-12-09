@@ -6,6 +6,8 @@ import com.mncoleman.mc.mythos.allomancy.Allomancers;
 import com.mncoleman.mc.mythos.allomancy.BurnMenu;
 import com.mncoleman.mc.mythos.lotr.LotrCommands;
 import com.mncoleman.mc.mythos.lotr.LotrEngine;
+import com.mncoleman.mc.mythos.works.AutoDrills;
+import com.mncoleman.mc.mythos.works.DrillLogic;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -37,6 +39,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     private AllomancyEngine allomancy;
     private BurnMenu burnMenu;
     private LotrEngine lotr;
+    private AutoDrills drills;
 
     public Settings settings() { return settings; }
     public Items items() { return items; }
@@ -45,6 +48,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     public AllomancyEngine allomancy() { return allomancy; }
     public BurnMenu burnMenu() { return burnMenu; }
     public LotrEngine lotr() { return lotr; }
+    public AutoDrills drills() { return drills; }
 
     @Override
     public void onEnable() {
@@ -61,11 +65,14 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         allomancy = new AllomancyEngine(this);
         burnMenu = new BurnMenu(this);
         lotr = new LotrEngine(this);
+        drills = new AutoDrills(this);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(recipes, this);
         pm.registerEvents(allomancy, this);
         pm.registerEvents(lotr, this);
+        pm.registerEvents(drills, this);
+        drills.scanLoaded();
         pm.registerEvents(this, this);
 
         AllomancyCommands ac = new AllomancyCommands(this);
@@ -76,10 +83,12 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         // One task a second for burning, effects and artefacts; an 8-tick task for the steel/iron lines only.
         getServer().getScheduler().runTaskTimer(this, this::secondTick, 20L, 20L);
         getServer().getScheduler().runTaskTimer(this, () -> allomancy.sightTick(getServer().getCurrentTick()), 8L, 8L);
+        // Auto-Drills: a cheap per-tick power check over the drills in loaded chunks.
+        getServer().getScheduler().runTaskTimer(this, () -> drills.tick(getServer().getCurrentTick()), 1L, 1L);
 
         getLogger().info("Mythos enabled: " + items.all().size() + " items, " + recipeCount + "/" + RecipeBook.ALL.size()
             + " recipes, " + settings.metalBlocks.size() + " metal block types, allomancy worlds: "
-            + (settings.worlds.isEmpty() ? "all" : settings.worlds));
+            + (settings.worlds.isEmpty() ? "all" : settings.worlds) + ", auto-drills loaded: " + drills.count());
     }
 
     @Override
@@ -137,14 +146,61 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
                 s.sendMessage(Component.text("Mythos config reloaded.", NamedTextColor.GREEN));
             }
             case "selftest" -> selftest(s);
-            default -> s.sendMessage("Usage: /mythos selftest | reload");
+            case "give" -> {
+                if (a.length < 2 || items.all().get(a[1].toLowerCase(java.util.Locale.ROOT)) == null) {
+                    s.sendMessage(Component.text("Usage: /mythos give <item> [player] [amount]. Items: " + String.join(", ", items.all().keySet()), NamedTextColor.RED));
+                } else Commands.give(this, s, a[1].toLowerCase(java.util.Locale.ROOT), a.length >= 3 ? a[2] : null, a.length >= 4 ? a[3] : "1");
+            }
+            case "drill" -> drillCommand(s, a);
+            default -> help(s);
         }
         return true;
     }
 
+    private void help(CommandSender s) {
+        s.sendMessage(Component.text("== Mythos admin ==", NamedTextColor.GOLD));
+        s.sendMessage(Component.text("/mythos selftest | reload", NamedTextColor.YELLOW));
+        s.sendMessage(Component.text("/mythos give <item> [player] [amount]  (e.g. auto_drill)", NamedTextColor.YELLOW));
+        s.sendMessage(Component.text("/mythos drill list | mark <x> <y> <z> <world> | unmark <x> <y> <z> <world> | test <x> <y> <z> <world>", NamedTextColor.YELLOW));
+        s.sendMessage(Component.text("Auto-Drill (craft: " + RecipeBook.forResult(AutoDrills.ITEM_ID).get(0).describeIngredients()
+            + "): on redstone it mines the cobblestone/stone/deepslate/basalt/blackstone/netherrack in front of its face and puts it"
+            + " in a chest or hopper behind, below or beside it. Held powered by a lever it mines every "
+            + settings.drillRepeatTicks + " ticks.", NamedTextColor.GRAY));
+    }
+
+    private void drillCommand(CommandSender s, String[] a) {
+        String op = a.length < 2 ? "list" : a[1].toLowerCase(java.util.Locale.ROOT);
+        if (op.equals("list")) {
+            List<String> all = drills.describeAll();
+            s.sendMessage(Component.text(all.size() + " auto-drill(s) loaded, " + drills.minedSinceStart() + " blocks mined since start"
+                + (all.isEmpty() ? "" : ": " + String.join("; ", all)), NamedTextColor.GOLD));
+            return;
+        }
+        if (a.length < 6) { s.sendMessage("Usage: /mythos drill " + op + " <x> <y> <z> <world>"); return; }
+        org.bukkit.World w = getServer().getWorld(a[5]);
+        if (w == null) { s.sendMessage(Component.text("Unknown world " + a[5], NamedTextColor.RED)); return; }
+        int x = Commands.parseInt(a[2], Integer.MIN_VALUE), y = Commands.parseInt(a[3], Integer.MIN_VALUE), z = Commands.parseInt(a[4], Integer.MIN_VALUE);
+        if (x == Integer.MIN_VALUE || y == Integer.MIN_VALUE || z == Integer.MIN_VALUE) { s.sendMessage("Coordinates must be whole numbers."); return; }
+        if (!w.isChunkLoaded(x >> 4, z >> 4)) { s.sendMessage(Component.text("That chunk is not loaded.", NamedTextColor.RED)); return; }
+        org.bukkit.block.Block b = w.getBlockAt(x, y, z);
+        switch (op) {
+            case "mark" -> s.sendMessage(drills.mark(b, s instanceof Player p ? p.getUniqueId() : null)
+                ? Component.text("Marked " + x + " " + y + " " + z + " as an Auto-Drill.", NamedTextColor.GREEN)
+                : Component.text("Not a dispenser: " + b.getType(), NamedTextColor.RED));
+            case "unmark" -> s.sendMessage(drills.unmark(b) ? "Unmarked." : "That was not an Auto-Drill.");
+            case "test" -> s.sendMessage(drills.isDrill(b) ? "Auto-Drill test: " + drills.mine(b) : "That is not an Auto-Drill.");
+            default -> s.sendMessage("Usage: /mythos drill list | mark | unmark | test");
+        }
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
-        return a.length == 1 && s.hasPermission("mythos.admin") ? Commands.filter(List.of("selftest", "reload"), a[0]) : List.of();
+        if (!s.hasPermission("mythos.admin")) return List.of();
+        if (a.length == 1) return Commands.filter(List.of("selftest", "reload", "give", "drill", "help"), a[0]);
+        if (a.length == 2 && a[0].equalsIgnoreCase("give")) return Commands.filter(new ArrayList<>(items.all().keySet()), a[1]);
+        if (a.length == 2 && a[0].equalsIgnoreCase("drill")) return Commands.filter(List.of("list", "mark", "unmark", "test"), a[1]);
+        if (a.length == 3 && a[0].equalsIgnoreCase("give")) return null;
+        return List.of();
     }
 
     private void selftest(CommandSender s) {
@@ -156,12 +212,23 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             PluginCommand pc = getCommand(c);
             if (pc == null || pc.getExecutor() == null) cmds.add(c);
         }
-        boolean ok = broken.isEmpty() && missing.isEmpty() && cmds.isEmpty();
+        // Auto-Drill: the item is tagged, its recipe is live, the whitelist is loaded and the timing rules hold.
+        List<String> drill = new ArrayList<>();
+        if (!AutoDrills.ITEM_ID.equals(items.idOf(items.create(AutoDrills.ITEM_ID)))) drill.add("item");
+        if (Bukkit.getRecipe(new NamespacedKey(this, AutoDrills.ITEM_ID)) == null) drill.add("recipe");
+        if (!settings.drillBlocks.contains("COBBLESTONE")) drill.add("whitelist");
+        if (DrillLogic.mineable("BEDROCK", java.util.Set.of("BEDROCK"))) drill.add("bedrock guard");
+        DrillLogic.State st = new DrillLogic.State();
+        if (!DrillLogic.tick(st, true, 100, 4, 0) || DrillLogic.tick(st, false, 101, 4, 0) || DrillLogic.tick(st, true, 102, 4, 0)
+            || !DrillLogic.tick(st, false, 104, 4, 0)) drill.add("timing");
+        boolean ok = broken.isEmpty() && missing.isEmpty() && cmds.isEmpty() && drill.isEmpty();
         s.sendMessage(Component.text("Mythos selftest: " + (ok ? "OK" : "FAILED") + " - items " + (items.all().size() - broken.size()) + "/" + items.all().size()
             + ", recipes " + (RecipeBook.ALL.size() - missing.size()) + "/" + RecipeBook.ALL.size()
             + ", commands " + (4 - cmds.size()) + "/4"
             + (broken.isEmpty() ? "" : ", broken items " + broken)
             + (missing.isEmpty() ? "" : ", missing recipes " + missing)
-            + (cmds.isEmpty() ? "" : ", unbound commands " + cmds), ok ? NamedTextColor.GREEN : NamedTextColor.RED));
+            + (cmds.isEmpty() ? "" : ", unbound commands " + cmds)
+            + ", auto-drill " + (drill.isEmpty() ? "ok (" + drills.count() + " loaded, " + settings.drillBlocks.size() + " block types)" : "FAILED " + drill),
+            ok ? NamedTextColor.GREEN : NamedTextColor.RED));
     }
 }

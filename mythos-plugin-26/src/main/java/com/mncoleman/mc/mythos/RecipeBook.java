@@ -107,7 +107,10 @@ public final class RecipeBook {
         shaped("dwarven_pickaxe", "dwarven_pickaxe", 1, "Forged in the deeps.",
             new String[]{"GDG", " S ", " S "}, 'G', "GOLD_INGOT", 'D', "DIAMOND_BLOCK", 'S', "STICK"),
         shaped("elven_bow", "elven_bow", 1, "Strung in Lothlorien.",
-            new String[]{" BS", "B S", " BS"}, 'B', "BIRCH_PLANKS", 'S', "STRING")
+            new String[]{" BS", "B S", " BS"}, 'B', "BIRCH_PLANKS", 'S', "STRING"),
+        // --- Works ---
+        shaped("auto_drill", "auto_drill", 1, "Mines generator stone on redstone.",
+            new String[]{"IPI", "RDR", "III"}, 'I', "IRON_INGOT", 'P', "DIAMOND_PICKAXE", 'R', "REDSTONE", 'D', "DISPENSER")
     );
 
     public static List<Spec> forResult(String resultId) {
