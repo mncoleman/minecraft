@@ -116,6 +116,17 @@ public final class LotrEngine implements Listener {
 
     private Settings s() { return plugin.settings(); }
 
+    /** "Zombie Villager", "Wither Skeleton", "Piglin Brute"... (a custom name wins). */
+    static String threatName(Entity e) {
+        if (e.customName() != null) return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(e.customName());
+        String[] w = e.getType().name().toLowerCase(java.util.Locale.ROOT).split("_");
+        StringBuilder b = new StringBuilder();
+        for (String x : w) { if (b.length() > 0) b.append(' '); b.append(Character.toUpperCase(x.charAt(0))).append(x.substring(1)); }
+        return b.toString();
+    }
+
+    private static String plural(String n) { return n.endsWith("s") ? n : n + "s"; }
+
     public static boolean isOrc(Entity e) {
         return e instanceof Zombie || e instanceof AbstractSkeleton || e instanceof PiglinAbstract || e instanceof Pillager;
     }
@@ -160,7 +171,18 @@ public final class LotrEngine implements Listener {
         ItemStack sting = plugin.items().is(main, "sting") ? main : plugin.items().is(off, "sting") ? off : null;
         if (sting == null) return;
         int r = s().stingRange, orcs = 0;
-        for (Entity e : p.getNearbyEntities(r, r, r)) if (isOrc(e) && e.getLocation().distanceSquared(p.getLocation()) <= r * r) orcs++;
+        // Per type: count and nearest distance, e.g. "2 Zombies 6m, Skeleton 11m".
+        java.util.Map<String, double[]> seen = new java.util.HashMap<>();
+        for (Entity e : p.getNearbyEntities(r, r, r)) {
+            if (!isOrc(e)) continue;
+            double d2 = e.getLocation().distanceSquared(p.getLocation());
+            if (d2 > r * r) continue;
+            orcs++;
+            String name = threatName(e);
+            double[] v = seen.computeIfAbsent(name, k -> new double[]{0, Double.MAX_VALUE});
+            v[0]++;
+            v[1] = Math.min(v[1], Math.sqrt(d2));
+        }
         boolean glow = orcs > 0;
         ItemMeta m = sting.getItemMeta();
         if (!Boolean.valueOf(glow).equals(m.getEnchantmentGlintOverride())) {
@@ -168,7 +190,17 @@ public final class LotrEngine implements Listener {
             sting.setItemMeta(m);
         }
         if (glow) {
-            plugin.bars().put(p, "sting", Component.text("Sting glows blue: " + orcs + (orcs == 1 ? " orc" : " orcs") + " near", NamedTextColor.AQUA), 30, 1500);
+            StringBuilder sb = new StringBuilder("Sting glows blue: ");
+            List<java.util.Map.Entry<String, double[]>> list = new ArrayList<>(seen.entrySet());
+            list.sort(java.util.Comparator.comparingDouble(en -> en.getValue()[1]));
+            for (int i = 0; i < list.size() && i < 3; i++) {
+                if (i > 0) sb.append(", ");
+                int n = (int) list.get(i).getValue()[0];
+                String nm = list.get(i).getKey();
+                sb.append(n > 1 ? n + " " + plural(nm) : nm).append(" ").append(Math.round(list.get(i).getValue()[1])).append("m");
+            }
+            if (list.size() > 3) sb.append(" +").append(list.size() - 3).append(" more");
+            plugin.bars().put(p, "sting", Component.text(sb.toString(), NamedTextColor.AQUA), 30, 1500);
             p.spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 3, 0.4, 0.3, 0.4, 0,
                 new Particle.DustOptions(org.bukkit.Color.fromRGB(0x6FB6FF), 0.7f));
         }
