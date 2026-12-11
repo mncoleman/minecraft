@@ -408,6 +408,8 @@ public final class AllomancyEngine implements Listener {
         if (a == Action.RIGHT_CLICK_AIR || a == Action.RIGHT_CLICK_BLOCK) {
             if (id == null || MythosPlugin.usesBlock(e)) return;
             if (!"metal_vial_case".equals(id) && !"coin".equals(id)) return;
+            // Case in the off hand: let the main hand drink/eat/block/shoot first (vials, food, shields, bows...).
+            if (e.getHand() == EquipmentSlot.OFF_HAND && mainHandUsable(p.getInventory().getItemInMainHand())) return;
             e.setCancelled(true);
             // Both hands can fire for one click: act once per tick.
             int tick = plugin.getServer().getCurrentTick();
@@ -487,6 +489,17 @@ public final class AllomancyEngine implements Listener {
         ItemStack main = p.getInventory().getItemInMainHand();
         if (main.isEmpty() || plugin.items().is(main, "coin") || plugin.items().is(main, "metal_vial_case")) return true;
         return plugin.items().is(p.getInventory().getItemInOffHand(), "metal_vial_case");
+    }
+
+    private static boolean mainHandUsable(ItemStack it) {
+        if (it == null || it.isEmpty()) return false;
+        org.bukkit.Material m = it.getType();
+        if (m.isEdible()) return true;
+        return switch (m) {
+            case POTION, SPLASH_POTION, LINGERING_POTION, MILK_BUCKET, HONEY_BOTTLE, SHIELD, BOW, CROSSBOW, TRIDENT,
+                 SPYGLASS, GOAT_HORN, ENDER_PEARL, SNOWBALL, EGG, FISHING_ROD, WIND_CHARGE, EXPERIENCE_BOTTLE -> true;
+            default -> false;
+        };
     }
 
     private boolean holdsCase(Player p) {
