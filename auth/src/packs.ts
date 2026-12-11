@@ -6,6 +6,10 @@
 //                  this page never writes into the game data directory).
 //   BlockShips / Windfarer  vehicles built from blocks; no items to give, so
 //                  they get a short how-to card.
+//   Mythos         Mistborn Allomancy vials and Lord of the Rings artefacts
+//                  (`mythos give <id> <player> <n>`), plus a "Become Mistborn"
+//                  button (`allomancy grant <player> mistborn`, owner's call
+//                  2026-12-11: everyone may have the powers).
 //
 // Give: any logged-in player (owner's call, 2026-11-20) who is online on 26 can
 // give THEMSELVES an item. The player name always comes from the session, the
@@ -25,7 +29,7 @@ const QA_DIR = () => `${SERVERS["26"].gamedataDir}/plugins/QualityArmory`;
 const PACK_URL = () => `${config.publicBaseUrl}/26/packs/qualityarmory.zip`;
 const SAFE_NAME = /^[A-Za-z0-9_.-]{1,48}$/;
 
-type Kind = "gun" | "ammo" | "misc" | "armor";
+type Kind = "gun" | "ammo" | "misc" | "armor" | "mythos";
 interface Item {
   name: string;        // QualityArmory item id (what `qa give` takes)
   label: string;       // display name, colour codes stripped
@@ -91,6 +95,32 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
   return items;
 }
 
+// Mythos items (ids from mythos-plugin-26 Items.java; keep in sync when items are added).
+const MYTHOS_GROUPS = ["Allomancy: metal vials", "Allomancy: gear", "Lord of the Rings"];
+const METALS: Array<[string, string]> = [
+  ["iron", "Pull on nearby metal"], ["steel", "Push on nearby metal"], ["tin", "Night vision, senses mobs"],
+  ["pewter", "Strength, speed, jump, resistance"], ["zinc", "Riot: mobs turn on each other"], ["brass", "Soothe: mobs calm and slow"],
+  ["copper", "Hides your allomancy"], ["bronze", "Senses other allomancers"], ["gold", "See where you last died"],
+  ["atium", "Resistance V and shadows of the future"],
+];
+const MYTHOS: Item[] = [
+  ...METALS.map(([m, d]) => ({ name: `mythos:vial_${m}`, label: `${m[0].toUpperCase()}${m.slice(1)} vial`, kind: "mythos" as Kind, group: MYTHOS_GROUPS[0], tags: m === "atium" ? ["Rare"] : [], stat: d })),
+  ...([
+    ["metal_vial_case", "Metal Vial Case", "Right-click to open the burn menu"],
+    ["coin", "Coin", "Throw it, then steelpush it"],
+    ["lerasium_bead", "Lerasium Bead", "Eat it to become Mistborn"],
+  ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[1], tags: [], stat: d })),
+  ...([
+    ["sting", "Sting", "Glows blue when orcs are near"], ["anduril", "Andúril", "Flame of the West"], ["glamdring", "Glamdring", "Gandalf's sword"],
+    ["mithril_shirt", "Mithril Shirt", "Light, unbreakable, strong as diamond"], ["elven_cloak", "Elven Cloak", "Sneak while wearing it to vanish"],
+    ["phial", "Phial of Galadriel", "Right-click for light"], ["palantir", "Palantír", "Right-click to see where a player is"],
+    ["one_ring", "The One Ring", "Offhand: invisible, ignored by monsters. It corrupts."], ["lembas", "Lembas", "One bite fills you"],
+    ["miruvor", "Miruvor", "Regeneration"], ["dwarven_pickaxe", "Dwarven Pickaxe", "Haste while held"],
+    ["elven_bow", "Elven Bow", "Power III, Infinity, unbreakable"], ["athelas", "Athelas", "Heals and cleanses"],
+  ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[2], tags: [], stat: d })),
+];
+const mythosMax = (name: string) => (/vial_|coin/.test(name) && !/atium/.test(name) ? 16 : 1);
+
 let cache: { at: number; items: Item[] } = { at: 0, items: [] };
 async function allItems(): Promise<Item[]> {
   if (Date.now() - cache.at < 60_000) return cache.items;
@@ -103,16 +133,16 @@ async function allItems(): Promise<Item[]> {
 }
 
 // Non-ammo gives are one RCON call each, so keep those small.
-const maxAmount = (k: Kind) => (k === "ammo" ? 256 : k === "gun" ? 3 : 8);
+const maxAmount = (k: Kind, name = "") => (k === "mythos" ? mythosMax(name) : k === "ammo" ? 256 : k === "gun" ? 3 : 8);
 
 // ── page ─────────────────────────────────────────────────────────────────────
 function itemCard(it: Item): string {
-  const max = maxAmount(it.kind);
+  const max = maxAmount(it.kind, it.name);
   const def = it.kind === "ammo" ? 64 : 1;
   const tags = it.tags.map((t) => `<span class="badge${t === "Full-auto" || t === "Suppressed" ? " badge-owner" : " badge-muted"}">${esc(t)}</span>`).join(" ");
   return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group).toLowerCase())}">
-  <img class="pk-icon" src="/26/packs/icons/${encodeURIComponent(it.name)}.png" alt="" loading="lazy" width="96" height="96" onerror="this.style.visibility='hidden'" />
-  <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(it.name)}</code></div>
+  ${it.kind === "mythos" ? "" : `<img class="pk-icon" src="/26/packs/icons/${encodeURIComponent(it.name)}.png" alt="" loading="lazy" width="96" height="96" onerror="this.style.visibility='hidden'" />`}
+  <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(it.name.replace(/^mythos:/, ""))}</code></div>
   ${tags || it.stat ? `<div class="pk-meta">${tags}${it.stat ? ` <span class="hint">${esc(it.stat)}</span>` : ""}</div>` : ""}
   <form class="pk-give" data-item="${esc(it.name)}">
     <input type="number" name="amount" min="1" max="${max}" value="${def}" aria-label="Amount" />
@@ -142,6 +172,9 @@ function show(msg,ok){toast.textContent=msg;toast.className="flash"+(ok?"":" fla
 if(q)q.addEventListener("input",function(){var v=q.value.trim().toLowerCase();
   document.querySelectorAll(".pk-item").forEach(function(el){el.style.display=!v||el.dataset.q.indexOf(v)>=0?"":"none"});
   document.querySelectorAll(".pk-sect").forEach(function(s){var any=[].some.call(s.querySelectorAll(".pk-item"),function(el){return el.style.display!=="none"});s.style.display=any?"":"none"});});
+var mb=document.getElementById("pk-mistborn");if(mb)mb.addEventListener("click",function(){mb.disabled=true;
+  fetch("/packs/mistborn",{method:"POST",credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){show(j.message||(j.ok?"Done":"Failed"),j.ok)})
+  .catch(function(){show("Couldn't reach the panel. Try again.",false)}).finally(function(){mb.disabled=false});});
 document.querySelectorAll(".pk-give").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();
   var b=f.querySelector("button");b.disabled=true;
   var body=new URLSearchParams({item:f.dataset.item,amount:f.amount.value});
@@ -153,11 +186,14 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
   const items = await allItems();
   const guns = items.filter((i) => i.kind === "gun");
   const groups = [...GUN_GROUPS.map(([, g]) => g), "Other guns", ...OTHER_GROUPS];
-  const sections = groups.map((g) => {
-    const list = items.filter((i) => i.group === g);
+  const section = (g: string) => {
+    const list = all.filter((i) => i.group === g);
     if (!list.length) return "";
     return `<section class="pk-sect"><h2>${esc(g)} <span class="hint">${list.length}</span></h2><div class="grid pk-grid">${list.map(itemCard).join("")}</div></section>`;
-  }).join("");
+  };
+  const all = [...items, ...MYTHOS];
+  const sections = groups.map(section).join("");
+  const mythosSections = MYTHOS_GROUPS.map(section).join("");
 
   const status = online26
     ? `<span class="badge">You're in the game: items go straight into your inventory</span>`
@@ -176,6 +212,12 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
 <p style="margin:.4rem 0 0">Build your craft from blocks, put a <b>sign</b> on it with the craft type on the first line (e.g. <code>Airskiff</code> or <code>Airship</code>), then right-click the sign to pilot it. <code>/release</code> lets go.</p></div>
 </div>`;
 
+  const mythosHelp = `<p style="margin:.2rem 0"><b>Mistborn powers.</b> Press <b>Become Mistborn</b> (you need to be in the game), then give yourself some metal vials below.
+Drink a vial to fill that metal, then type <code>/burn</code> to pick a metal to burn (or right-click a <b>Metal Vial Case</b>). <code>/burn off</code> stops.
+Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/allomancy help</code> explains every metal and <code>/allomancy recipes</code> shows how to craft vials.</p>
+<p style="margin:.4rem 0 .6rem"><b>Lord of the Rings.</b> Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>
+<button id="pk-mistborn" type="button">Become Mistborn</button>`;
+
   const body = PAGE_CSS +
     pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Custom Packs", sub: `Guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
     tiles([
@@ -186,7 +228,9 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
     ]) +
     panel("QualityArmory: guns &amp; gear", qaHelp) +
     panel("Vehicles", vehicles) +
-    `<div class="pk-filter"><input id="pk-q" type="search" placeholder="Search: ak47, sniper, full-auto, 9mm…" autocomplete="off"/></div>` +
+    panel("Mythos: Mistborn &amp; Lord of the Rings", mythosHelp) +
+    `<div class="pk-filter"><input id="pk-q" type="search" placeholder="Search: steel vial, sting, ak47, sniper, 9mm…" autocomplete="off"/></div>` +
+    mythosSections +
     (items.length ? sections : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
     `<div id="pk-toast" role="status" aria-live="polite"></div>` + PAGE_JS;
 
@@ -195,6 +239,25 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
 
 // ── routes ───────────────────────────────────────────────────────────────────
 export function mountPacks(app: Hono): void {
+  // Become Mistborn: grants the logged-in player every Allomancy metal (online on 26 only).
+  app.post("/packs/mistborn", async (c: Context) => {
+    const s = await currentSession(c);
+    if (!s) return c.json({ ok: false, message: "Please log in again." }, 401);
+    if (!isEnabled("26")) return c.json({ ok: false, message: "The 26 server isn't set up." }, 404);
+    if (rateLimited("packs:" + s.sub, 12, 60)) return c.json({ ok: false, message: "Slow down a little, then try again." }, 429);
+    const player = s.username;
+    if (!SAFE_NAME.test(player)) return c.json({ ok: false, message: "Your username can't be used with this command." }, 400);
+    const where = await serverOfPlayer(player);
+    if (where?.server !== "26") return c.json({ ok: false, message: `Join ${theServer("26")} first, then press the button again.` }, 409);
+    try {
+      const reply = stripColor(await rcon(`allomancy grant ${player} mistborn`, 5000, "26"));
+      const ok = /is now/i.test(reply);
+      return c.json(ok ? { ok: true, message: "You are Mistborn. Drink a vial, then /burn." } : { ok: false, message: reply.trim() || "The server didn't confirm." }, ok ? 200 : 502);
+    } catch (e) {
+      return c.json({ ok: false, message: "Couldn't reach the 26 server: " + (e as Error).message }, 502);
+    }
+  });
+
   app.get("/packs", async (c: Context) => {
     const s = await currentSession(c);
     if (!s) return c.redirect("/login");
@@ -211,7 +274,7 @@ export function mountPacks(app: Hono): void {
 
     const form = await c.req.parseBody();
     const name = String(form.item ?? "");
-    const item = (await allItems()).find((i) => i.name === name);
+    const item = [...(await allItems()), ...MYTHOS].find((i) => i.name === name);
     if (!item) return c.json({ ok: false, message: "Unknown item." }, 400);
     const player = s.username;
     if (!SAFE_NAME.test(player)) return c.json({ ok: false, message: "Your username can't be used with this command." }, 400);
@@ -219,9 +282,17 @@ export function mountPacks(app: Hono): void {
     const where = await serverOfPlayer(player);
     if (where?.server !== "26") return c.json({ ok: false, message: `Join ${theServer("26")} first, then press Give again.` }, 409);
 
-    const n = Math.max(1, Math.min(maxAmount(item.kind), Math.floor(Number(form.amount) || 1)));
+    const n = Math.max(1, Math.min(maxAmount(item.kind, item.name), Math.floor(Number(form.amount) || 1)));
     try {
       let reply = "";
+      if (item.kind === "mythos") {
+        const id = item.name.slice("mythos:".length);
+        reply = stripColor(await rcon(`mythos give ${id} ${player} ${n}`, 5000, "26"));
+        const ok = /gave \d/i.test(reply);
+        return c.json(ok
+          ? { ok: true, message: `Gave you ${n > 1 ? n + " × " : ""}${item.label}.` }
+          : { ok: false, message: reply.trim() || "The server didn't confirm the give." }, ok ? 200 : 502);
+      }
       if (item.kind === "ammo") {
         reply = stripColor(await rcon(`qa give ${item.name} ${player} ${n}`, 5000, "26"));
       } else {
