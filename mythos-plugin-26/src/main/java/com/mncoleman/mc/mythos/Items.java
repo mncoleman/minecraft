@@ -132,7 +132,7 @@ public final class Items {
             String id = "vial_" + metal.id();
             def(id, Domain.ALLOMANCY, metal.display + " vial: " + metal.power, () -> vial(metal));
         }
-        def("metal_vial_case", Domain.ALLOMANCY, "Right-click to open the burn menu.", () -> {
+        def("metal_vial_case", Domain.ALLOMANCY, "Right-click: burn menu. F: steel, sneak+F: iron, Q: stop all. Works in either hand.", () -> {
             ItemStack it = base(Material.LEATHER, "metal_vial_case", named("Metal Vial Case", 0xC9A86A), ItemRarity.UNCOMMON,
                 List.of("A leather case of metal vials.", "Right-click: open the burn menu."), null);
             return edit(it, m -> { m.setItemModel(Material.BUNDLE.getKey()); m.setMaxStackSize(1); });

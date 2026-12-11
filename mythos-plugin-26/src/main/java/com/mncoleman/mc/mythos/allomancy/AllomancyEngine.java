@@ -31,6 +31,8 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -177,7 +179,37 @@ public final class AllomancyEngine implements Listener {
                 Steelpush.line(p, chest, Steelpush.center(b), s.sightSpacing, Steelpush.lineDust());
                 lines++;
             }
+            pointer(p, ses);
         }
+    }
+
+
+    private static final String[] ARROWS = {"\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"};
+
+    /** Text stand-in for the blue lines (browser clients don't draw server particles): the nearest metal, its distance and a direction arrow. */
+    private void pointer(Player p, Allomancers.Session ses) {
+        Settings s = s();
+        Location eye = p.getEyeLocation();
+        String best = null; double bestD = Double.MAX_VALUE; Location bestAt = null;
+        for (Entity e : p.getNearbyEntities(s.sightRange, s.sightVertical, s.sightRange)) {
+            if (!MetalSense.isMetalEntity(e)) continue;
+            double d = e.getLocation().distance(eye);
+            if (d < bestD) { bestD = d; bestAt = Steelpush.center(e); best = e instanceof Item i ? Steelpush.pretty(i.getItemStack().getType().name()) : e.getName(); }
+        }
+        for (Block b : ses.metalCache) {
+            if (!b.getWorld().equals(p.getWorld())) break;
+            Location c = Steelpush.center(b);
+            double d = c.distance(eye);
+            if (d < bestD) { bestD = d; bestAt = c; best = Steelpush.pretty(b.getType().name()); }
+        }
+        if (best == null) { plugin.bars().put(p, "sight", Component.text("No metal nearby", NamedTextColor.DARK_GRAY), 30, 900); plugin.bars().flush(p); return; }
+        double dx = bestAt.getX() - eye.getX(), dz = bestAt.getZ() - eye.getZ(), dy = bestAt.getY() - eye.getY();
+        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double rel = ((targetYaw - eye.getYaw()) % 360 + 540) % 360 - 180;   // -180..180, 0 = straight ahead
+        String arrow = ARROWS[(int) Math.round(((rel + 360) % 360) / 45.0) % 8];
+        String vert = dy > 2 ? " up" : dy < -2 ? " down" : "";
+        plugin.bars().put(p, "sight", Component.text(arrow + " " + best + " " + Math.round(bestD) + "m" + vert, TextColor.color(0x5DA9FF)), 30, 900);
+        plugin.bars().flush(p);
     }
 
     private void rescan(Player p, Allomancers.Session ses, long serverTick) {
@@ -387,8 +419,7 @@ public final class AllomancyEngine implements Listener {
             return;
         }
         if ((a != Action.LEFT_CLICK_AIR && a != Action.LEFT_CLICK_BLOCK) || e.getHand() != EquipmentSlot.HAND) return;
-        ItemStack main = p.getInventory().getItemInMainHand();
-        if (!(main.isEmpty() || plugin.items().is(main, "coin"))) return;
+        if (!canPushWith(p)) return;
         if (tryPush(p, null)) e.setCancelled(true);   // cancelling stops creative mode breaking the anchor
     }
 
@@ -396,8 +427,7 @@ public final class AllomancyEngine implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onAttack(PrePlayerAttackEntityEvent e) {
         Player p = e.getPlayer();
-        ItemStack main = p.getInventory().getItemInMainHand();
-        if (!(main.isEmpty() || plugin.items().is(main, "coin"))) return;
+        if (!canPushWith(p)) return;
         if (!MetalSense.isMetalEntity(e.getAttacked())) return;
         Entity t = e.getAttacked();
         if (tryPush(p, new Steelpush.Target(null, t, Steelpush.center(t)))) e.setCancelled(true);
@@ -450,6 +480,39 @@ public final class AllomancyEngine implements Listener {
         coin.setPickupDelay(30);
         coin.setThrower(p.getUniqueId());
         p.playSound(eye, "minecraft:entity.snowball.throw", 0.5f, 1.6f);
+    }
+
+    /** Pushing works with an empty hand, a coin or the Vial Case in the main hand, or the Vial Case in the off hand (any main item). */
+    private boolean canPushWith(Player p) {
+        ItemStack main = p.getInventory().getItemInMainHand();
+        if (main.isEmpty() || plugin.items().is(main, "coin") || plugin.items().is(main, "metal_vial_case")) return true;
+        return plugin.items().is(p.getInventory().getItemInOffHand(), "metal_vial_case");
+    }
+
+    private boolean holdsCase(Player p) {
+        return plugin.items().is(p.getInventory().getItemInMainHand(), "metal_vial_case")
+            || plugin.items().is(p.getInventory().getItemInOffHand(), "metal_vial_case");
+    }
+
+    /** F (swap hands) with the Vial Case in either hand: toggle steel; sneak + F toggles iron. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwapHands(PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (!holdsCase(p)) return;
+        e.setCancelled(true);
+        Metal m = p.isSneaking() ? Metal.IRON : Metal.STEEL;
+        p.sendActionBar(toggle(p, m));
+        plugin.bars().flush(p);
+    }
+
+    /** Q with the Vial Case in the main hand: stop burning everything (the case is not dropped). */
+    @EventHandler(ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent e) {
+        if (!plugin.items().is(e.getItemDrop().getItemStack(), "metal_vial_case")) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+        stopAll(p);
+        p.sendActionBar(Component.text("You stop burning all metals.", NamedTextColor.GRAY));
     }
 
     @EventHandler(ignoreCancelled = true)

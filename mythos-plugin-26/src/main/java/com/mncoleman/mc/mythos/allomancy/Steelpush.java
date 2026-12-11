@@ -133,7 +133,7 @@ public final class Steelpush {
 
     public static Particle.DustOptions lineDust() { return LINE; }
 
-    static String pretty(String enumName) {
+    public static String pretty(String enumName) {
         String s = enumName.toLowerCase().replace('_', ' ');
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }

@@ -72,7 +72,7 @@ public final class AllomancyCommands implements TabExecutor {
             + " by default: an admin grants it, or you eat a Lerasium Bead to become Mistborn (every metal)."));
         s.sendMessage(line("1. Drink a metal vial to fill that metal's reserve (cap " + plugin.settings().reserveCap
             + "; gold/atium " + plugin.settings().rareCap + ")."));
-        s.sendMessage(line("2. Burn it: /burn <metal>, or /burn alone (or right-click a Metal Vial Case) for the menu."));
+        s.sendMessage(line("2. Burn it: /burn <metal>, or /burn alone (or right-click a Metal Vial Case) for the menu. Holding the case (either hand): F = steel, sneak+F = iron, Q = stop all."));
         s.sendMessage(line("3. Reserves burn down every second. /burn flare = stronger, " + plugin.settings().flareMultiplier + "x faster drain."));
         s.sendMessage(line("Steel push / iron pull: with an empty hand (or holding Clips), left-click toward metal."
             + " Blocks move YOU (push = launch away, pull = yank toward). Coins, items and lighter armoured mobs move instead."
