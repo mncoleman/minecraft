@@ -218,6 +218,15 @@ const OWNER_CMD_NODES = [
   "time", "weather", "gamerule", "difficulty", "setworldspawn", "summon",
 ] as const;
 
+// Every player gets the same world-scoped set in every world except the lobby
+// (owner's call 2026-12-18: "allow command running inside of non-owned worlds";
+// BenjiCoop couldn't use them in someone else's world). Granted to LuckPerms'
+// `default` group per world by provisionWorld(), which reconcile() re-runs for
+// every world at startup and every 15 minutes.
+function everyoneCommandGrants(mv: string): string[] {
+  return OWNER_CMD_NODES.map((n) => `lp group default permission set minecraft.command.${n} true world=${mv}`);
+}
+
 function ownerCommandGrants(uuid: string, mv: string): string[] {
   return OWNER_CMD_NODES.map((n) => `lp user ${uuid} permission set minecraft.command.${n} true world=${mv}`);
 }
@@ -276,6 +285,7 @@ export async function provisionWorld(mv: string, ownerUsername: string, srv: Ser
     `rg addowner -w ${mv} __global__ ${o}`,           // owner can always build
     `lp user ${o} permission set multiverse.access.${mv} true`, // owner can enter
     ...ownerCommandGrants(o, mv),                     // world-scoped op-like commands
+    ...everyoneCommandGrants(mv),                     // ...and the same for every player
   ], srv);
 }
 
