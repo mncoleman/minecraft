@@ -54,12 +54,25 @@ import java.util.UUID;
  */
 public final class Lifts implements Listener, TabExecutor {
 
-    record Stop(int y, String name, int[] shaftDoor, int[] keepDoor) {}
+    record Stop(int y, String name, int[] shaftDoor, int[] keepDoor, Gate gate) {}
+    /** A barrier that rises out of the ground while the car is away from its stop. cells: the ground-level base blocks. */
+    static final class Gate {
+        final List<int[]> cells; final BlockData block; final int height;
+        int level;   // how many layers are up now
+        Gate(List<int[]> cells, BlockData block, int height) { this.cells = cells; this.block = block; this.height = height; }
+    }
+    /** One block of the cabin, relative to (x0, floor y, z0). */
+    record Cell(int dx, int dy, int dz, BlockData data) {}
 
     static final class Lift {
         String id, name, worldName;
         int x0, x1, z0, z1;
-        BlockData carBlock;
+        List<Cell> cells = new ArrayList<>();   // the cabin: floor (dy 0), walls, ceiling, lights...
+        int height = 1;                          // cabin layers (dy 0..height-1)
+        final Set<Long> cellKeys = new HashSet<>();
+        void setCells(List<Cell> cs, int h) { cells = cs; height = h; cellKeys.clear(); for (Cell c : cs) cellKeys.add(key(c.dx, c.dy, c.dz)); }
+        boolean hasCell(int dx, int dy, int dz) { return cellKeys.contains(key(dx, dy, dz)); }
+        static long key(int dx, int dy, int dz) { return ((long) (dx & 0xFFFF) << 32) | ((long) (dy & 0xFFFF) << 16) | (dz & 0xFFFF); }
         int chainX, chainZ, chainTop;
         BlockData chainBlock;     // null: no chain
         int ticksPerBlock;
@@ -77,7 +90,7 @@ public final class Lifts implements Listener, TabExecutor {
         int stopAt(int y) { for (int i = 0; i < stops.size(); i++) if (stops.get(i).y == y) return i; return -1; }
         boolean inCarColumn(double x, double z) { return x >= x0 && x < x1 + 1 && z >= z0 && z < z1 + 1; }
         boolean inShaft(double x, double y, double z) {
-            return x >= x0 - 1 && x < x1 + 2 && z >= z0 - 1 && z < z1 + 2 && y >= stops.get(0).y && y < stops.get(stops.size() - 1).y + 4;
+            return x >= x0 - 1 && x < x1 + 2 && z >= z0 - 1 && z < z1 + 2 && y >= stops.get(0).y && y < stops.get(stops.size() - 1).y + height + 3;
         }
     }
 
@@ -136,9 +149,23 @@ public final class Lifts implements Listener, TabExecutor {
         l.x0 = Math.min(f.get(0), t.get(0)); l.x1 = Math.max(f.get(0), t.get(0));
         l.z0 = Math.min(f.get(2), t.get(2)); l.z1 = Math.max(f.get(2), t.get(2));
         if ((l.x1 - l.x0 + 1) * (l.z1 - l.z0 + 1) > 49) throw new IllegalArgumentException("the car may be at most 7x7");
-        l.carBlock = Bukkit.createBlockData(s.getString("car.block", "minecraft:oak_trapdoor[half=top]"));
-        if (!l.carBlock.getMaterial().isSolid() || l.carBlock.getMaterial().hasGravity() || l.carBlock.getMaterial().isInteractable() && !(l.carBlock instanceof org.bukkit.block.data.type.TrapDoor))
-            throw new IllegalArgumentException("car.block must be a solid block without gravity or an inventory (a top-half trapdoor is ideal)");
+        int h = Math.max(1, Math.min(8, s.getInt("car.height", 1)));
+        List<Cell> cells = new ArrayList<>();
+        List<String> raw = s.getStringList("car.blocks");
+        if (!raw.isEmpty()) {
+            for (String r : raw) {
+                String[] f4 = r.trim().split(" ", 4);
+                if (f4.length != 4) throw new IllegalArgumentException("car.blocks entries are 'dx dy dz block'");
+                int dx = Integer.parseInt(f4[0]), dy = Integer.parseInt(f4[1]), dz = Integer.parseInt(f4[2]);
+                if (dx < 0 || dz < 0 || dx > l.x1 - l.x0 || dz > l.z1 - l.z0 || dy < 0 || dy >= h) throw new IllegalArgumentException("car block outside the cabin: " + r);
+                cells.add(new Cell(dx, dy, dz, Bukkit.createBlockData(f4[3])));
+            }
+        } else {
+            BlockData floor = Bukkit.createBlockData(s.getString("car.block", "minecraft:cobbled_deepslate_slab[type=top]"));
+            if (!floor.getMaterial().isSolid() || floor.getMaterial().hasGravity()) throw new IllegalArgumentException("car.block must be solid and not fall");
+            for (int x = 0; x <= l.x1 - l.x0; x++) for (int z = 0; z <= l.z1 - l.z0; z++) cells.add(new Cell(x, 0, z, floor));
+        }
+        l.setCells(cells, h);
         if (s.isConfigurationSection("chain")) {
             List<Integer> ch = s.getIntegerList("chain.at");
             l.chainX = ch.get(0); l.chainZ = ch.get(2);
@@ -151,7 +178,7 @@ public final class Lifts implements Listener, TabExecutor {
             if (!(y instanceof Number n)) throw new IllegalArgumentException("every stop needs a y");
             Object nm = m.get("name");
             l.stops.add(new Stop(n.intValue(), nm == null ? "Stop " + (l.stops.size() + 1) : String.valueOf(nm),
-                ints(m.get("shaft-door")), ints(m.get("keep-door"))));
+                ints(m.get("shaft-door")), ints(m.get("keep-door")), gate(m.get("gate"))));
         }
         if (l.stops.size() < 2 || l.stops.size() > 32) throw new IllegalArgumentException("a lift needs 2 to 32 stops");
         l.stops.sort((a, b) -> Integer.compare(a.y, b.y));
@@ -159,6 +186,17 @@ public final class Lifts implements Listener, TabExecutor {
             throw new IllegalArgumentException("stops must be at least 3 blocks apart");
         if (l.stops.get(l.stops.size() - 1).y - l.stops.get(0).y > 384) throw new IllegalArgumentException("the shaft is too tall");
         return l;
+    }
+
+    private static Gate gate(Object o) {
+        if (!(o instanceof Map<?, ?> g)) return null;
+        List<int[]> cells = new ArrayList<>();
+        if (g.get("cells") instanceof List<?> cl) for (Object c : cl) { int[] v = ints(c); if (v != null) cells.add(v); }
+        if (cells.isEmpty() || cells.size() > 64) throw new IllegalArgumentException("a gate needs 1 to 64 cells");
+        BlockData b = Bukkit.createBlockData(g.get("block") == null ? "minecraft:iron_bars" : String.valueOf(g.get("block")));
+        if (b.getMaterial().hasGravity() || !b.getMaterial().isBlock()) throw new IllegalArgumentException("bad gate block");
+        int h = g.get("height") instanceof Number n ? Math.max(1, Math.min(4, n.intValue())) : 2;
+        return new Gate(cells, b, h);
     }
 
     private static int[] ints(Object o) {
@@ -173,32 +211,33 @@ public final class Lifts implements Listener, TabExecutor {
         catch (java.io.IOException ex) { plugin.getLogger().warning("Could not save " + stateFile + ": " + ex); }
     }
 
-    /** On enable: put every car where the state says, draw its chain and set the doors. */
+    /** On enable: put every car where the state says, then set the doors. */
     public void settle() {
         for (Lift l : lifts.values()) {
             World w = l.world();
             if (w == null) continue;
-            // Clear any stray car layer (e.g. after a crash mid-move), then place the car.
-            for (Stop s : l.stops) if (s.y != l.carY) clearCarLayerIfCar(l, w, s.y);
-            setCarLayer(l, w, l.carY, true);
+            placeCar(l, w, l.carY);
             drawChain(l, w);
             setDoors(l, w);
+            readGates(l, w);
+            gateTick(l, w, true);
         }
     }
 
-    /** On disable: a car that is between floors jumps to its target with its riders, so no stray layer is left. */
+    /** On disable: a car that is between floors jumps to its target with its riders, so no stray cabin is left. */
     public void parkAll() {
         for (Lift l : lifts.values()) {
             World w = l.world();
             if (w == null || !l.moving || l.target < 0) continue;
             int goal = l.stops.get(l.target).y, from = l.carY;
             List<Player> riders = ridersOf(l, w);
-            setCarLayer(l, w, goal, true);
-            setCarLayer(l, w, from, false);
+            clearCar(l, w, from, 0);
+            placeCar(l, w, goal);
             for (Player p : riders) lift(p, goal - from);
             l.carY = goal;
             l.moving = false;
             l.target = -1;
+            tickets(l, w, false);
             drawChain(l, w);
             setDoors(l, w);
         }
@@ -207,26 +246,134 @@ public final class Lifts implements Listener, TabExecutor {
 
     // ------------------------------------------------------------ blocks
 
-    private void setCarLayer(Lift l, World w, int y, boolean car) {
-        for (int x = l.x0; x <= l.x1; x++) for (int z = l.z0; z <= l.z1; z++) {
-            Block b = w.getBlockAt(x, y, z);
-            if (car) b.setBlockData(l.carBlock, false);
-            else if (b.getType() == l.carBlock.getMaterial()) b.setType(Material.AIR, false);
+    /** Moves each stop's gate one layer toward where it should be: down while the car waits there, up otherwise. */
+    private void gateTick(Lift l, World w, boolean instant) {
+        int here = l.moving ? -1 : l.stopAt(l.carY);
+        for (int i = 0; i < l.stops.size(); i++) {
+            Gate g = l.stops.get(i).gate;
+            if (g == null) continue;
+            int want = i == here ? 0 : g.height;
+            do {
+                if (g.level < want) {
+                    boolean all = true;
+                    for (int[] c : g.cells) {
+                        Block b = w.getBlockAt(c[0], c[1] + g.level, c[2]);
+                        if (b.getType() == g.block.getMaterial()) continue;
+                        if (!b.getType().isAir() || occupied(w, b)) { all = false; continue; }
+                        b.setBlockData(g.block, true);
+                    }
+                    if (all) { g.level++; w.playSound(w.getBlockAt(g.cells.get(0)[0], g.cells.get(0)[1], g.cells.get(0)[2]).getLocation(), "minecraft:block.piston.extend", 0.5f, 0.8f); }
+                    else break;
+                } else if (g.level > want) {
+                    for (int[] c : g.cells) {
+                        Block b = w.getBlockAt(c[0], c[1] + g.level - 1, c[2]);
+                        if (b.getType() == g.block.getMaterial()) b.setType(Material.AIR, true);
+                    }
+                    g.level--;
+                    w.playSound(w.getBlockAt(g.cells.get(0)[0], g.cells.get(0)[1], g.cells.get(0)[2]).getLocation(), "minecraft:block.piston.contract", 0.5f, 0.8f);
+                } else break;
+            } while (instant);
         }
     }
 
-    /** True when every cell of the layer is air, a car block or (for chains) the chain. */
-    private boolean layerClear(Lift l, World w, int y) {
-        for (int x = l.x0; x <= l.x1; x++) for (int z = l.z0; z <= l.z1; z++) {
+    /** A player (not riding) inside a block the cabin is about to move into. */
+    private boolean playerInTheWay(Lift l, World w, int dir) {
+        List<Player> riders = ridersOf(l, w);
+        for (Cell c : l.cells) {
+            if (l.hasCell(c.dx, c.dy + dir, c.dz)) continue;
+            var box = org.bukkit.util.BoundingBox.of(w.getBlockAt(l.x0 + c.dx, l.carY + dir + c.dy, l.z0 + c.dz));
+            for (Player p : w.getPlayers()) if (!riders.contains(p) && p.getBoundingBox().overlaps(box)) return true;
+        }
+        return false;
+    }
+
+    private static boolean occupied(World w, Block b) {
+        var box = org.bukkit.util.BoundingBox.of(b);
+        for (Player p : w.getPlayers()) if (p.getBoundingBox().overlaps(box)) return true;
+        return false;
+    }
+
+    /** Counts the gate layers already standing (after a restart). */
+    private void readGates(Lift l, World w) {
+        for (Stop st : l.stops) {
+            Gate g = st.gate;
+            if (g == null) continue;
+            g.level = 0;
+            while (g.level < g.height) {
+                int[] c = g.cells.get(0);
+                if (w.getBlockAt(c[0], c[1] + g.level, c[2]).getType() != g.block.getMaterial()) break;
+                g.level++;
+            }
+        }
+    }
+
+    /** Adds or removes plugin chunk tickets over the shaft, its doors and gates. */
+    private void tickets(Lift l, World w, boolean add) {
+        Set<Long> chunks = new HashSet<>();
+        for (int x = l.x0 >> 4; x <= l.x1 >> 4; x++) for (int z = l.z0 >> 4; z <= l.z1 >> 4; z++) chunks.add(((long) x << 32) | (z & 0xFFFFFFFFL));
+        for (Stop st : l.stops) {
+            for (int[] d : new int[][]{st.shaftDoor, st.keepDoor}) if (d != null) chunks.add(((long) (d[0] >> 4) << 32) | ((d[2] >> 4) & 0xFFFFFFFFL));
+            if (st.gate != null) for (int[] c : st.gate.cells) chunks.add(((long) (c[0] >> 4) << 32) | ((c[2] >> 4) & 0xFFFFFFFFL));
+        }
+        for (long k : chunks) {
+            int cx = (int) (k >> 32), cz = (int) k;
+            if (add) w.addPluginChunkTicket(cx, cz, plugin); else w.removePluginChunkTicket(cx, cz, plugin);
+        }
+    }
+
+    private void placeCar(Lift l, World w, int y) {
+        for (Cell c : l.cells) w.getBlockAt(l.x0 + c.dx, y + c.dy, l.z0 + c.dz).setBlockData(c.data, false);
+    }
+
+    /** Removes the cabin at y, skipping cells the cabin will occupy after moving by `shift` (0: remove all). */
+    private void clearCar(Lift l, World w, int y, int shift) {
+        for (Cell c : l.cells) {
+            if (shift != 0 && l.hasCell(c.dx, c.dy - shift, c.dz)) continue;
+            Block b = w.getBlockAt(l.x0 + c.dx, y + c.dy, l.z0 + c.dz);
+            if (b.getType() == c.data.getMaterial()) b.setType(Material.AIR, false);
+        }
+    }
+
+    /** True when the cabin can move by dir: every block it would move into is air (or its own). */
+    private boolean canMove(Lift l, World w, int dir) {
+        for (Cell c : l.cells) {
+            if (l.hasCell(c.dx, c.dy + dir, c.dz)) continue;
+            int x = l.x0 + c.dx, y = l.carY + dir + c.dy, z = l.z0 + c.dz;
             Material m = w.getBlockAt(x, y, z).getType();
-            if (m.isAir() || m == l.carBlock.getMaterial()) continue;
+            if (m.isAir()) continue;
             if (l.chainBlock != null && m == l.chainBlock.getMaterial() && x == l.chainX && z == l.chainZ) continue;
             return false;
         }
         return true;
     }
 
-    private void clearCarLayerIfCar(Lift l, World w, int y) { setCarLayer(l, w, y, false); }
+    /** First non-clear y in the shaft for a cabin sitting at `at` (its own blocks excluded), or null. */
+    private Integer shaftBlocked(Lift l, World w, int at) {
+        int bottom = l.stops.get(0).y, top = l.stops.get(l.stops.size() - 1).y + l.height - 1;
+        for (int y = bottom; y <= top; y++) for (int x = l.x0; x <= l.x1; x++) for (int z = l.z0; z <= l.z1; z++) {
+            int dy = y - at;
+            if (dy >= 0 && dy < l.height && l.hasCell(x - l.x0, dy, z - l.z0)) continue;
+            if (!w.getBlockAt(x, y, z).getType().isAir()) return y;
+        }
+        return null;
+    }
+
+    /** Reads the cabin from the world: every non-air block in the footprint from y to y+height-1. */
+    private List<Cell> capture(Lift l, World w, int y, int height) {
+        List<Cell> cells = new ArrayList<>();
+        for (int dy = 0; dy < height; dy++) for (int x = l.x0; x <= l.x1; x++) for (int z = l.z0; z <= l.z1; z++) {
+            Block b = w.getBlockAt(x, y + dy, z);
+            if (b.getType().isAir()) continue;
+            if (b.getState() instanceof org.bukkit.block.TileState)
+                throw new IllegalArgumentException(b.getType().getKey().getKey() + " at " + x + " " + (y + dy) + " " + z + " holds data (chest, sign, banner...) and can't ride a lift");
+            if (b.getType().hasGravity()) throw new IllegalArgumentException(b.getType().getKey().getKey() + " at " + x + " " + (y + dy) + " " + z + " falls and can't ride a lift");
+            cells.add(new Cell(x - l.x0, dy, z - l.z0, b.getBlockData().clone()));
+        }
+        boolean floor = false;
+        for (Cell c : cells) if (c.dy == 0) { floor = true; break; }
+        if (!floor) throw new IllegalArgumentException("the cabin has no floor at y " + y);
+        return cells;
+    }
 
     private void drawChain(Lift l, World w) {
         if (l.chainBlock == null) return;
@@ -268,7 +415,7 @@ public final class Lifts implements Listener, TabExecutor {
             Location loc = p.getLocation();
             if (!l.inCarColumn(loc.getX(), loc.getZ())) continue;
             double dy = loc.getY() - (l.carY + 1);
-            if (dy > -0.6 && dy < 1.2) out.add(p);
+            if (dy > -0.6 && dy < Math.max(1.2, l.height - 0.5)) out.add(p);
         }
         return out;
     }
@@ -295,12 +442,15 @@ public final class Lifts implements Listener, TabExecutor {
         for (Lift l : lifts.values()) {
             World w = l.world();
             if (w == null) continue;
-            if (!w.isChunkLoaded(l.x0 >> 4, l.z0 >> 4)) continue;
+            // A moving car holds its chunks loaded (tickets); an idle one only runs while someone is near.
+            if (!l.moving && !w.isChunkLoaded(l.x0 >> 4, l.z0 >> 4)) continue;
+            if (now % 4 == 0) gateTick(l, w, false);
             if (!l.moving) {
                 if (l.queue.isEmpty()) continue;
                 l.target = l.queue.poll();
                 if (l.stops.get(l.target).y == l.carY) { l.target = -1; continue; }
                 l.moving = true;
+                tickets(l, w, true);
                 l.waitTicks = 10;   // doors close, then the car leaves
                 setDoors(l, w);
                 w.playSound(new Location(w, l.x0 + 1.5, l.carY + 1, l.z0 + 1.5), "minecraft:block.iron_door.close", 0.8f, 1f);
@@ -310,13 +460,18 @@ public final class Lifts implements Listener, TabExecutor {
             if (now % l.ticksPerBlock != 0) continue;
             int goal = l.stops.get(l.target).y;
             int dir = goal > l.carY ? 1 : -1;
-            if (!layerClear(l, w, l.carY + dir)) {
+            if (!canMove(l, w, dir)) {
                 // Something is in the shaft: stop here rather than overwrite it.
                 l.queue.clear();
                 l.target = -1;
                 l.moving = false;
+                tickets(l, w, false);
                 for (Player p : ridersOf(l, w)) p.sendActionBar(Component.text(l.name + " is blocked at y " + (l.carY + dir) + ".", NamedTextColor.RED));
                 plugin.getLogger().warning("Lift " + l.id + " blocked at y " + (l.carY + dir));
+                continue;
+            }
+            if (playerInTheWay(l, w, dir)) {
+                for (Player p : ridersOf(l, w)) p.sendActionBar(Component.text("Waiting: someone is in the way.", NamedTextColor.YELLOW));
                 continue;
             }
             step(l, w, dir);
@@ -332,13 +487,13 @@ public final class Lifts implements Listener, TabExecutor {
         int from = l.carY, to = l.carY + dir;
         l.carY = to;
         if (dir > 0) {
-            drawChain(l, w);   // clears the chain link the riders' heads move into
+            drawChain(l, w);
             for (Player p : riders) lift(p, 1);
-            setCarLayer(l, w, to, true);
-            setCarLayer(l, w, from, false);
+            placeCar(l, w, to);
+            clearCar(l, w, from, dir);
         } else {
-            setCarLayer(l, w, to, true);
-            setCarLayer(l, w, from, false);
+            placeCar(l, w, to);
+            clearCar(l, w, from, dir);
             for (Player p : riders) lift(p, -1);
             drawChain(l, w);
         }
@@ -353,6 +508,7 @@ public final class Lifts implements Listener, TabExecutor {
 
     private void arrive(Lift l, World w, List<Player> riders) {
         l.moving = false;
+        if (l.queue.isEmpty()) tickets(l, w, false);
         l.target = -1;
         saveState();
         setDoors(l, w);
@@ -600,23 +756,30 @@ public final class Lifts implements Listener, TabExecutor {
         boolean forced = w.isChunkForceLoaded(cx >> 4, cz >> 4);
         if (!forced) w.setChunkForceLoaded(cx >> 4, cz >> 4, true);
         try {
-            if (old != null) for (Stop st : old.stops) setCarLayer(old, w, st.y, false);
-            for (int y = bottom + 1; y <= top + 2; y++) if (!layerClear(l, w, y)) return "ERROR: the shaft is not clear at y " + y + " (x " + l.x0 + ".." + l.x1 + ", z " + l.z0 + ".." + l.z1 + ").";
-            if (!layerClear(l, w, bottom)) return "ERROR: the bottom stop's car layer (y " + bottom + ") must be air or car blocks.";
+            boolean doCapture = Boolean.TRUE.equals(map.get("capture"));
+            int at = bottom;
+            if (doCapture) {
+                // The cabin is built in the world: at the old lift's stop when redefining, else at the lowest stop.
+                at = old != null && l.stopAt(old.carY) >= 0 ? old.carY : bottom;
+                try { l.setCells(capture(l, w, at, l.height), l.height); } catch (RuntimeException ex) { return "ERROR: " + ex.getMessage(); }
+            } else if (old != null) clearCar(old, w, old.carY, 0);
+            Integer blocked = shaftBlocked(l, w, doCapture ? at : bottom - 1000);
+            if (blocked != null) return "ERROR: the shaft is not clear at y " + blocked + " (x " + l.x0 + ".." + l.x1 + ", z " + l.z0 + ".." + l.z1 + ", up to the top stop + " + (l.height - 1) + ").";
             for (Stop st : l.stops) for (int[] d : new int[][]{st.shaftDoor, st.keepDoor})
                 if (d != null && !(w.getBlockAt(d[0], d[1], d[2]).getBlockData() instanceof Door)) return "ERROR: no door at " + d[0] + " " + d[1] + " " + d[2] + " (place an iron door first).";
             l.custom = true;
-            l.carY = bottom;
+            l.carY = at;
             lifts.put(id, l);
             saveCustom();
             saveState();
-            setCarLayer(l, w, bottom, true);
+            placeCar(l, w, at);
             drawChain(l, w);
             setDoors(l, w);
+            readGates(l, w);
         } finally {
             if (!forced) w.setChunkForceLoaded(cx >> 4, cz >> 4, false);
         }
-        return "OK: lift '" + id + "' (" + l.name + ") with " + l.stops.size() + " stops; the car is at " + l.stops.get(0).name + ".";
+        return "OK: lift '" + id + "' (" + l.name + ") with " + l.stops.size() + " stops and a " + l.cells.size() + "-block cabin " + l.height + " high; the car is at " + l.stops.get(l.stopAt(l.carY)).name + ".";
     }
 
     /** Gson reads every number as a double; YAML lists of ints need ints. */
@@ -646,7 +809,13 @@ public final class Lifts implements Listener, TabExecutor {
         lifts.remove(l.id);
         saveCustom();
         World w = l.world();
-        if (w != null) for (Stop st : l.stops) { setDoor(w, st.shaftDoor, false); setDoor(w, st.keepDoor, false); }
+        if (w != null) for (Stop st : l.stops) {
+            setDoor(w, st.shaftDoor, false); setDoor(w, st.keepDoor, false);
+            if (st.gate != null) for (int[] c : st.gate.cells) for (int k = 0; k < st.gate.height; k++) {
+                Block b = w.getBlockAt(c[0], c[1] + k, c[2]);
+                if (b.getType() == st.gate.block.getMaterial()) b.setType(Material.AIR, true);
+            }
+        }
         return "OK: removed lift '" + l.id + "'. Its car stays at y " + l.carY + " as plain blocks.";
     }
 
@@ -659,7 +828,10 @@ public final class Lifts implements Listener, TabExecutor {
             c.set(k + "world", l.worldName);
             c.set(k + "car.from", List.of(l.x0, 0, l.z0));
             c.set(k + "car.to", List.of(l.x1, 0, l.z1));
-            c.set(k + "car.block", l.carBlock.getAsString());
+            c.set(k + "car.height", l.height);
+            List<String> bl = new ArrayList<>();
+            for (Cell cl : l.cells) bl.add(cl.dx + " " + cl.dy + " " + cl.dz + " " + cl.data.getAsString());
+            c.set(k + "car.blocks", bl);
             c.set(k + "ticks-per-block", l.ticksPerBlock);
             if (l.chainBlock != null) {
                 c.set(k + "chain.at", List.of(l.chainX, 0, l.chainZ));
@@ -672,6 +844,11 @@ public final class Lifts implements Listener, TabExecutor {
                 m.put("y", st.y); m.put("name", st.name);
                 if (st.shaftDoor != null) m.put("shaft-door", List.of(st.shaftDoor[0], st.shaftDoor[1], st.shaftDoor[2]));
                 if (st.keepDoor != null) m.put("keep-door", List.of(st.keepDoor[0], st.keepDoor[1], st.keepDoor[2]));
+                if (st.gate != null) {
+                    List<List<Integer>> gc = new ArrayList<>();
+                    for (int[] gcell : st.gate.cells) gc.add(List.of(gcell[0], gcell[1], gcell[2]));
+                    m.put("gate", Map.of("cells", gc, "block", st.gate.block.getAsString(), "height", st.gate.height));
+                }
                 stops.add(m);
             }
             c.set(k + "stops", stops);
@@ -686,7 +863,7 @@ public final class Lifts implements Listener, TabExecutor {
         for (Lift l : lifts.values()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", l.id); m.put("name", l.name); m.put("world", l.worldName); m.put("custom", l.custom);
-            m.put("car", Map.of("from", List.of(l.x0, l.z0), "to", List.of(l.x1, l.z1), "block", l.carBlock.getAsString()));
+            m.put("car", Map.of("from", List.of(l.x0, l.z0), "to", List.of(l.x1, l.z1), "height", l.height, "blocks", l.cells.size()));
             int here = l.stopAt(l.carY);
             m.put("at", here >= 0 ? l.stops.get(here).name : "y " + (l.carY + 1));
             m.put("moving", l.moving);

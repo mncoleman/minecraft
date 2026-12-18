@@ -396,12 +396,13 @@ const TOOLS = [
   },
   {
     name: "lift",
-    description: "Powered lifts (26 server, Mythos plugin). action 'list' (default): every lift, its stops and where its car is. 'call': send lift `id` to stop number `stop` (1 = lowest). 'create': turn a shaft you built into a working lift (needs build rights in the world): world, id (a-z0-9_-), name, car_from/car_to [x,y,z] (the car's x/z footprint, max 7x7; y ignored), optional car_block (default a top-half dark oak trapdoor) and ticks_per_block (2-20, default 3), and stops [{y, name, shaft_door:[x,y,z], keep_door:[x,y,z]}] (2-32 stops, at least 3 apart; y = the floor block, players stand on y+1). Before create: the shaft over the footprint must be air from the lowest stop's y+1 to the highest stop's y+2 (the car layer at the lowest stop may be air), and each door position (the LOWER half) must already hold a door — use iron doors, which only the lift opens. Each stop: a landing floor at y beside the shaft, the shaft-side door, and optionally a door into the building. The plugin places the car at the lowest stop, opens the doors where it waits, closes them before it moves, and stops if anything blocks the shaft. Players call it by right-clicking a stop's door; in the car, right-click opens a floor panel, jump = up one, sneak = down one. 'remove': unregister a lift you created (its blocks stay). Built-in lifts can't be replaced or removed.",
+    description: "Powered lifts (26 server, Mythos plugin). action 'list' (default): every lift, its stops and where its car is. 'call': send lift `id` to stop number `stop` (1 = lowest). 'create': turn a shaft you built into a working lift, or update one (same id) — needs build rights in the world. The CAR is a cabin of any blocks: build it in the shaft at the lowest stop (or, when updating, wherever the car is parked) — floor at the stop's y, then walls, glass, a ceiling, lights (froglights, sea lanterns, lanterns...) — and pass capture:true with car_height (layers from the floor up, 1-8, e.g. 4 = floor + 2 open + ceiling) and car_from/car_to [x,y,z] (its x/z footprint, max 7x7; y ignored). Every non-air block in that box becomes the car and moves with it; blocks that hold data (chests, signs, banners) and falling blocks are refused. Leave the cabin open on the side(s) facing the landing doors. Without capture the car is a plain floor of car_block (default top-half cobbled deepslate slabs). Stops: [{y, name, shaft_door:[x,y,z], keep_door:[x,y,z], gate:{cells:[[x,y,z]...], block, height}}] — 2-32 stops at least 3 apart; y = the floor block (players stand on y+1); doors are the LOWER half of an existing door (use iron doors: only the lift opens them); gate cells are ground-level positions around an exposed shaft base where a barrier (default iron_bars, height 1-4, default 2) rises out of the ground while the car is away from that stop and sinks when it parks there. The shaft over the footprint must be clear from the lowest stop to the top stop + car_height - 1 (the captured cabin itself excepted). The car stops if anything blocks it and waits for players standing under it. Players call it by right-clicking a stop's door; in the car, right-click opens a floor panel, jump = up one, sneak = down one. 'remove': unregister a lift (its blocks stay).",
     inputSchema: { type: "object", properties: {
       action: { type: "string", enum: ["list", "call", "create", "remove"] },
       id: { type: "string" }, world: { type: "string" }, name: { type: "string" }, stop: { type: "integer" },
-      car_from: vec3, car_to: vec3, car_block: { type: "string" }, ticks_per_block: { type: "integer" },
-      stops: { type: "array", items: { type: "object", properties: { y: { type: "integer" }, name: { type: "string" }, shaft_door: vec3, keep_door: vec3 }, required: ["y"] } },
+      car_from: vec3, car_to: vec3, capture: { type: "boolean" }, car_height: { type: "integer" }, car_block: { type: "string" }, ticks_per_block: { type: "integer" },
+      stops: { type: "array", items: { type: "object", properties: { y: { type: "integer" }, name: { type: "string" }, shaft_door: vec3, keep_door: vec3,
+        gate: { type: "object", properties: { cells: { type: "array", items: vec3 }, block: { type: "string" }, height: { type: "integer" } } } }, required: ["y"] } },
     } },
   },
   {
@@ -747,11 +748,18 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const stops = a.stops.map((st: any, i: number) => {
           if (!Number.isInteger(st?.y)) throw new Error(`stops[${i}].y must be an integer.`);
           const door = (k: string) => (st?.[k] ? v3(st, k) : undefined);
-          return { y: st.y, name: clean(st.name, `Stop ${i + 1}`), "shaft-door": door("shaft_door"), "keep-door": door("keep_door") };
+          let gate: Record<string, unknown> | undefined;
+          if (st?.gate) {
+            const cells = Array.isArray(st.gate.cells) ? st.gate.cells : [];
+            if (!cells.length || cells.length > 64) throw new Error(`stops[${i}].gate.cells: 1 to 64 [x,y,z].`);
+            gate = { cells: cells.map((c: unknown) => v3({ c }, "c")), block: st.gate.block ? String(st.gate.block).slice(0, 120) : "minecraft:iron_bars", height: Number.isInteger(st.gate.height) ? st.gate.height : 2 };
+          }
+          return { y: st.y, name: clean(st.name, `Stop ${i + 1}`), "shaft-door": door("shaft_door"), "keep-door": door("keep_door"), ...(gate ? { gate } : {}) };
         });
         const def: Record<string, unknown> = {
           name: clean(a?.name, id), world: mv,
-          car: { from: [from[0], 0, from[2]], to: [to[0], 0, to[2]], block: a?.car_block ? String(a.car_block).slice(0, 120) : "minecraft:dark_oak_trapdoor[facing=east,half=top,open=false]" },
+          car: { from: [from[0], 0, from[2]], to: [to[0], 0, to[2]], height: Number.isInteger(a?.car_height) ? a.car_height : 1, ...(a?.car_block ? { block: String(a.car_block).slice(0, 120) } : {}) },
+          capture: a?.capture === true,
           "ticks-per-block": Number.isInteger(a?.ticks_per_block) ? a.ticks_per_block : 3,
           stops,
         };

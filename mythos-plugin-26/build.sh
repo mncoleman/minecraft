@@ -22,6 +22,9 @@ if [ "${1:-}" = "--no-install" ]; then
 fi
 
 sudo mkdir -p "$OUT"
-sudo cp target/mythos.jar "$OUT/mythos.jar"
-sudo chown 1001:1001 "$OUT/mythos.jar"
+# Write a new file and rename it over the old one: a running server keeps reading
+# its open copy (an in-place cp would change the jar under its class loader).
+sudo cp target/mythos.jar "$OUT/.mythos.jar.new"
+sudo chown 1001:1001 "$OUT/.mythos.jar.new"
+sudo mv -f "$OUT/.mythos.jar.new" "$OUT/mythos.jar"
 echo "Built -> $OUT/mythos.jar"
