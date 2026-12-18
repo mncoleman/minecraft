@@ -127,7 +127,8 @@ public final class Lifts implements Listener, TabExecutor {
                 Lift l = parse(id, root.getConfigurationSection(id));
                 l.custom = custom;
                 l.carY = state.getInt(id + ".car-y", l.stops.get(0).y);
-                if (l.stopAt(l.carY) < 0) l.carY = l.stops.get(0).y;
+                // A car left between floors (jammed) stays where it is; anything outside the shaft resets.
+                if (l.carY < l.stops.get(0).y || l.carY > l.stops.get(l.stops.size() - 1).y) l.carY = l.stops.get(0).y;
                 lifts.put(id, l);
             } catch (RuntimeException ex) {
                 plugin.getLogger().warning("Lift '" + id + "' is misconfigured: " + ex);
@@ -469,6 +470,7 @@ public final class Lifts implements Listener, TabExecutor {
                 l.target = -1;
                 l.moving = false;
                 tickets(l, w, false);
+                saveState();
                 for (Player p : ridersOf(l, w)) p.sendActionBar(Component.text(l.name + " is blocked at y " + (l.carY + dir) + ".", NamedTextColor.RED));
                 plugin.getLogger().warning("Lift " + l.id + " blocked at y " + (l.carY + dir));
                 continue;
