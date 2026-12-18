@@ -101,7 +101,7 @@ function issueTitle(kind: Kind, message: string): string {
   return `[${KINDS[kind].label}] ${short || "(no summary)"}`;
 }
 
-function issueBody(o: { username: string; kind: Kind; message: string; page: string | null }): string {
+function issueBody(o: { username: string; kind: Kind; message: string; page: string | null; viaClaude?: boolean }): string {
   return [
     `**Type:** ${KINDS[o.kind].label}`,
     `**From:** ${o.username}`,
@@ -112,7 +112,9 @@ function issueBody(o: { username: string; kind: Kind; message: string; page: str
     o.message,
     "",
     "---",
-    "_Filed automatically from the Minecraft panel feedback form._",
+    o.viaClaude
+      ? `_Filed by ${o.username}'s Claude through the panel's MCP feedback tool._`
+      : "_Filed automatically from the Minecraft panel feedback form._",
   ]
     .filter((l) => l !== null)
     .join("\n");
@@ -297,6 +299,47 @@ async function me(c: Context) {
   return { sub: s.sub, username: s.username, admin: !!s.admin };
 }
 
+export type FeedbackKind = Kind;
+export { isKind as isFeedbackKind, MAX_MSG as FEEDBACK_MAX };
+
+/** Records a submission, files the GitHub issue and DMs the owner. Shared by the panel form and the MCP tool. */
+export async function submitFeedback(o: { userId: string; username: string; kind: Kind; message: string; page: string | null; viaClaude?: boolean }):
+  Promise<{ message: string; issue: { number: number; url: string } | null }> {
+  const id = randomUUID();
+  db.run(
+    "INSERT INTO feedback (id, user_id, username, kind, message, page, created_at) VALUES (?,?,?,?,?,?,?)",
+    [id, o.userId, o.username, o.kind, o.message, o.page, now()],
+  );
+  // 1) File a GitHub issue (best-effort).
+  const issue = await createGithubIssue(o.kind, issueTitle(o.kind, o.message), issueBody(o));
+  if (issue) db.run("UPDATE feedback SET issue_number = ?, issue_url = ? WHERE id = ?", [issue.number, issue.url, id]);
+  // 2) DM the owner over Telegram (best-effort; no-ops if the bot is unset).
+  const k = KINDS[o.kind];
+  const preview = o.message.length > 600 ? o.message.slice(0, 600) + "…" : o.message;
+  await notifyOwner(
+    `<b>New ${tgEsc(k.label.toLowerCase())}</b> from <b>${tgEsc(o.username)}</b>${o.viaClaude ? " <i>(via their Claude)</i>" : ""}\n\n` +
+      `${tgEsc(preview)}` +
+      (o.page ? `\n\n<i>Where: ${tgEsc(o.page)}</i>` : "") +
+      (issue ? `\n\nIssue #${issue.number}: ${tgEsc(issue.url)}` : ""),
+  ).catch(() => {});
+  const message = issue
+    ? `Thanks! Your ${k.label.toLowerCase()} was sent and filed as issue #${issue.number}.`
+    : `Thanks! Your ${k.label.toLowerCase()} was sent to the admin.`;
+  return { message, issue };
+}
+
+/** A player's recent submissions with their live status (as the panel shows them). */
+export async function recentFeedback(userId: string, limit = 10): Promise<Array<{ kind: string; message: string; sent: string; status: string; issue: string | null }>> {
+  const statuses = await fetchIssueStatuses();
+  return recentForUser(userId, limit).map((r) => ({
+    kind: isKind(r.kind) ? KINDS[r.kind].label : r.kind,
+    message: r.message.length > 300 ? r.message.slice(0, 299) + "…" : r.message,
+    sent: ymd(r.created_at),
+    status: statusFor(r.issue_number != null ? statuses.get(r.issue_number) : undefined)?.label ?? (r.issue_number != null ? "Open" : "Sent"),
+    issue: r.issue_url,
+  }));
+}
+
 export function mountFeedback(app: Hono): void {
   app.get("/feedback", async (c) => {
     const m = await me(c);
@@ -329,29 +372,7 @@ export function mountFeedback(app: Hono): void {
       return fail(400, msg, "kind=" + kind + "&err=" + encodeURIComponent(msg));
     }
 
-    const id = randomUUID();
-    db.run(
-      "INSERT INTO feedback (id, user_id, username, kind, message, page, created_at) VALUES (?,?,?,?,?,?,?)",
-      [id, m.sub, m.username, kind, message, page, now()],
-    );
-
-    // 1) File a GitHub issue (best-effort).
-    const issue = await createGithubIssue(kind, issueTitle(kind, message), issueBody({ username: m.username, kind, message, page }));
-    if (issue) db.run("UPDATE feedback SET issue_number = ?, issue_url = ? WHERE id = ?", [issue.number, issue.url, id]);
-
-    // 2) DM the owner over Telegram (best-effort; no-ops if the bot is unset).
-    const k = KINDS[kind];
-    const preview = message.length > 600 ? message.slice(0, 600) + "…" : message;
-    await notifyOwner(
-      `<b>New ${tgEsc(k.label.toLowerCase())}</b> from <b>${tgEsc(m.username)}</b>\n\n` +
-        `${tgEsc(preview)}` +
-        (page ? `\n\n<i>Where: ${tgEsc(page)}</i>` : "") +
-        (issue ? `\n\nIssue #${issue.number}: ${tgEsc(issue.url)}` : ""),
-    ).catch(() => {});
-
-    const thanks = issue
-      ? `Thanks! Your ${k.label.toLowerCase()} was sent and filed as issue #${issue.number}.`
-      : `Thanks! Your ${k.label.toLowerCase()} was sent to the admin.`;
+    const { message: thanks, issue } = await submitFeedback({ userId: m.sub, username: m.username, kind, message, page });
     if (wantsJson) {
       return c.json({ ok: true, message: thanks, issue: issue ? { number: issue.number, url: issue.url } : null });
     }

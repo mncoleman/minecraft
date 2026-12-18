@@ -19,6 +19,7 @@ import { shell, icon, pageHead, tiles } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
 import { plugin } from "./buildapi.ts";
 import { pluginsFor, listLifts } from "./plugins.ts";
+import { submitFeedback, recentFeedback, isFeedbackKind, FEEDBACK_MAX } from "./feedback.ts";
 import { mapTool, MAP_TOOL } from "./map.ts";
 import {
   getWorldByMv, isLobby, listWorldsOwnedBy, listWorldsSharedWith,
@@ -390,6 +391,11 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, pos: vec3, mode: { type: "string", enum: ["read", "set", "add", "clear"] }, items: { type: "array", items: { type: "object" } } }, required: ["world", "pos"] },
   },
   {
+    name: "feedback",
+    description: "Send feedback to the server owner exactly like the panel's Feedback tab, as the signed-in player: it is recorded, the owner gets a Telegram message, and a GitHub issue is filed (marked as sent through Claude). action 'send' (default): kind 'bug' | 'feature' | 'general', message (what happened or what is wanted, with steps, coordinates and world when useful), optional page (where it happened, e.g. 'luthadel 390 65 -202' or 'Map tab'). action 'list': the player's recent submissions and their status (Open, In progress, Completed, Couldn't do this). Only send what the player asked you to send, or a real problem you hit with these tools, and say so in the message; don't send duplicates.",
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["send", "list"] }, kind: { type: "string", enum: ["bug", "feature", "general"] }, message: { type: "string" }, page: { type: "string" } } },
+  },
+  {
     name: "plugins",
     description: "What each game server runs and what you and the players can do with it: Mythos (Allomancy, Lord of the Rings items, Auto-Drill, powered lifts), Windfarer crafts, QualityArmory guns, BlockShips, and more, with in-game usage and which of your tools work with each. Also lists the lifts. Check this before promising a feature.",
     inputSchema: { type: "object", properties: { server: serverProp } },
@@ -708,6 +714,17 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server.`);
         const mode = String(a?.mode ?? "read");
         return ok(await plugin("/container", { world: mv, pos: v3(a, "pos"), mode, items: Array.isArray(a?.items) ? a.items : undefined }, 30000, srv));
+      }
+      case "feedback": {
+        if (String(a?.action ?? "send") === "list") return ok(await recentFeedback(u.id));
+        if (rateLimited("feedback:" + u.id, 6, 600)) return fail("Feedback is being sent quickly; wait a few minutes and try again.");
+        const kind = String(a?.kind ?? "general");
+        if (!isFeedbackKind(kind)) return fail("kind: bug | feature | general");
+        const message = String(a?.message ?? "").trim().slice(0, FEEDBACK_MAX);
+        if (message.length < 3) return fail("Write a little more so the owner knows what you mean.");
+        const page = String(a?.page ?? "").trim().slice(0, 200) || null;
+        const r = await submitFeedback({ userId: u.id, username: u.username, kind, message, page, viaClaude: true });
+        return ok({ sent: true, message: r.message, issue: r.issue?.url ?? null });
       }
       case "plugins": {
         const srv = a?.server ? await resolveServer(u, a) : null;
