@@ -256,7 +256,7 @@ const TOOLS = [
       "BLOCK NAMES DEPEND ON THE SERVER.",
       "  26 server: modern ids with block states, exactly like /setblock — 'oak_planks', 'cherry_log[axis=x]', 'oak_stairs[facing=east,half=bottom]', 'minecraft:repeater[facing=north,delay=2]', 'rail[shape=east_west]', 'powered_rail[shape=north_south,powered=true]', 'lantern[hanging=true]'. Every modern block works (deepslate, copper, cherry, mud bricks...). Unset states take their defaults. No numeric ids or :data.",
       "  1.8 server: 1.12 names with optional :data — vanilla ids ('oak_stairs:1','planks:2','golden_rail','log2:1') or Bukkit names ('wood_stairs','powered_rail'). Players use 1.8 clients, so blocks newer than 1.8 (concrete, terracotta colours, shulker boxes, observers...) render as substitutes — prefer 1.8 blocks. Data values: stairs 0=ascend toward +x(east),1=-x(west),2=+z(south),3=-z(north) (+4 = upside-down). rail/golden_rail 0=north-south, 1=east-west; ramps 2=up to east,3=up to west,4=up to north,5=up to south. torch 5=standing. Doors: lower half 0-3 facing, upper half 8.",
-      "Containers (chests, dispensers, hoppers, signs…) are replaced like any other block and their contents are LOST — read them with `container` first if they might matter. only_air:true leaves every existing non-air block alone (great for decorating without damaging terrain).",
+      "Containers (chests, dispensers, hoppers, signs…) are replaced like any other block and their contents are LOST — read them with `container` first if they might matter. To write text on a sign, place the sign block here, then use `sign`. only_air:true leaves every existing non-air block alone (great for decorating without damaging terrain).",
       "Returns a job id + counts; keep the id — `undo` reverts the whole build.",
     ].join("\n"),
     inputSchema: {
@@ -387,6 +387,11 @@ const TOOLS = [
     name: "container",
     description: "Read or fill a chest/barrel/dispenser/dropper/hopper/furnace/brewing stand at a position. mode 'read' (default), 'set' (replace contents), 'add', or 'clear'. items: [{item:'arrow', count:64}] (1.8 server also takes data, e.g. {item:'potion', data:16421}; 26 uses modern item ids). Only where the player can build. Not covered by undo.",
     inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, pos: vec3, mode: { type: "string", enum: ["read", "set", "add", "clear"] }, items: { type: "array", items: { type: "object" } } }, required: ["world", "pos"] },
+  },
+  {
+    name: "sign",
+    description: "Write the text on a sign that already stands at pos (26 server only; place the sign block first with `build`, e.g. 'oak_wall_sign[facing=south]' or 'oak_sign[rotation=8]'). front/back: up to 4 lines each (plain ASCII; keep lines short, ~15 chars on a sign, ~10 on a hanging sign, or they get cut off). glowing (default true) makes the text glow; color is a dye color (default black). The sign is waxed so players can't edit it by accident (waxed:false to allow). Only where the player can build. Not covered by undo.",
+    inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, pos: vec3, front: { type: "array", items: { type: "string" } }, back: { type: "array", items: { type: "string" } }, glowing: { type: "boolean" }, color: { type: "string" }, waxed: { type: "boolean" } }, required: ["world", "pos"] },
   },
   {
     name: "pet",
@@ -686,6 +691,42 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server.`);
         const mode = String(a?.mode ?? "read");
         return ok(await plugin("/container", { world: mv, pos: v3(a, "pos"), mode, items: Array.isArray(a?.items) ? a.items : undefined }, 30000, srv));
+      }
+      case "sign": {
+        const mv = worldArg(a);
+        const srv = await resolveServer(u, a, mv);
+        if (!SERVERS[srv].modern) return fail("Sign text can only be written on the 26 server.");
+        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server.`);
+        const [x, y, z] = v3(a, "pos");
+        const DYES = new Set(["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"]);
+        const color = String(a?.color ?? "black").toLowerCase();
+        if (!DYES.has(color)) return fail(`color must be a dye color: ${[...DYES].join(", ")}.`);
+        const side = (k: string): string | null | Error => {
+          if (a?.[k] === undefined) return null;
+          const v = a[k];
+          if (!Array.isArray(v) || v.length > 4 || !v.every((l: unknown) => typeof l === "string" && l.length <= 40 && /^[\x20-\x7E]*$/.test(l))) return new Error(`'${k}' must be up to 4 plain-ASCII lines of at most 40 characters.`);
+          const lines = [...v, "", "", "", ""].slice(0, 4).map((l: string) => `"${l.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`);
+          return `${k}_text:{has_glowing_text:${a?.glowing === false ? 0 : 1}b,color:"${color}",messages:[${lines.join(",")}]}`;
+        };
+        const parts: string[] = [];
+        for (const k of ["front", "back"]) { const r = side(k); if (r instanceof Error) return fail(r.message); if (r) parts.push(r); }
+        if (!parts.length) return fail("Give front and/or back lines.");
+        parts.push(`is_waxed:${a?.waxed === false ? 0 : 1}b`);
+        const dim = dimensionKey(mv);
+        const at = `${x} ${y} ${z}`;
+        const run = async (c: string) => stripColor(await rcon(`execute in ${dim} run ${c}`, 10000, srv)).trim();
+        const cx = x >> 4, cz = z >> 4;
+        const forced = /is marked for force loading|is force loaded/i.test(await run(`forceload query ${x} ${z}`));
+        if (!forced) await run(`forceload add ${x} ${z}`);
+        try {
+          const test = stripColor(await rcon(`execute in ${dim} if block ${at} #minecraft:all_signs`, 10000, srv)).trim();
+          if (!/passed/i.test(test)) return fail(`There's no sign at ${at} in '${mv}' (${test || "test failed"}). Place one with \`build\` first.`);
+          const out = await run(`data merge block ${at} {${parts.join(",")}}`);
+          if (!/^Modified block data/i.test(out)) return fail(out || "Couldn't write the sign.");
+          return ok(`Wrote the sign at ${at} in '${mv}' (chunk ${cx},${cz}).`);
+        } finally {
+          if (!forced) await run(`forceload remove ${x} ${z}`);
+        }
       }
       case "avatar": {
         const action = String(a?.action ?? "status");
