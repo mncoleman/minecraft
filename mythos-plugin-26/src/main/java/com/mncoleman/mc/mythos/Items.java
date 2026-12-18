@@ -225,9 +225,9 @@ public final class Items {
             it.setItemMeta(lm);
             return it;
         });
-        def("phial", Domain.LOTR, "Right-click for a light in dark places.", () -> {
+        def("phial", Domain.LOTR, "Right-click to light or put out a light that follows you.", () -> {
             ItemStack it = base(Material.GLOWSTONE_DUST, "phial", named("Phial of Galadriel", 0xFFFBE0), ItemRarity.EPIC,
-                List.of("The light of Eärendil's star.", "Right-click: a light in dark places,", "for a few seconds."), null);
+                List.of("The light of Eärendil's star.", "Right-click: light it, or put it out.", "Its light follows you in dark places."), null);
             return edit(it, m -> { m.setItemModel(Material.EXPERIENCE_BOTTLE.getKey()); m.setEnchantmentGlintOverride(true); m.setMaxStackSize(1); });
         });
         def("palantir", Domain.LOTR, "Right-click to see where another player is.", () -> {

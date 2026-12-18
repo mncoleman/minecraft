@@ -83,6 +83,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         // One task a second for burning, effects and artefacts; an 8-tick task for the steel/iron lines only.
         getServer().getScheduler().runTaskTimer(this, this::secondTick, 20L, 20L);
         getServer().getScheduler().runTaskTimer(this, () -> allomancy.sightTick(getServer().getCurrentTick()), 8L, 8L);
+        getServer().getScheduler().runTaskTimer(this, () -> lotr.phialTick(), 4L, 4L);
         // Auto-Drills: a cheap per-tick power check over the drills in loaded chunks.
         getServer().getScheduler().runTaskTimer(this, () -> drills.tick(getServer().getCurrentTick()), 1L, 1L);
 

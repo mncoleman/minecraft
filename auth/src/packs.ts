@@ -113,7 +113,7 @@ const MYTHOS: Item[] = [
   ...([
     ["sting", "Sting", "Glows blue when orcs are near"], ["anduril", "Andúril", "Flame of the West"], ["glamdring", "Glamdring", "Gandalf's sword"],
     ["mithril_shirt", "Mithril Shirt", "Light, unbreakable, strong as diamond"], ["elven_cloak", "Elven Cloak", "Sneak while wearing it to vanish"],
-    ["phial", "Phial of Galadriel", "Right-click for light"], ["palantir", "Palantír", "Right-click to see where a player is"],
+    ["phial", "Phial of Galadriel", "Right-click to toggle a light that follows you"], ["palantir", "Palantír", "Right-click to see where a player is"],
     ["one_ring", "The One Ring", "Offhand: invisible, ignored by monsters. It corrupts."], ["lembas", "Lembas", "One bite fills you"],
     ["miruvor", "Miruvor", "Regeneration"], ["dwarven_pickaxe", "Dwarven Pickaxe", "Haste while held"],
     ["elven_bow", "Elven Bow", "Power III, Infinity, unbreakable"], ["athelas", "Athelas", "Heals and cleanses"],

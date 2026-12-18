@@ -68,8 +68,10 @@ public final class LotrEngine implements Listener {
     private final Set<UUID> hidden = new HashSet<>();
     private final Map<UUID, Long> nextEye = new HashMap<>();
     private final Map<UUID, Long> nextWhisper = new HashMap<>();
-    /** Phial lights waiting to be removed: block -> time to remove (ms). */
+    /** Phial lights placed in the world, kept on disk for crash cleanup. */
     private final Map<Block, Long> lights = new LinkedHashMap<>();
+    /** Players whose phial is lit -> the light block following them. */
+    private final Map<UUID, Block> lit = new HashMap<>();
 
     /** Pending lights on disk, so a crash inside the light window can be cleaned up on the next enable. */
     private final java.io.File lightsFile;
@@ -150,7 +152,6 @@ public final class LotrEngine implements Listener {
 
     public void tick() {
         long now = System.currentTimeMillis();
-        expireLights(now);
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             sting(p);
             ring(p, now);
@@ -275,41 +276,72 @@ public final class LotrEngine implements Listener {
 
     // ================================================================ phial
 
+    /** Right-click toggles the phial's light; while lit, it follows the bearer. */
     private void phial(Player p, ItemStack item) {
         if (p.hasCooldown(item)) return;
-        int seconds = Math.max(1, s().phialSeconds);
-        p.setCooldown(item, (seconds + 2) * 20);
+        p.setCooldown(item, 6); // one click, one toggle (both hands fire)
         Location eye = p.getEyeLocation();
-        Block b = eye.getBlock();
-        if (!(b.getType() == Material.AIR || b.getType() == Material.CAVE_AIR)) b = p.getLocation().getBlock();
-        if ((b.getType() == Material.AIR || b.getType() == Material.CAVE_AIR) && !lights.containsKey(b)) {
-            b.setType(Material.LIGHT, false);
-            lights.put(b, System.currentTimeMillis() + seconds * 1000L);
-            saveLights();
+        if (lit.containsKey(p.getUniqueId())) {
+            phialOff(p.getUniqueId());
+            p.getWorld().playSound(eye, "minecraft:block.beacon.deactivate", 0.6f, 1.8f);
+            p.sendActionBar(Component.text("The phial's light fades.", NamedTextColor.GRAY));
+            return;
         }
+        lit.put(p.getUniqueId(), null);
+        moveLight(p);
         p.getWorld().spawnParticle(Particle.END_ROD, eye, 40, 1.2, 1.0, 1.2, 0.02);
         p.getWorld().playSound(eye, "minecraft:block.beacon.activate", 0.7f, 1.8f);
         p.sendActionBar(Component.text("A light in dark places, when all other lights go out.", NamedTextColor.WHITE));
     }
 
-    private void expireLights(long now) {
-        boolean changed = false;
-        var it = lights.entrySet().iterator();
-        while (it.hasNext()) {
-            var e = it.next();
-            if (e.getValue() > now) continue;
-            Block b = e.getKey();
-            if (b.getType() == Material.LIGHT) b.setType(Material.AIR, false);
-            it.remove();
-            changed = true;
+    private boolean carriesPhial(Player p) {
+        for (ItemStack it : p.getInventory().getContents()) if (plugin.items().is(it, "phial")) return true;
+        return false;
+    }
+
+    /** Puts the light in the air block at the bearer's eyes (or feet), removing the old one. */
+    private void moveLight(Player p) {
+        Block cur = lit.get(p.getUniqueId());
+        Block b = p.getEyeLocation().getBlock();
+        if (!(isAir(b) || b.equals(cur)) || (lights.containsKey(b) && !b.equals(cur))) b = p.getLocation().getBlock();
+        if (b.equals(cur)) return;
+        boolean ok = isAir(b) && !lights.containsKey(b);
+        if (cur != null) {
+            if (cur.getType() == Material.LIGHT) cur.setType(Material.AIR, false);
+            lights.remove(cur);
         }
-        if (changed) saveLights();
+        if (ok) {
+            b.setType(Material.LIGHT, false);
+            lights.put(b, Long.MAX_VALUE);
+            lit.put(p.getUniqueId(), b);
+        } else lit.put(p.getUniqueId(), null);
+        saveLights();
+    }
+
+    private static boolean isAir(Block b) { return b.getType() == Material.AIR || b.getType() == Material.CAVE_AIR; }
+
+    private void phialOff(UUID id) {
+        Block cur = lit.remove(id);
+        if (cur == null) return;
+        if (cur.getType() == Material.LIGHT) cur.setType(Material.AIR, false);
+        lights.remove(cur);
+        saveLights();
+    }
+
+    /** Every few ticks: lit phials follow their bearer and go out when no longer carried. */
+    public void phialTick() {
+        for (UUID id : new ArrayList<>(lit.keySet())) {
+            Player p = plugin.getServer().getPlayer(id);
+            if (p == null || !p.isOnline() || p.isDead() || !carriesPhial(p)) { phialOff(id); continue; }
+            moveLight(p);
+        }
     }
 
     /** Removes every pending phial light now (plugin disable). */
     public void restoreAll() {
         for (Block b : new ArrayList<>(lights.keySet())) if (b.getType() == Material.LIGHT) b.setType(Material.AIR, false);
         lights.clear();
+        lit.clear();
         saveLights();
         for (UUID id : new ArrayList<>(hidden)) {
             Player p = plugin.getServer().getPlayer(id);
@@ -400,5 +432,6 @@ public final class LotrEngine implements Listener {
         UUID id = e.getPlayer().getUniqueId();
         hidden.remove(id);
         nextWhisper.remove(id);
+        phialOff(id);
     }
 }

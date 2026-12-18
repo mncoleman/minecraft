@@ -76,7 +76,6 @@ allomancy:
 
 lotr:
   sting-range: 24
-  phial-seconds: 6
   palantir-cooldown-seconds: 30
   ring:
     gain-per-second: 0.4       # corruption % per second worn (0 -> 80 in ~3.3 min)

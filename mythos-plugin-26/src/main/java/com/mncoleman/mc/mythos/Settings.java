@@ -28,7 +28,7 @@ public final class Settings {
     public final int pewterAmp, pewterFlareAmp;
 
     // Lord of the Rings
-    public final int stingRange, phialSeconds, palantirCooldownSeconds;
+    public final int stingRange, palantirCooldownSeconds;
     public final double ringGain, ringDecay, whisperAt, witherAt, eyeAt;
     public final double witherChance;
     public final int eyeCooldownSeconds, eyePhantoms, ringMobRange;
@@ -78,7 +78,6 @@ public final class Settings {
         pewterFlareAmp = c.getInt("allomancy.pewter-flare-amplifier", 1);
 
         stingRange = c.getInt("lotr.sting-range", 24);
-        phialSeconds = c.getInt("lotr.phial-seconds", 6);
         palantirCooldownSeconds = c.getInt("lotr.palantir-cooldown-seconds", 30);
         ringGain = c.getDouble("lotr.ring.gain-per-second", 0.4);
         ringDecay = c.getDouble("lotr.ring.decay-per-second", 0.25);
