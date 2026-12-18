@@ -17,6 +17,10 @@ commands:
     description: "Lord of the Rings items: /lotr list | give <item> [player] [amount] | corruption [player] [value]"
     usage: "/lotr [list|give|corruption]"
     permission: mythos.use
+  lift:
+    description: "Lifts: /lift lists them; /lift <lift> [stop] shows the floor list or calls the car to a stop"
+    usage: "/lift [lift] [stop]"
+    permission: mythos.use
   mythos:
     description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test"
     usage: "/mythos [selftest|reload|give|drill|help]"

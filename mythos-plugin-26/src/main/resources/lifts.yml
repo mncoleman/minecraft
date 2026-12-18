@@ -1,0 +1,28 @@
+# Built-in plugin-driven lifts (more can be added at runtime: custom-lifts.yml,
+# written by `lift define` from the console / the panel's Claude lift tool).
+# An optional chain: {at: [x, 0, z], top: y, block: ...} hangs above the car.
+# The car is a flat layer of blocks that moves one block at
+# a time with its riders and always stops level with a stop's floor. Each stop
+# has two powered doors (shaft side and building side, opened only by the
+# plugin while the car waits there). Right-clicking either door calls the car.
+# Coordinates are absolute. A stop's y is the floor block's y (players stand on y+1).
+lifts:
+  hasting:
+    name: "Keep Hasting lift"
+    world: luthadel
+    car:
+      from: [-87, -1, 9]        # x/z of the car; the y is ignored
+      to: [-85, -1, 11]
+      block: "minecraft:dark_oak_trapdoor[facing=east,half=top,open=false]"
+    ticks-per-block: 3
+    stops:
+      - {y: 65,  name: "Ground floor", shaft-door: [-88, 66, 10],  keep-door: [-90, 66, 10]}
+      - {y: 74,  name: "Floor 2",      shaft-door: [-88, 75, 10],  keep-door: [-90, 75, 10]}
+      - {y: 83,  name: "Floor 3",      shaft-door: [-88, 84, 10],  keep-door: [-90, 84, 10]}
+      - {y: 92,  name: "Floor 4",      shaft-door: [-88, 93, 10],  keep-door: [-90, 93, 10]}
+      - {y: 101, name: "Floor 5",      shaft-door: [-88, 102, 10], keep-door: [-90, 102, 10]}
+      - {y: 110, name: "Floor 6",      shaft-door: [-88, 111, 10], keep-door: [-90, 111, 10]}
+      - {y: 119, name: "Floor 7",      shaft-door: [-88, 120, 10], keep-door: [-90, 120, 10]}
+      - {y: 128, name: "Floor 8",      shaft-door: [-88, 129, 10], keep-door: [-90, 129, 10]}
+      - {y: 137, name: "Floor 9",      shaft-door: [-88, 138, 10], keep-door: [-90, 138, 10]}
+      - {y: 146, name: "Top floor",    shaft-door: [-88, 147, 10], keep-door: [-90, 147, 10]}

@@ -18,6 +18,7 @@ import { visibleOnlineUsernames } from "./friends.ts";
 import { shell, icon, pageHead, tiles } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
 import { plugin } from "./buildapi.ts";
+import { pluginsFor, listLifts } from "./plugins.ts";
 import { mapTool, MAP_TOOL } from "./map.ts";
 import {
   getWorldByMv, isLobby, listWorldsOwnedBy, listWorldsSharedWith,
@@ -389,6 +390,21 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, pos: vec3, mode: { type: "string", enum: ["read", "set", "add", "clear"] }, items: { type: "array", items: { type: "object" } } }, required: ["world", "pos"] },
   },
   {
+    name: "plugins",
+    description: "What each game server runs and what you and the players can do with it: Mythos (Allomancy, Lord of the Rings items, Auto-Drill, powered lifts), Windfarer crafts, QualityArmory guns, BlockShips, and more, with in-game usage and which of your tools work with each. Also lists the lifts. Check this before promising a feature.",
+    inputSchema: { type: "object", properties: { server: serverProp } },
+  },
+  {
+    name: "lift",
+    description: "Powered lifts (26 server, Mythos plugin). action 'list' (default): every lift, its stops and where its car is. 'call': send lift `id` to stop number `stop` (1 = lowest). 'create': turn a shaft you built into a working lift (needs build rights in the world): world, id (a-z0-9_-), name, car_from/car_to [x,y,z] (the car's x/z footprint, max 7x7; y ignored), optional car_block (default a top-half dark oak trapdoor) and ticks_per_block (2-20, default 3), and stops [{y, name, shaft_door:[x,y,z], keep_door:[x,y,z]}] (2-32 stops, at least 3 apart; y = the floor block, players stand on y+1). Before create: the shaft over the footprint must be air from the lowest stop's y+1 to the highest stop's y+2 (the car layer at the lowest stop may be air), and each door position (the LOWER half) must already hold a door — use iron doors, which only the lift opens. Each stop: a landing floor at y beside the shaft, the shaft-side door, and optionally a door into the building. The plugin places the car at the lowest stop, opens the doors where it waits, closes them before it moves, and stops if anything blocks the shaft. Players call it by right-clicking a stop's door; in the car, right-click opens a floor panel, jump = up one, sneak = down one. 'remove': unregister a lift you created (its blocks stay). Built-in lifts can't be replaced or removed.",
+    inputSchema: { type: "object", properties: {
+      action: { type: "string", enum: ["list", "call", "create", "remove"] },
+      id: { type: "string" }, world: { type: "string" }, name: { type: "string" }, stop: { type: "integer" },
+      car_from: vec3, car_to: vec3, car_block: { type: "string" }, ticks_per_block: { type: "integer" },
+      stops: { type: "array", items: { type: "object", properties: { y: { type: "integer" }, name: { type: "string" }, shaft_door: vec3, keep_door: vec3 }, required: ["y"] } },
+    } },
+  },
+  {
     name: "sign",
     description: "Write the text on a sign that already stands at pos (26 server only; place the sign block first with `build`, e.g. 'oak_wall_sign[facing=south]' or 'oak_sign[rotation=8]'). front/back: up to 4 lines each (plain ASCII; keep lines short, ~15 chars on a sign, ~10 on a hanging sign, or they get cut off). glowing (default true) makes the text glow; color is a dye color (default black). The sign is waxed so players can't edit it by accident (waxed:false to allow). Only where the player can build. Not covered by undo.",
     inputSchema: { type: "object", properties: { world: { type: "string" }, server: serverProp, pos: vec3, front: { type: "array", items: { type: "string" } }, back: { type: "array", items: { type: "string" } }, glowing: { type: "boolean" }, color: { type: "string" }, waxed: { type: "boolean" } }, required: ["world", "pos"] },
@@ -691,6 +707,61 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server.`);
         const mode = String(a?.mode ?? "read");
         return ok(await plugin("/container", { world: mv, pos: v3(a, "pos"), mode, items: Array.isArray(a?.items) ? a.items : undefined }, 30000, srv));
+      }
+      case "plugins": {
+        const srv = a?.server ? await resolveServer(u, a) : null;
+        const servers = srv ? [srv] : enabledServers();
+        const out: Record<string, unknown> = {};
+        for (const s2 of servers) out[serverLabel(s2)] = await pluginsFor(s2);
+        if (servers.includes("26")) out.lifts = (await listLifts()) ?? "Mythos didn't answer.";
+        return ok(out);
+      }
+      case "lift": {
+        if (!isEnabled("26")) return fail("The 26 server isn't set up.");
+        const action = String(a?.action ?? "list");
+        const id = String(a?.id ?? "").toLowerCase();
+        const lifts = await listLifts();
+        if (!lifts) return fail("The Mythos plugin didn't answer.");
+        if (action === "list") return ok(lifts);
+        if (!/^[a-z0-9_-]{1,32}$/.test(id)) return fail("id: 1-32 of a-z 0-9 _ -");
+        const cur = lifts.find((l) => l.id === id);
+        if (action === "call") {
+          if (!cur) return fail(`No lift '${id}'.`);
+          const n = Number(a?.stop);
+          if (!Number.isInteger(n) || n < 1 || n > cur.stops.length) return fail(`stop must be 1..${cur.stops.length}.`);
+          await rcon(`lift ${id} ${n}`, 5000, "26");
+          return ok(`Called '${cur.name}' to ${cur.stops[n - 1].name}.`);
+        }
+        if (action === "remove") {
+          if (!cur) return fail(`No lift '${id}'.`);
+          if (!canBuild(u, cur.world, "26")) return fail(`You don't have build rights in '${cur.world}'.`);
+          return ok(stripColor(await rcon(`lift remove ${id}`, 5000, "26")).trim());
+        }
+        if (action !== "create") return fail("action: list | call | create | remove");
+        const mv = worldArg(a);
+        if (!canBuild(u, mv, "26") || !knownWorld(mv, "26")) return fail(`You don't have build rights in '${mv}' on the 26 server.`);
+        if (cur && cur.world !== mv) return fail(`'${id}' already exists in another world.`);
+        const from = v3(a, "car_from"), to = v3(a, "car_to");
+        if (!Array.isArray(a?.stops) || a.stops.length < 2 || a.stops.length > 32) return fail("stops: 2 to 32 of {y, name, shaft_door, keep_door}.");
+        const clean = (t: unknown, d: string) => String(t ?? d).replace(/[^\x20-\x7E]/g, "").slice(0, 40) || d;
+        const stops = a.stops.map((st: any, i: number) => {
+          if (!Number.isInteger(st?.y)) throw new Error(`stops[${i}].y must be an integer.`);
+          const door = (k: string) => (st?.[k] ? v3(st, k) : undefined);
+          return { y: st.y, name: clean(st.name, `Stop ${i + 1}`), "shaft-door": door("shaft_door"), "keep-door": door("keep_door") };
+        });
+        const def: Record<string, unknown> = {
+          name: clean(a?.name, id), world: mv,
+          car: { from: [from[0], 0, from[2]], to: [to[0], 0, to[2]], block: a?.car_block ? String(a.car_block).slice(0, 120) : "minecraft:dark_oak_trapdoor[facing=east,half=top,open=false]" },
+          "ticks-per-block": Number.isInteger(a?.ticks_per_block) ? a.ticks_per_block : 3,
+          stops,
+        };
+        const b64 = Buffer.from(JSON.stringify(def)).toString("base64");
+        for (let i = 0; i < b64.length; i += 900) {
+          const r = stripColor(await rcon(`lift stage ${id} ${b64.slice(i, i + 900)}`, 5000, "26"));
+          if (!/^STAGED/.test(r.trim())) return fail(r.trim() || "The plugin didn't accept the definition.");
+        }
+        const out = stripColor(await rcon(`lift define ${id}`, 10000, "26")).trim();
+        return /^OK/.test(out) ? ok(out + " Add it to the map with `map` (kind 'building' or 'control').") : fail(out);
       }
       case "sign": {
         const mv = worldArg(a);

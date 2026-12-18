@@ -8,6 +8,7 @@ import com.mncoleman.mc.mythos.lotr.LotrCommands;
 import com.mncoleman.mc.mythos.lotr.LotrEngine;
 import com.mncoleman.mc.mythos.works.AutoDrills;
 import com.mncoleman.mc.mythos.works.DrillLogic;
+import com.mncoleman.mc.mythos.works.Lifts;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -40,6 +41,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     private BurnMenu burnMenu;
     private LotrEngine lotr;
     private AutoDrills drills;
+    private Lifts lifts;
 
     public Settings settings() { return settings; }
     public Items items() { return items; }
@@ -66,12 +68,14 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         burnMenu = new BurnMenu(this);
         lotr = new LotrEngine(this);
         drills = new AutoDrills(this);
+        lifts = new Lifts(this);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(recipes, this);
         pm.registerEvents(allomancy, this);
         pm.registerEvents(lotr, this);
         pm.registerEvents(drills, this);
+        pm.registerEvents(lifts, this);
         drills.scanLoaded();
         pm.registerEvents(this, this);
 
@@ -79,6 +83,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         bind("allomancy", ac);
         bind("burn", ac);
         bind("lotr", new LotrCommands(this));
+        bind("lift", lifts);
 
         // One task a second for burning, effects and artefacts; an 8-tick task for the steel/iron lines only.
         getServer().getScheduler().runTaskTimer(this, this::secondTick, 20L, 20L);
@@ -86,15 +91,19 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         getServer().getScheduler().runTaskTimer(this, () -> lotr.phialTick(), 4L, 4L);
         // Auto-Drills: a cheap per-tick power check over the drills in loaded chunks.
         getServer().getScheduler().runTaskTimer(this, () -> drills.tick(getServer().getCurrentTick()), 1L, 1L);
+        // Lifts: settle cars once the worlds are up, then step them every tick.
+        getServer().getScheduler().runTaskLater(this, lifts::settle, 40L);
+        getServer().getScheduler().runTaskTimer(this, () -> lifts.tick(getServer().getCurrentTick()), 41L, 1L);
 
         getLogger().info("Mythos enabled: " + items.all().size() + " items, " + recipeCount + "/" + RecipeBook.ALL.size()
             + " recipes, " + settings.metalBlocks.size() + " metal block types, allomancy worlds: "
-            + (settings.worlds.isEmpty() ? "all" : settings.worlds) + ", auto-drills loaded: " + drills.count());
+            + (settings.worlds.isEmpty() ? "all" : settings.worlds) + ", auto-drills loaded: " + drills.count() + ", lifts: " + lifts.count());
     }
 
     @Override
     public void onDisable() {
         if (lotr != null) lotr.restoreAll();
+        if (lifts != null) lifts.parkAll();
         if (recipes != null) recipes.unregisterAll();
     }
 
