@@ -340,12 +340,15 @@ public final class Lifts implements Listener, TabExecutor {
             if (l.hasCell(c.dx, c.dy + dir, c.dz)) continue;
             int x = l.x0 + c.dx, y = l.carY + dir + c.dy, z = l.z0 + c.dz;
             Material m = w.getBlockAt(x, y, z).getType();
-            if (m.isAir()) continue;
+            if (passable(m)) continue;
             if (l.chainBlock != null && m == l.chainBlock.getMaterial() && x == l.chainX && z == l.chainZ) continue;
             return false;
         }
         return true;
     }
+
+    /** Air, or an invisible light block (the Phial's follows its bearer): the car moves through it. */
+    private static boolean passable(Material m) { return m.isAir() || m == Material.LIGHT; }
 
     /** First non-clear y in the shaft for a cabin sitting at `at` (its own blocks excluded), or null. */
     private Integer shaftBlocked(Lift l, World w, int at) {
@@ -353,7 +356,7 @@ public final class Lifts implements Listener, TabExecutor {
         for (int y = bottom; y <= top; y++) for (int x = l.x0; x <= l.x1; x++) for (int z = l.z0; z <= l.z1; z++) {
             int dy = y - at;
             if (dy >= 0 && dy < l.height && l.hasCell(x - l.x0, dy, z - l.z0)) continue;
-            if (!w.getBlockAt(x, y, z).getType().isAir()) return y;
+            if (!passable(w.getBlockAt(x, y, z).getType())) return y;
         }
         return null;
     }
