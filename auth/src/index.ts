@@ -18,6 +18,7 @@ import { mountChangelog } from "./changelog.ts";
 import { mountFeedback } from "./feedback.ts";
 import { mountPacks } from "./packs.ts";
 import { mountPlugins } from "./plugins.ts";
+import { mountSkins } from "./skins.ts";
 import { mountMcp } from "./mcp.ts";
 import { mountMap, startMapRenderer, setBlueMapProbe, setBlueMapStatusProbe } from "./map.ts";
 import { mountBlueMap, startBlueMapSync, blueMapMaps, blueMapStatus } from "./bluemap.ts";
@@ -101,6 +102,7 @@ mountChangelog(app);
 mountFeedback(app);
 mountPacks(app);
 mountPlugins(app);
+mountSkins(app);
 mountMcp(app);
 mountBlueMap(app); // before mountMap: /map/:srv/:world would otherwise catch /map/3d/<file>
 mountMap(app);
