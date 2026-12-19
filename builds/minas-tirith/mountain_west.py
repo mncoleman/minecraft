@@ -20,6 +20,7 @@ from plan import mountain_h, noise, BOX, P
 X_WEST, X_EAST = -470, BOX[0] - 1          # new columns: x -470 .. -181
 Z0, Z1 = BOX[1], BOX[3]
 VILLAGE = (-480, 1760, -370, 1920)          # x0, z0, x1, z1: chests, beds, paths; keep clear
+TAPER = 60                                  # the ridge slopes to the ground within this distance of it
 
 
 def main(dry):
@@ -27,12 +28,20 @@ def main(dry):
     gy = lambda x, z: hm.get((x, z), (P, ""))[0]
 
     def top(x, z):
-        """The mountain surface here, or None where it would rise under 6 blocks above the
-        real ground (its low tail) or over the village west of the ridge."""
-        if VILLAGE[0] <= x <= VILLAGE[2] and VILLAGE[1] <= z <= VILLAGE[3]:
-            return None
+        """The mountain surface here, or None. It skips its low tail (under 6 blocks above
+        the real ground) and slopes down to the ground before the village west of the
+        ridge (0.8 up per block away from it), so neither leaves a cliff."""
         h = mountain_h(x, z)
-        return h if h is not None and h > gy(x, z) + 6 else None
+        if h is None:
+            return None
+        g = gy(x, z)
+        dx = max(VILLAGE[0] - x, 0, x - VILLAGE[2])
+        dz = max(VILLAGE[1] - z, 0, z - VILLAGE[3])
+        d = (dx * dx + dz * dz) ** 0.5
+        if d < TAPER:
+            h = min(h, int(g + 1 + 0.8 * d))
+            return h if h > g + 2 else None
+        return h if h > g + 6 else None
 
     b = mtapi.Batcher("Mindolluin west end (seal the hollow)")
     cols = blocks = 0
