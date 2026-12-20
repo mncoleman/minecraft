@@ -145,6 +145,28 @@ public final class Dragons implements Listener {
         }
     }
 
+    /** Right-click (holding anything) climbs on; sneak + right-click keeps the wolf's sit/stand. */
+    @EventHandler(ignoreCancelled = false)
+    public void onClickDragon(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        if (!(e.getRightClicked() instanceof Wolf w) || !isDragon(w)) return;
+        Player p = e.getPlayer();
+        if (p.isSneaking()) return;
+        e.setCancelled(true);
+        if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) return;
+        if (w.getOwnerUniqueId() != null && !w.getOwnerUniqueId().equals(p.getUniqueId())) {
+            p.sendActionBar(Component.text("This Shadewing only lets its rider on.", NamedTextColor.GRAY));
+            return;
+        }
+        var reg = BetterModel.registryOrNull(w.getUniqueId());
+        EntityTracker t = reg == null ? attach(w) : reg.tracker(MODEL);
+        if (t == null) return;
+        HitBox hb = t.hitbox(null, bone -> bone.name().rawName().equals("b_body"));
+        if (hb == null) return;
+        if (hb.mountController() != MountControllers.FLY) hb.mountController(MountControllers.FLY);
+        w.setSitting(false);
+        hb.mount(BukkitAdapter.adapt(p));
+    }
+
     /** Only the owner rides their dragon. */
     public void onMount(MountModelEvent e) {
         Entity src = plugin.getServer().getEntity(e.tracker().registry().uuid());
