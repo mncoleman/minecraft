@@ -90,6 +90,15 @@ public final class Dragons implements Listener {
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> hatch(p, at), 80L);
     }
 
+    /** A grown, saddled Shadewing for a player, beside them (Claude's pet tool / console). */
+    public String spawnFor(Player owner) {
+        if (BetterModel.modelOrNull(MODEL) == null) return "The dragon model isn't loaded.";
+        Location at = owner.getLocation().clone().add(owner.getLocation().getDirection().setY(0).normalize().multiply(-3));
+        at.setY(owner.getLocation().getY());
+        hatch(owner, at);
+        return "Spawned a Shadewing for " + owner.getName() + ".";
+    }
+
     private void hatch(Player owner, Location at) {
         Wolf w = (Wolf) at.getWorld().spawnEntity(at, EntityType.WOLF);
         w.setTamed(true);
@@ -112,7 +121,7 @@ public final class Dragons implements Listener {
         attach(w);
         at.getWorld().playSound(at, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.8f);
         at.getWorld().spawnParticle(Particle.END_ROD, at.clone().add(0, 1, 0), 40, 1, 1, 1, 0.05);
-        owner.sendMessage(Component.text("Your Shadewing has hatched! Right-click it to ride. Hold jump to climb, "
+        owner.sendMessage(Component.text("Your Shadewing is here! Right-click it to ride. Hold jump to climb, "
             + "look where you want to go, and press sneak on the ground to get off.", NamedTextColor.AQUA));
     }
 

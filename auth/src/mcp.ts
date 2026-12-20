@@ -418,7 +418,7 @@ const TOOLS = [
   },
   {
     name: "pet",
-    description: "Spawn tamed animals that belong to a player, next to them (26 server only; the player must be online there). type: wolf | cat | parrot | horse | donkey | mule | llama | camel | skeleton_horse | zombie_horse. Optional: name, count (1-5), sitting (wolf/cat/parrot), collar (dye color, wolf/cat), variant (wolf: pale|spotted|snowy|black|ashen|rusty|woods|chestnut|striped; cat: tabby|black|red|siamese|british_shorthair|calico|persian|ragdoll|white|jellie|all_black; parrot: red_blue|blue|green|yellow_blue|gray; llama: creamy|white|brown|gray; horse: white|creamy|chestnut|brown|black|gray|dark_brown), saddle (horse family/camel). player: whose pet it is (default: you; only the server owner may give pets to someone else).",
+    description: "Spawn tamed animals that belong to a player, next to them (26 server only; the player must be online there). type: wolf | cat | parrot | horse | donkey | mule | llama | camel | skeleton_horse | zombie_horse | shadewing (a tamed, saddled night dragon the owner can ride and fly; the other options below don't apply to it). Optional: name, count (1-5), sitting (wolf/cat/parrot), collar (dye color, wolf/cat), variant (wolf: pale|spotted|snowy|black|ashen|rusty|woods|chestnut|striped; cat: tabby|black|red|siamese|british_shorthair|calico|persian|ragdoll|white|jellie|all_black; parrot: red_blue|blue|green|yellow_blue|gray; llama: creamy|white|brown|gray; horse: white|creamy|chestnut|brown|black|gray|dark_brown), saddle (horse family/camel). player: whose pet it is (default: you; only the server owner may give pets to someone else).",
     inputSchema: { type: "object", properties: { type: { type: "string" }, name: { type: "string" }, count: { type: "integer" }, sitting: { type: "boolean" }, collar: { type: "string" }, variant: { type: "string" }, saddle: { type: "boolean" }, player: { type: "string" } }, required: ["type"] },
   },
   {
@@ -856,6 +856,16 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       }
       case "pet": {
         const type = String(a?.type ?? "").toLowerCase().replace(/^minecraft:/, "");
+        if (type === "shadewing") {                     // Mythos dragon: tamed, saddled, rideable by its owner
+          const player = String(a?.player || u.username).trim();
+          if (!new RegExp(`^${NAME}$`).test(player)) return fail("Invalid player name.");
+          if (player.toLowerCase() !== u.username.toLowerCase() && !caller.owner) return fail("Only the server owner can give pets to other players.");
+          if (!isEnabled("26")) return fail("The 26 server isn't set up.");
+          const here = (await getPresence()).find((x) => x.server === "26" && x.name.toLowerCase() === player.toLowerCase());
+          if (!here) return fail(`${player} needs to be online on the 26 server.`);
+          const out = stripColor(await rcon(`mythos dragon ${here.name}`, 10000, "26")).trim();
+          return /^Spawned/.test(out) ? ok(out + " It's tamed and saddled: right-click it to ride, hold jump to climb, look to steer.") : fail(out || "The dragon didn't spawn.");
+        }
         if (!PET_TYPES.has(type)) return fail(`type: ${[...PET_TYPES].join(" | ")}`);
         const player = String(a?.player || u.username).trim();
         if (!new RegExp(`^${NAME}$`).test(player)) return fail("Invalid player name.");

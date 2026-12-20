@@ -23,7 +23,7 @@ commands:
     usage: "/lift [lift] [stop]"
     permission: mythos.use
   mythos:
-    description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test"
+    description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test | dragon <player>"
     usage: "/mythos [selftest|reload|give|drill|help]"
     permission: mythos.admin
 permissions:
