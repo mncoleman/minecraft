@@ -24,10 +24,10 @@ services:
       - .env
 
     # --- HARD resource caps (crash isolation) -------------------------------
-    # Production: 3 of 4 cores, 6 GB of 24 GB. Keep mem_limit at least 2 GB
+    # Production: 3 of 4 cores, 10 GB of 24 GB (raised from 6 on 2026-12-20 after an OOM hang). Keep mem_limit at least 2 GB
     # more than MEMORY (the Java heap).
-    mem_limit: 6g
-    memswap_limit: 6g
+    mem_limit: 10g
+    memswap_limit: 10g
     cpus: 3.0
     # ------------------------------------------------------------------------
 
@@ -42,7 +42,7 @@ services:
       UID: "1001"
       GID: "1001"
       ENABLE_RCON: "true"
-      MEMORY: "4G"
+      MEMORY: "8G"
       USE_AIKAR_FLAGS: "true"
       # Browser clients in a background tab get throttled to one wake-up a
       # minute (Chrome, after 5 min hidden), so they answer keep-alives late
