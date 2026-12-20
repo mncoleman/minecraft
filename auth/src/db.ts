@@ -194,6 +194,22 @@ if (!columnExists("users", "email_verified")) {
   db.exec("UPDATE users SET email_verified = 1 WHERE email IS NOT NULL");
 }
 
+// feedback: where it came from ('panel' form/widget or 'claude' via the MCP
+// tool), plus admin replies (each emailed to the submitter and shown under their
+// submission on the Feedback tab).
+if (!columnExists("feedback", "source")) {
+  db.exec("ALTER TABLE feedback ADD COLUMN source TEXT NOT NULL DEFAULT 'panel'");
+}
+db.exec(`CREATE TABLE IF NOT EXISTS feedback_replies (
+  id          TEXT PRIMARY KEY,
+  feedback_id TEXT NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+  author      TEXT NOT NULL,        -- admin username at reply time
+  message     TEXT NOT NULL,
+  emailed     INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_replies ON feedback_replies(feedback_id, created_at);`);
+
 // teleport_history: store the teleport target's stable account id (when the
 // teleport was "to a player") so the displayed name resolves live and stays
 // correct after a rename, instead of being frozen into the label text.

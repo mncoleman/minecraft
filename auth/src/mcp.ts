@@ -1064,7 +1064,8 @@ export function mountMcp(app: Hono): void {
           <li>In claude.ai, open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.</li>
           <li>Paste the URL above. You'll sign in here and approve it; no token needed.</li>
           <li>Start a chat and ask Claude to build something. Hit <b>Play</b> first if you want to watch.</li>
-        </ol></div>
+        </ol>
+        <p class="hint" style="margin:.6rem 0 0">Using ChatGPT instead? Turn on <b>Developer mode</b> (Settings → Apps &amp; Connectors → Advanced), then <b>Create</b> a connector with the same URL and OAuth sign-in.</p></div>
       <h2>What Claude can do</h2>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
         <div class="card"><b>${icon("pickaxe")} Build</b><div class="hint">Scans the ground, places blocks in batches, then checks its work. Every build can be undone.</div></div>
@@ -1206,6 +1207,7 @@ function getClient(id: string): OAuthClient | null {
 const ALLOWED_CALLBACKS = new Set([
   "https://claude.ai/api/mcp/auth_callback",
   "https://claude.com/api/mcp/auth_callback",
+  "https://chatgpt.com/connector_platform_oauth_redirect", // ChatGPT custom connectors (developer mode)
 ]);
 function okRedirectUri(u: string): boolean {
   if (typeof u !== "string" || u.length > 512) return false;
@@ -1213,12 +1215,15 @@ function okRedirectUri(u: string): boolean {
     const url = new URL(u);
     if (url.hash || url.username || url.password) return false;
     if (ALLOWED_CALLBACKS.has(url.origin + url.pathname) && !url.search) return true;
+    // ChatGPT's per-connector fallback callback: https://chatgpt.com/connector/oauth/<callback id>
+    if (url.origin === "https://chatgpt.com" && /^\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/.test(url.pathname) && !url.search) return true;
     return url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   } catch { return false; }
 }
 function withParams(base: string, params: Record<string, string | undefined>): string {
   const url = new URL(base);
   for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, v);
+  url.searchParams.set("iss", config.publicBaseUrl); // RFC 9207 (ChatGPT checks it)
   return url.toString();
 }
 function issueTokens(client: OAuthClient, userId: string) {
@@ -1256,6 +1261,7 @@ function mountOAuth(app: Hono): void {
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ["mcp"],
+    authorization_response_iss_parameter_supported: true,
   });
   app.get("/.well-known/oauth-authorization-server", asMeta);
   app.get("/.well-known/oauth-authorization-server/mcp", asMeta);

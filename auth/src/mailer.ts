@@ -131,3 +131,16 @@ export function sendInvite(to: string, url: string, opts: { inviter?: string; ro
     outro: "This invite link is single-use and expires in 14 days.",
   }));
 }
+
+export function sendFeedbackReply(to: string, url: string, o: { admin: string; reply: string; original: string }): Promise<MailResult> {
+  const quote = (t: string) => esc(t).replace(/\n/g, "<br/>");
+  const orig = o.original.length > 400 ? o.original.slice(0, 399) + "…" : o.original;
+  return sendMail(to, "Reply to your Minecraft feedback", shell({
+    heading: "You got a reply to your feedback",
+    intro: `<b>${esc(o.admin)}</b> replied:</p>
+      <p style="margin:0 0 12px;padding:10px 14px;border-left:3px solid #2f6f4f;background:#f4f7f5;font-size:15px;line-height:1.55;color:#1f2329">${quote(o.reply)}</p>
+      <p style="margin:0 0 8px;font-size:13px;color:#8b95a3">You wrote: ${quote(orig)}`,
+    cta: { label: "Open the Feedback tab", url },
+    outro: "The reply also shows under your submission on the Feedback tab.",
+  }));
+}

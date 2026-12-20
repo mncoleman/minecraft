@@ -14,6 +14,7 @@ import { config } from "./config.ts";
 import { currentSession, clientIp, rateLimited } from "./session.ts";
 import { shell, esc, icon, pageHead, tiles, panel } from "./layout.ts";
 import { notifyOwner, tgEsc } from "./telegram_notify.ts";
+import { sendFeedbackReply } from "./mailer.ts";
 
 const now = () => Math.floor(Date.now() / 1000);
 const MAX_MSG = 4000;
@@ -38,7 +39,34 @@ interface FeedbackRow {
   page: string | null;
   issue_number: number | null;
   issue_url: string | null;
+  source: string;            // 'panel' (form/widget) | 'claude' (MCP tool)
   created_at: number;
+}
+
+interface ReplyRow { id: string; feedback_id: string; author: string; message: string; emailed: number; created_at: number }
+const MAX_REPLY = 4000;
+
+function allFeedback(limit = 200): FeedbackRow[] {
+  return db.query("SELECT * FROM feedback ORDER BY created_at DESC LIMIT ?").all(limit) as FeedbackRow[];
+}
+function repliesFor(ids: string[]): Map<string, ReplyRow[]> {
+  const map = new Map<string, ReplyRow[]>();
+  if (!ids.length) return map;
+  const rows = db.query(`SELECT * FROM feedback_replies WHERE feedback_id IN (${ids.map(() => "?").join(",")}) ORDER BY created_at`)
+    .all(...ids) as ReplyRow[];
+  for (const r of rows) (map.get(r.feedback_id) ?? map.set(r.feedback_id, []).get(r.feedback_id)!).push(r);
+  return map;
+}
+const sourceBadge = (src: string) => src === "claude"
+  ? `<span class="badge badge-owner" title="Sent by the player's Claude through the MCP connector">${icon("sparkles")} via Claude</span>`
+  : `<span class="badge badge-muted" title="Sent from the panel form">${icon("message")} via panel</span>`;
+const nl2br = (t: string) => esc(t).replace(/\n/g, "<br/>");
+function repliesBlock(list: ReplyRow[] | undefined, admin = false): string {
+  if (!list?.length) return "";
+  return list.map((r) => `<div style="margin:.4rem 0 0 .2rem;padding:.4rem .6rem;border-left:3px solid var(--ok, #3a8f5f);background:rgba(58,143,95,.08);border-radius:4px">
+      <div class="hint" style="margin-bottom:.15rem">${icon("message")} Reply from <b>${esc(r.author)}</b> · ${ymd(r.created_at)}${admin ? (r.emailed ? " · emailed" : " · not emailed") : ""}</div>
+      <div style="word-break:break-word">${nl2br(r.message)}</div>
+    </div>`).join("");
 }
 
 function recentForUser(userId: string, limit = 10): FeedbackRow[] {
@@ -215,6 +243,7 @@ function feedbackPage(
 ): string {
   const kind: Kind = presetKind && isKind(presetKind) ? presetKind : "general";
   const recent = recentForUser(me.sub);
+  const myReplies = repliesFor(recent.map((r) => r.id));
 
   const opt = (v: Kind) =>
     `<option value="${v}"${v === kind ? " selected" : ""}>${esc(KINDS[v].label)}</option>`;
@@ -237,6 +266,7 @@ function feedbackPage(
               <span class="${KINDS[k].badge}">${icon(KINDS[k].iconName)} ${esc(KINDS[k].label)}</span>
               <span class="hint" style="margin-left:.4rem">${ymd(r.created_at)}</span>
               <div style="margin-top:.2rem;word-break:break-word">${esc(preview)}</div>
+              ${repliesBlock(myReplies.get(r.id))}
             </span>
             <span style="flex:none;margin-left:.6rem">${right}</span>
           </div>`;
@@ -288,8 +318,54 @@ function feedbackPage(
     ${recent.length ? `<p class="hint" style="margin:-.3rem 0 .6rem">The status updates on its own as we work through them. You'll see <b>Completed</b> or <b>Couldn't do this</b> once an item is wrapped up.</p>${recentBlock}` : '<div class="empty">Nothing sent yet. Your submissions and their status show up here.</div>'}
     </div>
     </div>
+    ${me.admin ? adminBlock(statuses) : ""}
   `;
   return shell({ title: "Feedback", active: "feedback", username: me.username, admin: me.admin, body, msg, err });
+}
+
+// Admin only: every player's submissions, newest first, with a reply box.
+function adminBlock(statuses: Map<number, LiveIssue>): string {
+  const all = allFeedback();
+  const replies = repliesFor(all.map((r) => r.id));
+  const rows = all.map((r) => {
+    const k = isKind(r.kind) ? r.kind : "general";
+    const st = r.issue_number != null ? statusFor(statuses.get(r.issue_number)) ?? { label: "Open", badge: "badge" } : null;
+    const n = replies.get(r.id)?.length ?? 0;
+    return `<div class="card" id="fb-${esc(r.id)}" style="margin:.6rem 0">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:.6rem;margin:0">
+        <span style="flex:1;min-width:0">
+          <b>${esc(r.username)}</b>
+          <span class="${KINDS[k].badge}" style="margin-left:.3rem">${icon(KINDS[k].iconName)} ${esc(KINDS[k].label)}</span>
+          ${sourceBadge(r.source)}
+          <span class="hint" style="margin-left:.3rem">${ymd(r.created_at)}</span>
+        </span>
+        <span style="flex:none;display:flex;gap:.4rem;align-items:center">
+          ${st ? `<span class="${st.badge}">${esc(st.label)}</span>` : ""}
+          ${r.issue_url ? `<a class="pill" href="${esc(r.issue_url)}" target="_blank" rel="noopener">#${r.issue_number} ↗</a>` : ""}
+        </span>
+      </div>
+      <div style="margin:.4rem 0 0;word-break:break-word">${nl2br(r.message)}</div>
+      ${r.page ? `<div class="hint" style="margin-top:.2rem">Where: ${esc(r.page)}</div>` : ""}
+      ${repliesBlock(replies.get(r.id), true)}
+      <details style="margin-top:.5rem">
+        <summary class="hint" style="cursor:pointer">${n ? "Reply again" : "Reply"}</summary>
+        <form method="post" action="/feedback/${esc(r.id)}/reply" style="margin-top:.4rem">
+          <textarea name="message" required maxlength="${MAX_REPLY}" placeholder="Your reply to ${esc(r.username)}. It's emailed to them and shown under their submission." style="min-height:90px;font-family:inherit;font-size:1rem;resize:vertical;width:100%"></textarea>
+          <div class="row" style="margin:.5rem 0 0;justify-content:flex-end"><button class="btn-primary" type="submit">Send reply</button></div>
+        </form>
+      </details>
+    </div>`;
+  }).join("");
+  const claude = all.filter((r) => r.source === "claude").length;
+  return `<h2 style="margin-top:2rem">${icon("inbox")} All feedback <span class="badge badge-owner">admin</span></h2>
+    <p class="hint" style="margin:-.3rem 0 .6rem">${all.length} submission${all.length === 1 ? "" : "s"} from every player · ${all.length - claude} via panel, ${claude} via Claude. Replies are emailed to the player and shown on their Feedback tab.</p>
+    ${rows || '<div class="empty">No feedback yet.</div>'}`;
+}
+
+function sameOrigin(c: Context): boolean {
+  const o = c.req.header("origin");
+  if (!o) return true; // cookie is SameSite=Lax anyway
+  try { return new URL(o).host === new URL(config.publicBaseUrl).host || new URL(o).host === c.req.header("host"); } catch { return false; }
 }
 
 // ── routes ───────────────────────────────────────────────────────────────────
@@ -307,8 +383,8 @@ export async function submitFeedback(o: { userId: string; username: string; kind
   Promise<{ message: string; issue: { number: number; url: string } | null }> {
   const id = randomUUID();
   db.run(
-    "INSERT INTO feedback (id, user_id, username, kind, message, page, created_at) VALUES (?,?,?,?,?,?,?)",
-    [id, o.userId, o.username, o.kind, o.message, o.page, now()],
+    "INSERT INTO feedback (id, user_id, username, kind, message, page, source, created_at) VALUES (?,?,?,?,?,?,?,?)",
+    [id, o.userId, o.username, o.kind, o.message, o.page, o.viaClaude ? "claude" : "panel", now()],
   );
   // 1) File a GitHub issue (best-effort).
   const issue = await createGithubIssue(o.kind, issueTitle(o.kind, o.message), issueBody(o));
@@ -329,9 +405,12 @@ export async function submitFeedback(o: { userId: string; username: string; kind
 }
 
 /** A player's recent submissions with their live status (as the panel shows them). */
-export async function recentFeedback(userId: string, limit = 10): Promise<Array<{ kind: string; message: string; sent: string; status: string; issue: string | null }>> {
+export async function recentFeedback(userId: string, limit = 10): Promise<Array<{ kind: string; message: string; sent: string; status: string; issue: string | null; replies: Array<{ from: string; message: string; sent: string }> }>> {
   const statuses = await fetchIssueStatuses();
-  return recentForUser(userId, limit).map((r) => ({
+  const rows = recentForUser(userId, limit);
+  const reps = repliesFor(rows.map((r) => r.id));
+  return rows.map((r) => ({
+    replies: (reps.get(r.id) ?? []).map((x) => ({ from: x.author, message: x.message, sent: ymd(x.created_at) })),
     kind: isKind(r.kind) ? KINDS[r.kind].label : r.kind,
     message: r.message.length > 300 ? r.message.slice(0, 299) + "…" : r.message,
     sent: ymd(r.created_at),
@@ -346,6 +425,29 @@ export function mountFeedback(app: Hono): void {
     if (!m) return c.redirect("/login");
     const statuses = await fetchIssueStatuses();
     return c.html(feedbackPage(m, statuses, c.req.query("kind"), c.req.query("msg"), c.req.query("err")));
+  });
+
+  app.post("/feedback/:id/reply", async (c) => {
+    const m = await me(c);
+    if (!m) return c.redirect("/login");
+    if (!m.admin) return c.text("Forbidden", 403);
+    if (!sameOrigin(c)) return c.text("Bad origin", 403);
+    const id = c.req.param("id");
+    const fb = db.query("SELECT * FROM feedback WHERE id = ?").get(id) as FeedbackRow | null;
+    if (!fb) return c.redirect("/feedback?err=" + encodeURIComponent("That submission no longer exists."));
+    const form = await c.req.parseBody();
+    const message = String(form.message ?? "").trim().slice(0, MAX_REPLY);
+    if (message.length < 1) return c.redirect("/feedback?err=" + encodeURIComponent("Write a reply first.") + "#fb-" + id);
+    const rid = randomUUID();
+    db.run("INSERT INTO feedback_replies (id, feedback_id, author, message, emailed, created_at) VALUES (?,?,?,?,0,?)", [rid, id, m.username, message, now()]);
+    const u = db.query("SELECT email, email_verified FROM users WHERE id = ?").get(fb.user_id) as { email: string | null; email_verified: number } | null;
+    let note = "Reply saved.";
+    if (u?.email && u.email_verified) {
+      const r = await sendFeedbackReply(u.email, `${config.publicBaseUrl}/feedback`, { admin: m.username, reply: message, original: fb.message });
+      if (r.ok) { db.run("UPDATE feedback_replies SET emailed = 1 WHERE id = ?", [rid]); note = `Reply sent to ${fb.username} by email and shown on their Feedback tab.`; }
+      else note = `Reply saved and shown on ${fb.username}'s Feedback tab, but the email failed (${r.error ?? "unknown error"}).`;
+    } else note = `Reply saved and shown on ${fb.username}'s Feedback tab. They have no confirmed email, so nothing was emailed.`;
+    return c.redirect("/feedback?msg=" + encodeURIComponent(note) + "#fb-" + id);
   });
 
   app.post("/feedback", async (c) => {
