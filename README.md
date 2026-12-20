@@ -482,7 +482,7 @@ Back up these items regularly:
 | Telegram login | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`. Set the bot domain with @BotFather. |
 | Owner notifications | `TELEGRAM_NOTIFY_BOT_TOKEN`, `TELEGRAM_NOTIFY_CHAT_ID`. Use a second bot. |
 | Feedback to GitHub issues | `GITHUB_ISSUES_TOKEN`, `GITHUB_REPO`. Make the labels `panel-feedback`, `feedback`, `enhancement`, `bug`, `complete`, `could-not-fulfil`, `in-progress`. |
-| Claude MCP connector | Endpoint `https://<panel host>/mcp`. Players make a token at `/claude`. |
+| AI MCP connector (Claude, ChatGPT) | Endpoint `https://<panel host>/mcp`. Setup and tokens at `/ai` (`/claude` redirects). |
 | 3D map | BlueMap. Turn on the map for each world in the panel. mc-auth writes `plugins/BlueMap/maps/<world>.conf`. The Map tab shows render progress for both views: the top-down renderer's queue, and BlueMap's state, which mc-auth reads over RCON (`bluemap`, `bluemap maps`). *Clean view* hides the panel and shows only BlueMap's own controls. |
 
 To update the gun icons after a change to the gun pack, see "Guns" in

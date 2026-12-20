@@ -213,7 +213,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       eyebrow: "Command center",
       title: `Hi, ${esc(me.username)}`,
       sub: multi ? "Pick a server and hit Play. Your worlds and Claude are one key away." : "Hit Play to jump in. Your worlds and Claude are one key away.",
-      actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/claude">${icon("sparkles")} Claude</a>`,
+      actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/ai">${icon("sparkles")} AI</a>`,
     })}
     ${tiles([
       // One online tile: everyone in the game (you included), names of the others underneath.
@@ -231,7 +231,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
           <li><b>What's a world?</b> ${WORLD_EXPLAINER}</li>
           <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
           <li>Use <a href="/worlds">Worlds</a> to <b>Hop in</b> to a world or <b>Join</b> anyone who's online.</li>
-          <li>Want help building? Connect <a href="/claude">Claude</a> and ask for a castle, a cart line, anything.</li>
+          <li>Want help building? Connect an AI (<a href="/ai">Claude or ChatGPT</a>) and ask for a castle, a cart line, anything.</li>
         </ol><p class="hint" style="margin:.7rem 0 0">New here? Read the <a href="/help">guide →</a></p>`)}
       </div>
       <div>${panel(`${icon("megaphone")} What's new`, feedHtml(), `<span class="hint" style="font-size:.78rem">${CHANGELOG.length} updates</span>`)}</div>

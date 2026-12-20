@@ -960,7 +960,7 @@ export function mountMcp(app: Hono): void {
     const caller = callerFromBearer(c);
     if (!caller) {
       c.header("WWW-Authenticate", `Bearer realm="minecraft.mncoleman.com", error="invalid_token", resource_metadata="${config.publicBaseUrl}/.well-known/oauth-protected-resource"`);
-      return c.json({ error: "Unauthorized — create a token at /claude, or connect through claude.ai." }, 401);
+      return c.json({ error: "Unauthorized — create a token at /ai, or connect Claude or ChatGPT (see /ai)." }, 401);
     }
     let body: any;
     try { body = await c.req.json(); } catch { return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400); }
@@ -1045,42 +1045,53 @@ export function mountMcp(app: Hono): void {
     const body = `
       ${pageHead({
         eyebrow: "Build with AI",
-        title: `${icon("sparkles")} Claude`,
-        sub: `Ask for things like <i>"an underground cart line from the village to the castle"</i>. Claude plans it, shows you a preview, builds it, checks it, and can undo it. It acts as <b>you</b>: same worlds, same rights, on both servers.`,
+        title: `${icon("sparkles")} AI`,
+        sub: `Connect an AI assistant like <b>Claude</b> or <b>ChatGPT</b> and ask for things like <i>"an underground cart line from the village to the castle"</i>. It plans it, shows you a preview, builds it, checks it, and can undo it. It acts as <b>you</b>: same worlds, same rights, on both servers.`,
       })}
       ${tiles([
         { k: "Connected apps", v: conns.length, f: conns.length ? esc(conns[0].name) : "none yet", tone: conns.length ? "18" : undefined, icon: "link" },
-        { k: "Tokens", v: rows.length, f: "for Claude Code", icon: "key" },
-        { k: "Builds by Claude", v: jobs, f: "for you, all time", tone: "26", icon: "pickaxe" },
+        { k: "Tokens", v: rows.length, f: "for Claude Code and other tools", icon: "key" },
+        { k: "Builds by AI", v: jobs, f: "for you, all time", tone: "26", icon: "pickaxe" },
         { k: "Console commands", v: owner ? "On" : "Owner only", sm: true, f: owner ? "you're the server owner" : "raw commands stay with the owner", tone: "acc", icon: "terminal" },
       ])}
       <div class="cols">
       <div>
-      <h2>Connect with claude.ai <span class="badge badge-ok">recommended</span></h2>
+      <h2>Connect your AI</h2>
       <div class="card">
-        <p style="margin:0 0 .5rem">Copy this URL:</p>
+        <p style="margin:0 0 .5rem">Every assistant uses the same server URL:</p>
         <div class="codeblock" style="font-size:1.05rem"><code>${esc(url)}</code></div>
-        <ol style="margin:.6rem 0 0;padding-left:1.2rem;line-height:1.7">
-          <li>In claude.ai, open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.</li>
-          <li>Paste the URL above. You'll sign in here and approve it; no token needed.</li>
-          <li>Start a chat and ask Claude to build something. Hit <b>Play</b> first if you want to watch.</li>
-        </ol>
-        <p class="hint" style="margin:.6rem 0 0">Using ChatGPT instead? Turn on <b>Developer mode</b> (Settings → Apps &amp; Connectors → Advanced), then <b>Create</b> a connector with the same URL and OAuth sign-in.</p></div>
-      <h2>What Claude can do</h2>
+        <p class="hint" style="margin:.4rem 0 0">You'll sign in here and approve it. No token needed. Opening the URL in a browser shows an error; that's normal.</p>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
+        <div class="card"><b>Claude</b> <span class="badge badge-ok">recommended</span>
+          <ol style="margin:.4rem 0 0;padding-left:1.2rem;line-height:1.7">
+            <li>In claude.ai, open <b>Settings → Connectors</b>.</li>
+            <li>Choose <b>Add custom connector</b> and paste the URL.</li>
+            <li>Start a chat and ask it to build something.</li>
+          </ol></div>
+        <div class="card"><b>ChatGPT</b>
+          <ol style="margin:.4rem 0 0;padding-left:1.2rem;line-height:1.7">
+            <li>Open <b>Settings → Apps &amp; Connectors → Advanced</b> and turn on <b>Developer mode</b>.</li>
+            <li><b>Create</b> a connector, paste the URL, choose <b>OAuth</b>.</li>
+            <li>In a chat, pick the connector and ask it to build.</li>
+          </ol></div>
+      </div>
+      <p class="hint">Hit <b>Play</b> first if you want to watch it build.</p>
+      <h2>What your AI can do</h2>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
         <div class="card"><b>${icon("pickaxe")} Build</b><div class="hint">Scans the ground, places blocks in batches, then checks its work. Every build can be undone.</div></div>
         <div class="card"><b>${icon("map")} Cart lines</b><div class="hint">Plans whole rail lines with tunnels, bridges, powered rails and stations.</div></div>
-        <div class="card"><b>${icon("message")} Chat in game</b><div class="hint">Shows up as a player called Claude with a gold helmet and talks to you in chat.</div></div>
+        <div class="card"><b>${icon("message")} Chat in game</b><div class="hint">Shows up as a helper player with a gold helmet and talks to you in chat.</div></div>
         <div class="card"><b>${icon("globe")} Worlds</b><div class="hint">Creates worlds, hops you around and saves places.</div></div>
       </div>
       </div>
       <div>
       <h2>Connected apps</h2>
       ${conns.length ? conns.map((r) => `<div class="world"><div class="row" style="justify-content:space-between;margin:0">
-        <span><b>${esc(r.name)}</b> <span class="hint">connected via claude.ai · last used ${when(r.last_used_at)} · until ${when(r.expires_at)} unless used</span></span>
-        <form method="post" action="/claude/oauth/${esc(r.token_hash)}/revoke" style="margin:0"><button class="btn-danger">Disconnect</button></form>
+        <span><b>${esc(r.name)}</b> <span class="hint">last used ${when(r.last_used_at)} · until ${when(r.expires_at)} unless used</span></span>
+        <form method="post" action="/ai/oauth/${esc(r.token_hash)}/revoke" style="margin:0"><button class="btn-danger">Disconnect</button></form>
       </div></div>`).join("") : '<div class="empty">No apps connected yet.</div>'}
-      <details style="margin-top:1.5rem"${fresh || rows.length ? " open" : ""}><summary class="hint" style="cursor:pointer">Other ways to connect: Claude Code (token), live chat feed</summary>
+      <details style="margin-top:1.5rem"${fresh || rows.length ? " open" : ""}><summary class="hint" style="cursor:pointer">Other ways to connect: Claude Code or other MCP tools (token), live chat feed</summary>
       <div class="card"><p style="margin:0 0 .4rem"><b>Claude Code setup (once per computer)</b></p>
         <ol style="margin:0;padding-left:1.2rem;line-height:1.7">
           <li>Create a token below and copy the setup command it shows.</li>
@@ -1089,14 +1100,14 @@ export function mountMcp(app: Hono): void {
         </ol>
         <p class="hint" style="margin:.6rem 0 .3rem">Claude can read game chat (<code>read_chat</code>) and follow it live. To watch it yourself in a terminal (after setup):</p>
         <div class="codeblock"><code>${esc(LIVE_CMD)}</code></div>
-        <p class="hint" style="margin:.5rem 0 0">Turn the in-game Claude avatar off with <code>/claude avatar off</code>.</p></div>
+        <p class="hint" style="margin:.5rem 0 0">Turn the in-game helper avatar off with <code>/claude avatar off</code>.</p></div>
       ${fresh ? `<div class="card"><p style="margin:0 0 .5rem"><b>Your new token — copy it now, it won't be shown again:</b></p>
         <div class="codeblock"><code>${esc(fresh)}</code></div>
         <p class="hint" style="margin:0 0 .3rem">Add it to Claude Code (terminal or the desktop app's Code tab):</p>
         <div class="codeblock"><code>claude mcp add --scope user --transport http minecraft ${esc(url)} --header "Authorization: Bearer ${esc(fresh)}"</code></div>
         </div>` : ""}
       <div class="card">
-        <form method="post" action="/claude/token" class="row" style="margin:0">
+        <form method="post" action="/ai/token" class="row" style="margin:0">
           <input name="label" placeholder="label, e.g. macbook" maxlength="40" required/>
           <button>Create token</button>
         </form>
@@ -1104,12 +1115,12 @@ export function mountMcp(app: Hono): void {
       <h2>Your tokens</h2>
       ${rows.length ? rows.map((r) => `<div class="world"><div class="row" style="justify-content:space-between;margin:0">
         <span><b>${esc(r.label)}</b> <span class="hint">created ${when(r.created_at)} · last used ${when(r.last_used_at)}</span></span>
-        <form method="post" action="/claude/token/${r.id}/revoke" style="margin:0"><button class="btn-danger">Revoke</button></form>
+        <form method="post" action="/ai/token/${r.id}/revoke" style="margin:0"><button class="btn-danger">Revoke</button></form>
       </div></div>`).join("") : '<div class="empty">No tokens yet.</div>'}
       </details>
       </div>
       </div>`;
-    return shell({ title: "Claude", active: "claude", username: s.username, admin: !!s.admin, body, msg });
+    return shell({ title: "AI", active: "ai", username: s.username, admin: !!s.admin, body, msg });
   };
   const playerSession = async (c: Context) => {
     if (c.req.method === "POST") {
@@ -1120,41 +1131,43 @@ export function mountMcp(app: Hono): void {
     return await currentSession(c);
   };
 
-  app.get("/admin/claude", (c) => c.redirect("/claude"));
-  app.get("/claude", async (c) => {
+  app.get("/admin/claude", (c) => c.redirect("/ai"));
+  app.get("/claude", (c) => c.redirect("/ai" + (c.req.url.includes("?") ? c.req.url.slice(c.req.url.indexOf("?")) : ""), 301));
+  app.get("/ai", async (c) => {
     const s = await playerSession(c); if (!s) return c.redirect("/login");
     return c.html(page(s, undefined, c.req.query("msg")));
   });
-  app.post("/claude/token", async (c) => {
+  app.post("/ai/token", async (c) => {
     const s = await playerSession(c); if (!s) return c.redirect("/login");
     const form = await c.req.parseBody();
     const label = String(form.label ?? "").trim().slice(0, 40) || "token";
     const n = (db.query("SELECT COUNT(*) AS n FROM mcp_tokens WHERE user_id = ? AND expires_at IS NULL").get(s.sub) as { n: number }).n;
-    if (n >= 10) return c.redirect("/claude?msg=" + encodeURIComponent("You have 10 tokens; revoke one first."));
+    if (n >= 10) return c.redirect("/ai?msg=" + encodeURIComponent("You have 10 tokens; revoke one first."));
     const raw = "mcb_" + randomBytes(24).toString("base64url");
     db.run("INSERT INTO mcp_tokens (id, user_id, token_hash, label, created_at) VALUES (?,?,?,?,?)", [randomUUID(), s.sub, sha256(raw), label, now()]);
     c.header("Cache-Control", "no-store");
     return c.html(page(s, raw));
   });
-  app.post("/claude/token/:id/revoke", async (c) => {
+  app.post("/ai/token/:id/revoke", async (c) => {
     const s = await playerSession(c); if (!s) return c.redirect("/login");
     // An OAuth access token also takes its refresh token with it, so the
     // connector can't silently mint a new one; it has to be re-authorized.
     db.run("DELETE FROM oauth_refresh WHERE access_id = ? AND user_id = ?", [c.req.param("id"), s.sub]);
     db.run("DELETE FROM mcp_tokens WHERE id = ? AND user_id = ?", [c.req.param("id"), s.sub]);
-    return c.redirect("/claude?msg=" + encodeURIComponent("Token revoked."));
+    return c.redirect("/ai?msg=" + encodeURIComponent("Token revoked."));
   });
 
-  app.post("/claude/oauth/:hash/revoke", async (c) => {
+  app.post("/ai/oauth/:hash/revoke", async (c) => {
     const s = await playerSession(c); if (!s) return c.redirect("/login");
     const row = db.query("SELECT access_id FROM oauth_refresh WHERE token_hash = ? AND user_id = ?").get(c.req.param("hash"), s.sub) as { access_id: string | null } | null;
     if (row?.access_id) db.run("DELETE FROM mcp_tokens WHERE id = ? AND user_id = ?", [row.access_id, s.sub]);
     db.run("DELETE FROM oauth_refresh WHERE token_hash = ? AND user_id = ?", [c.req.param("hash"), s.sub]);
-    return c.redirect("/claude?msg=" + encodeURIComponent("App disconnected."));
+    return c.redirect("/ai?msg=" + encodeURIComponent("App disconnected."));
   });
   // Old /admin/claude/* form targets (open tabs, bookmarks) keep working.
   for (const p of ["/token", "/token/:id/revoke", "/oauth/:hash/revoke"]) {
-    app.post("/admin/claude" + p, (c) => c.redirect("/claude" + c.req.path.slice("/admin/claude".length), 307));
+    app.post("/admin/claude" + p, (c) => c.redirect("/ai" + c.req.path.slice("/admin/claude".length), 307));
+    app.post("/claude" + p, (c) => c.redirect("/ai" + c.req.path.slice("/claude".length), 307));
   }
 
   mountOAuth(app);
@@ -1235,7 +1248,7 @@ function issueTokens(client: OAuthClient, userId: string) {
   const refresh = "mcr_" + randomBytes(32).toString("base64url");
   const accessId = randomUUID();
   db.run("INSERT INTO mcp_tokens (id, user_id, token_hash, label, created_at, expires_at) VALUES (?,?,?,?,?,?)",
-    [accessId, userId, sha256(access), ("claude.ai: " + client.name).slice(0, 40), t, t + ACCESS_TTL]);
+    [accessId, userId, sha256(access), client.name.slice(0, 40), t, t + ACCESS_TTL]);
   db.run("INSERT INTO oauth_refresh (token_hash, client_id, user_id, access_id, expires_at) VALUES (?,?,?,?,?)",
     [sha256(refresh), client.client_id, userId, accessId, t + REFRESH_TTL]);
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: "mcp" };
@@ -1345,7 +1358,7 @@ function mountOAuth(app: Hono): void {
     c.header("Cache-Control", "no-store");
     c.header("X-Frame-Options", "DENY");
     c.header("Content-Security-Policy", "frame-ancestors 'none'");
-    return c.html(shell({ title: "Connect " + r.client.name, active: "claude", username: s.username, admin: !!s.admin, body }));
+    return c.html(shell({ title: "Connect " + r.client.name, active: "ai", username: s.username, admin: !!s.admin, body }));
   });
 
   app.post("/oauth/authorize", async (c) => {

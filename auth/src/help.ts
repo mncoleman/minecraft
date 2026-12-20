@@ -92,7 +92,7 @@ function page(username: string, isAdmin: boolean): string {
         ? `Server address, only if the game ever asks: <code>wss://minecraft.mncoleman.com</code> for 1.8, <code>wss://play.minecraft.mncoleman.com/26</code> for 26.`
         : `Server address, only if the game ever asks: <code>wss://play.minecraft.mncoleman.com/26</code>. ${WORLD_EXPLAINER}`,
     })}
-    <div class="stats">${[["Y", "Play", "/"], ["W", "Worlds", "/worlds"], ["C", "Claude", "/claude"], ["B", "Feedback", "/feedback"], ["P", "Profile", "/profile"]]
+    <div class="stats">${[["Y", "Play", "/"], ["W", "Worlds", "/worlds"], ["A", "AI", "/ai"], ["B", "Feedback", "/feedback"], ["P", "Profile", "/profile"]]
       .map(([k, l, h]) => `<a class="tile" href="${h}" style="color:inherit"><div class="k">Shortcut</div><div class="v">${k}</div><div class="f">${l}</div></a>`).join("")}</div>
 
     <h2>Welcome: how this server works</h2>

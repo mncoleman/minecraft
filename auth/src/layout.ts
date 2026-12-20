@@ -481,7 +481,7 @@ export function shell(o: ShellOpts): string {
     `<a class="tab${o.active === id ? " active" : ""}" href="${href}"${o.active === id ? ' aria-current="page"' : ""}${key ? ` title="Shortcut: ${key}"` : ""}>${icon(ic)}<span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</a>`;
   // Pulsing dot on the Friends tab when the viewer has pending incoming requests.
   // Single-key nav shortcuts (ignored while typing). 'a' only for admins.
-  const navKeys: Record<string, string> = { w: "/worlds", m: "/map", t: "/command", c: "/claude", g: "/help", b: "/feedback", p: "/profile", y: "/", k: "/packs", l: "/plugins", s: "/skins" };
+  const navKeys: Record<string, string> = { w: "/worlds", m: "/map", t: "/command", a: "/ai", g: "/help", b: "/feedback", p: "/profile", y: "/", k: "/packs", l: "/plugins", s: "/skins" };
   if (o.admin) navKeys.a = "/admin";
   Object.assign(navKeys, o.keys || {});
   return `<!doctype html><html lang="en"><head>
@@ -497,7 +497,7 @@ export function shell(o: ShellOpts): string {
     ${tab("worlds", "/worlds", "Worlds", "globe", "W")}
     ${tab("map", "/map", "Map", "map", "M")}
     ${tab("command", "/command", "Command", "terminal", "T")}
-    ${tab("claude", "/claude", "Claude", "sparkles", "C")}
+    ${tab("ai", "/ai", "AI", "sparkles", "A")}
     ${tab("packs", "/packs", "Packs", "activity", "K")}
     ${tab("skins", "/skins", "Skins", "user", "S")}
     ${tab("plugins", "/plugins", "Plugins", "server", "L")}
