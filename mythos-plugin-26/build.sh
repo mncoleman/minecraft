@@ -11,6 +11,12 @@ cd "$(dirname "$0")"
 
 OUT="../server26/data/plugins"
 
+# Compile against the BetterModel jar the server runs (Shadewing's dragon model).
+mkdir -p lib
+BM=$(ls "$OUT"/bettermodel-*.jar 2>/dev/null | head -1 || true)
+[ -n "$BM" ] && cp "$BM" lib/bettermodel.jar
+[ -f lib/bettermodel.jar ] || { echo "Put the BetterModel jar in $OUT first"; exit 1; }
+
 M2="$HOME/.m2-mc26"
 mkdir -p "$M2"
 docker run --rm -v "$PWD":/work -w /work -v "$M2":/root/.m2 \

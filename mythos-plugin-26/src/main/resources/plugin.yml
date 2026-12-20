@@ -4,6 +4,7 @@ author: mncoleman
 description: Mistborn Allomancy and Lord of the Rings artefacts, server-side only (vanilla client). Paper 26.3.
 main: com.mncoleman.mc.mythos.MythosPlugin
 api-version: '26.3'
+softdepend: [BetterModel]
 commands:
   allomancy:
     description: "Allomancy help and admin: /allomancy help | metals | recipes | status | grant | revoke | give | fill"

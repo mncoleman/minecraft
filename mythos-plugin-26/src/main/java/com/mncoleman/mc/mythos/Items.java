@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  * their PersistentDataContainer with {@code mythos:item = <id>}.
  */
 public final class Items {
-    public enum Domain { ALLOMANCY, LOTR, WORKS }
+    public enum Domain { ALLOMANCY, LOTR, WORKS, BEASTS }
 
     public record Def(String id, Domain domain, String summary, Supplier<ItemStack> factory) {}
 
@@ -283,6 +283,11 @@ public final class Items {
     // ------------------------------------------------------------------ works
 
     private void registerWorks() {
+        def("shadewing_egg", Domain.BEASTS, "Hatch your own Shadewing: a night dragon you can saddle and fly.", () -> {
+            ItemStack it = base(Material.SNIFFER_EGG, "shadewing_egg", named("Shadewing Egg", 0x46E6CD), ItemRarity.EPIC,
+                List.of("A cool, dark egg that hums faintly.", "Right-click the ground to hatch it.", "The dragon will be yours alone."), null);
+            return edit(it, m -> { m.setEnchantmentGlintOverride(true); m.setMaxStackSize(1); });
+        });
         def("auto_drill", Domain.WORKS, "Mines the stone in front of it on redstone; drops go to a chest/hopper behind or below.", () -> {
             ItemStack it = base(Material.DISPENSER, "auto_drill", named("Auto-Drill", 0xD9A441), ItemRarity.UNCOMMON,
                 List.of("Place it facing a cobblestone or basalt generator.",

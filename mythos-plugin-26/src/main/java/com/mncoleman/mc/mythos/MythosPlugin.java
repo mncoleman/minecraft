@@ -42,6 +42,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     private LotrEngine lotr;
     private AutoDrills drills;
     private Lifts lifts;
+    private com.mncoleman.mc.mythos.beasts.Dragons dragons;
 
     public Settings settings() { return settings; }
     public Items items() { return items; }
@@ -76,6 +77,12 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(lotr, this);
         pm.registerEvents(drills, this);
         pm.registerEvents(lifts, this);
+        if (getServer().getPluginManager().isPluginEnabled("BetterModel")) {      // Shadewing needs BetterModel's models
+            dragons = new com.mncoleman.mc.mythos.beasts.Dragons(this);
+            pm.registerEvents(dragons, this);
+            kr.toxicity.model.api.bukkit.BetterModelBukkit.platform().eventBus().subscribe(this, kr.toxicity.model.api.event.MountModelEvent.class, dragons::onMount);
+            getServer().getScheduler().runTaskTimer(this, () -> dragons.tick(), 20L, 4L);
+        } else getLogger().warning("BetterModel isn't installed: no dragons.");
         drills.scanLoaded();
         pm.registerEvents(this, this);
 

@@ -31,6 +31,15 @@
       <scope>provided</scope>
     </dependency>
     <dependency>
+      <!-- BetterModel (Shadewing's model + riding). Compiled against the plugin jar the server runs;
+           build.sh copies it into lib/ (gitignored). -->
+      <groupId>io.github.toxicity188</groupId>
+      <artifactId>bettermodel</artifactId>
+      <version>3.9.0-SNAPSHOT-564</version>
+      <scope>system</scope>
+      <systemPath>${project.basedir}/lib/bettermodel.jar</systemPath>
+    </dependency>
+    <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
       <version>5.11.4</version>

@@ -63,15 +63,16 @@ services:
       VIEW_DISTANCE: "16"
       SIMULATION_DISTANCE: "4"
       SYNC_CHUNK_WRITES: "false"
-      # Gun pack. The server sends it with its SHA-1, so the client keeps it in
-      # cache. Change the URL to your panel host. Change the SHA-1 if
-      # clients/26/packs/qualityarmory.zip changes.
-      RESOURCE_PACK: "https://minecraft.mncoleman.com/26/packs/qualityarmory.zip"
-      RESOURCE_PACK_SHA1: "3a2d248860719674412cf60ae0f2a30de60ddd57"
+      # Server pack: QualityArmory guns + BetterModel models (Shadewing), merged by
+      # server26/scripts/merge-packs.py into clients/26/packs/server-pack.zip. The
+      # server sends it with its SHA-1 so the client caches it: re-run the merge
+      # and paste the SHA-1 it prints whenever either pack changes.
+      RESOURCE_PACK: "https://minecraft.mncoleman.com/26/packs/server-pack.zip"
+      RESOURCE_PACK_SHA1: "5fb4e1e2d71d0b995619057f4dc153416abc085a"
       # Optional (owner's call, 2026-12-04): a player who says No still joins,
       # but sees guns as crossbows.
       RESOURCE_PACK_ENFORCE: "FALSE"
-      RESOURCE_PACK_PROMPT: '{"text":"Optional gun pack: click Yes so weapons look right."}'
+      RESOURCE_PACK_PROMPT: '{"text":"Optional pack: click Yes so guns and creatures look right."}'
       TZ: "UTC"
 
     volumes:
