@@ -119,7 +119,9 @@ const MYTHOS: Item[] = [
     ["elven_bow", "Elven Bow", "Power III, Infinity, unbreakable"], ["athelas", "Athelas", "Heals and cleanses"],
   ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[2], tags: [], stat: d })),
   { name: "mythos:shadewing_egg", label: "Shadewing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable"],
-    stat: "Right-click the ground to hatch your own night dragon. Saddled and yours: right-click to ride, jump to climb, look to steer." },
+    stat: "Hatch your own night dragon (right-click the ground). Right-click to ride, jump climbs, look steers, left-click shoots fireballs. Sneak on the ground to get off." },
+  { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable", "Fire"],
+    stat: "Hatch your own red fire dragon. Rides like the Shadewing; left-click breathes fire. Sneak on the ground to get off." },
 ];
 const mythosMax = (name: string) => (/vial_|coin/.test(name) && !/atium/.test(name) ? 16 : 1);
 

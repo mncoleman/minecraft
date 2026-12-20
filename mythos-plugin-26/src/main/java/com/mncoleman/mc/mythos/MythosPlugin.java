@@ -171,9 +171,10 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             case "drill" -> drillCommand(s, a);
             case "dragon" -> {
                 Player target = a.length >= 2 ? getServer().getPlayerExact(a[1]) : (s instanceof Player pl ? pl : null);
+                var kind = com.mncoleman.mc.mythos.beasts.Dragons.Kind.of(a.length >= 3 ? a[2] : "shadewing");
                 if (dragons == null) s.sendMessage(Component.text("Dragons need BetterModel.", NamedTextColor.RED));
-                else if (target == null) s.sendMessage(Component.text("Usage: /mythos dragon <online player>", NamedTextColor.RED));
-                else s.sendMessage(Component.text(dragons.spawnFor(target), NamedTextColor.GREEN));
+                else if (target == null || kind == null) s.sendMessage(Component.text("Usage: /mythos dragon <online player> [shadewing|emberwing]", NamedTextColor.RED));
+                else s.sendMessage(Component.text(dragons.spawnFor(target, kind), NamedTextColor.GREEN));
             }
             default -> help(s);
         }

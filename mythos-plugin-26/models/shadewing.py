@@ -19,12 +19,20 @@ RNG = random.Random(7)
 U = lambda: str(uuid.UUID(int=RNG.getrandbits(128)))
 
 # --- texture: 64x64 swatches with a scale pattern -----------------------------------
+# `python3 models/shadewing.py emberwing` builds the red fire dragon from the same body.
+import sys
+NAME = sys.argv[1] if len(sys.argv) > 1 else "shadewing"
 SW = {  # name: (x, y, base colour)
     "hide": (0, 0, (44, 52, 70)), "belly": (8, 0, (78, 90, 108)), "membrane": (16, 0, (36, 42, 60)),
     "eye": (24, 0, (70, 230, 205)), "horn": (32, 0, (28, 32, 44)), "saddle": (40, 0, (110, 72, 40)),
     "claw": (48, 0, (190, 190, 180)), "mouth": (56, 0, (120, 40, 50)), "fin": (0, 8, (52, 64, 86)),
     "strap": (8, 8, (70, 46, 26)), "spine": (16, 8, (30, 36, 50)),
 }
+if NAME == "emberwing":  # crimson hide, amber belly, bone horns, gold eyes
+    for k, c in {"hide": (140, 34, 26), "belly": (214, 138, 58), "membrane": (110, 26, 22), "eye": (255, 204, 40),
+                 "horn": (222, 204, 166), "fin": (196, 72, 30), "spine": (90, 20, 16), "mouth": (255, 120, 30),
+                 "saddle": (60, 40, 30)}.items():
+        SW[k] = SW[k][:2] + (c,)
 tex = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
 for name, (sx, sy, c) in SW.items():
     for i in range(8):
@@ -230,14 +238,14 @@ animations = [
 
 model = {
     "meta": {"format_version": "4.10", "model_format": "free", "box_uv": False},
-    "name": "shadewing", "model_identifier": "shadewing", "visible_box": [4, 3, 1],
+    "name": NAME, "model_identifier": NAME, "visible_box": [4, 3, 1],
     "resolution": {"width": 64, "height": 64},
     "elements": elements, "outliner": outliner,
-    "textures": [{"name": "shadewing.png", "id": "0", "uuid": U(), "width": 64, "height": 64, "uv_width": 64, "uv_height": 64,
+    "textures": [{"name": NAME + ".png", "id": "0", "uuid": U(), "width": 64, "height": 64, "uv_width": 64, "uv_height": 64,
                   "render_mode": "default", "frame_time": 1, "frame_interpolate": False, "source": TEX_SRC}],
     "animations": animations,
 }
-json.dump(model, open(os.path.join(OUT, "shadewing.bbmodel"), "w"))
+json.dump(model, open(os.path.join(OUT, NAME + ".bbmodel"), "w"))
 
 # --- preview: top and side silhouettes of the rest pose, for a sanity check ----------------
 def boxes(node, acc):
@@ -255,5 +263,5 @@ for e in boxes(body, []):
     f, t = e["from"], e["to"]
     d.rectangle([(55 + f[0]) * S, (75 + f[2] - 30) * S, (55 + t[0]) * S, (75 + t[2] - 30) * S], fill=col)          # top view (x, z)
     d.rectangle([(110 + 50 + f[2]) * S, (70 - t[1]) * S, (110 + 50 + t[2]) * S, (70 - f[1]) * S], fill=col)       # side view (z, y)
-img.save(os.path.join(OUT, "shadewing_preview.png"))
+img.save(os.path.join(OUT, NAME + "_preview.png"))
 print(len(elements), "cubes,", len(animations), "animations")

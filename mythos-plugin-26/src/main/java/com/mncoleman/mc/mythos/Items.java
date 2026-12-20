@@ -288,6 +288,11 @@ public final class Items {
                 List.of("A cool, dark egg that hums faintly.", "Right-click the ground to hatch it.", "The dragon will be yours alone."), null);
             return edit(it, m -> { m.setEnchantmentGlintOverride(true); m.setMaxStackSize(1); });
         });
+        def("emberwing_egg", Domain.BEASTS, "Hatch your own Emberwing: a red fire-breathing dragon you can saddle and fly.", () -> {
+            ItemStack it = base(Material.SNIFFER_EGG, "emberwing_egg", named("Emberwing Egg", 0xFF6A2B), ItemRarity.EPIC,
+                List.of("A hot, cracked egg that glows like coals.", "Right-click the ground to hatch it.", "The dragon will be yours alone."), null);
+            return edit(it, m -> { m.setEnchantmentGlintOverride(true); m.setMaxStackSize(1); });
+        });
         def("auto_drill", Domain.WORKS, "Mines the stone in front of it on redstone; drops go to a chest/hopper behind or below.", () -> {
             ItemStack it = base(Material.DISPENSER, "auto_drill", named("Auto-Drill", 0xD9A441), ItemRarity.UNCOMMON,
                 List.of("Place it facing a cobblestone or basalt generator.",
