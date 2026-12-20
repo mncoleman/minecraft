@@ -26,7 +26,7 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
   "26": [
     {
       name: "Mythos", title: "Mythos", kind: "gameplay",
-      summary: "Our own plugin: Mistborn Allomancy, Lord of the Rings artefacts, the Auto-Drill and powered lifts.",
+      summary: "Our own plugin: Mistborn Allomancy, Lord of the Rings artefacts, the Auto-Drill, powered lifts and Shadewing dragons.",
       players: [
         "Allomancy: press Become Mistborn on the Packs page, drink metal vials, then /burn to pick a metal. Steel pushes and iron pulls on nearby metal.",
         "Lord of the Rings items (Packs page): Sting glows near monsters and names them, the Phial of Galadriel toggles a light that follows you, the Palantir shows another player, the One Ring hides you but corrupts, the Elven Cloak hides you while sneaking.",
@@ -35,6 +35,8 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
       ],
       claude: [
         "`lift` tool: list lifts, call a car, or turn a shaft you built into a working lift (create / remove).",
+        "`pet` tool with type `shadewing`: a tamed, saddled night dragon for the player, ready to ride.",
+        "`pet` tool with type `shadewing`: a tamed, saddled night dragon for the player, ready to ride.",
         "Players give themselves Mythos items on the Packs page.",
       ],
       commands: ["/burn", "/allomancy help", "/lotr list", "/lift"],
@@ -43,6 +45,8 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
         { title: "Lord of the Rings", text: "Sting, the Phial (a light that follows you), the Palantir, the One Ring, the Elven Cloak and more, on the Packs page." },
         { title: "Auto-Drill", text: "A dispenser that mines generator stone on a redstone pulse into a chest behind it. Craft it; /mythos help." },
         { title: "Lifts", text: "Right-click a landing's iron door to call the car. In the car: right-click for the floor panel, jump up one, sneak down one." },
+        { title: "Shadewing dragons", text: "Get a Shadewing Egg on the Packs page and right-click the ground to hatch your own night dragon. Right-click it to ride; jump climbs, look to steer. Accept the server pack when you join so you can see it." },
+        { title: "Shadewing dragons", text: "Get a Shadewing Egg on the Packs page and right-click the ground to hatch your own night dragon. Right-click it to ride; jump climbs, look to steer. Accept the server pack when you join so you can see it." },
       ],
     },
     {

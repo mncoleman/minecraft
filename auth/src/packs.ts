@@ -96,7 +96,7 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
 }
 
 // Mythos items (ids from mythos-plugin-26 Items.java; keep in sync when items are added).
-const MYTHOS_GROUPS = ["Allomancy: metal vials", "Allomancy: gear", "Lord of the Rings"];
+const MYTHOS_GROUPS = ["Allomancy: metal vials", "Allomancy: gear", "Lord of the Rings", "Creatures"];
 const METALS: Array<[string, string]> = [
   ["iron", "Pull on nearby metal"], ["steel", "Push on nearby metal"], ["tin", "Night vision, senses mobs"],
   ["pewter", "Strength, speed, jump, resistance"], ["zinc", "Riot: mobs turn on each other"], ["brass", "Soothe: mobs calm and slow"],
@@ -118,6 +118,8 @@ const MYTHOS: Item[] = [
     ["miruvor", "Miruvor", "Regeneration"], ["dwarven_pickaxe", "Dwarven Pickaxe", "Haste while held"],
     ["elven_bow", "Elven Bow", "Power III, Infinity, unbreakable"], ["athelas", "Athelas", "Heals and cleanses"],
   ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[2], tags: [], stat: d })),
+  { name: "mythos:shadewing_egg", label: "Shadewing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable"],
+    stat: "Right-click the ground to hatch your own night dragon. Saddled and yours: right-click to ride, jump to climb, look to steer." },
 ];
 const mythosMax = (name: string) => (/vial_|coin/.test(name) && !/atium/.test(name) ? 16 : 1);
 
@@ -140,7 +142,7 @@ function itemCard(it: Item): string {
   const max = maxAmount(it.kind, it.name);
   const def = it.kind === "ammo" ? 64 : 1;
   const tags = it.tags.map((t) => `<span class="badge${t === "Full-auto" || t === "Suppressed" ? " badge-owner" : " badge-muted"}">${esc(t)}</span>`).join(" ");
-  return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group).toLowerCase())}">
+  return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group + " " + (it.stat ?? "")).toLowerCase())}">
   ${it.kind === "mythos" ? "" : `<img class="pk-icon" src="/26/packs/icons/${encodeURIComponent(it.name)}.png" alt="" loading="lazy" width="96" height="96" onerror="this.style.visibility='hidden'" />`}
   <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(it.name.replace(/^mythos:/, ""))}</code></div>
   ${tags || it.stat ? `<div class="pk-meta">${tags}${it.stat ? ` <span class="hint">${esc(it.stat)}</span>` : ""}</div>` : ""}
@@ -160,10 +162,23 @@ const PAGE_CSS = `<style>
 .pk-give input{width:4.5rem}
 .pk-give button{flex:1}
 .pk-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
-.pk-filter{display:flex;gap:.5rem;flex-wrap:wrap;margin:.4rem 0 .8rem}
-.pk-filter input{flex:1;min-width:200px}
+.pk-nav{position:sticky;top:0;z-index:20;margin:.6rem -.25rem 1rem;padding:.6rem .75rem;background:rgba(10,12,16,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:12px}
+.pk-nav input{width:100%;box-sizing:border-box;margin-bottom:.5rem}
+.pk-rows{display:flex;flex-direction:column;gap:.3rem}
+.pk-row{display:flex;gap:.3rem;overflow-x:auto;align-items:center;scrollbar-width:thin;white-space:nowrap}
+.pk-area{flex:0 0 7.5rem;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);text-decoration:none}
+.pk-chip{flex:0 0 auto;font-size:.8rem;padding:.2rem .6rem;border:1px solid var(--line2);border-radius:999px;color:var(--text);text-decoration:none;background:var(--panel2)}
+.pk-chip span{color:var(--dim);font-size:.72rem;margin-left:.15rem}
+.pk-chip:hover{border-color:var(--accent-b)}
+.pk-chip.on{background:var(--accent-d);border-color:var(--accent);color:#fff}.pk-chip.on span{color:#d8f5e4}
+.pk-chip.off{opacity:.35}
+.pk-areablock{scroll-margin-top:13rem;margin-bottom:1.6rem}
+.pk-areablock>h2{margin:1.4rem 0 .5rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}
+.pk-help{padding:.6rem .85rem;margin-bottom:.6rem}.pk-help summary{cursor:pointer;font-weight:600}
+.pk-sect{scroll-margin-top:13rem}
+@media (max-width:700px){.pk-area{flex-basis:5.2rem}.pk-areablock,.pk-sect{scroll-margin-top:14rem}}
 #pk-toast{position:fixed;right:1rem;bottom:1rem;z-index:50;max-width:min(26rem,90vw);display:none}
-.pk-sect h2{margin:1.2rem 0 .3rem}
+.pk-sect h3{margin:1rem 0 .3rem}
 </style>`;
 
 const PAGE_JS = `<script>(function(){
@@ -171,7 +186,17 @@ var q=document.getElementById("pk-q"),toast=document.getElementById("pk-toast"),
 function show(msg,ok){toast.textContent=msg;toast.className="flash"+(ok?"":" flash-err");toast.style.display="block";clearTimeout(t);t=setTimeout(function(){toast.style.display="none"},4500);}
 if(q)q.addEventListener("input",function(){var v=q.value.trim().toLowerCase();
   document.querySelectorAll(".pk-item").forEach(function(el){el.style.display=!v||el.dataset.q.indexOf(v)>=0?"":"none"});
-  document.querySelectorAll(".pk-sect").forEach(function(s){var any=[].some.call(s.querySelectorAll(".pk-item"),function(el){return el.style.display!=="none"});s.style.display=any?"":"none"});});
+  var shown=0;document.querySelectorAll(".pk-sect").forEach(function(s){var any=[].some.call(s.querySelectorAll(".pk-item"),function(el){return el.style.display!=="none"});s.style.display=any?"":"none";if(any)shown++;
+    var c=document.querySelector('.pk-chip[data-sect="'+s.id+'"]');if(c)c.classList.toggle("off",!any);});
+  document.querySelectorAll(".pk-areablock").forEach(function(a){if(a.id==="pk-area-vehicles"){a.style.display=v?"none":"";return}a.style.display=[].some.call(a.querySelectorAll(".pk-sect"),function(s){return s.style.display!=="none"})?"":"none"});
+  var none=document.getElementById("pk-none");if(none)none.style.display=v&&!shown?"":"none";});
+var navEl=document.querySelector(".pk-nav");
+function jump(id,smooth){var el=document.getElementById(id);if(!el)return;var y=el.getBoundingClientRect().top+window.scrollY-(navEl?navEl.offsetHeight:0)-16;window.scrollTo({top:y,behavior:smooth?"smooth":"auto"});}
+document.querySelectorAll(".pk-nav a").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();var id=a.getAttribute("href").slice(1);history.replaceState(null,"","#"+id);jump(id,true);});});
+if(location.hash)window.addEventListener("load",function(){jump(location.hash.slice(1),false)});
+var chips={};document.querySelectorAll(".pk-chip").forEach(function(c){chips[c.dataset.sect]=c});
+if("IntersectionObserver" in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){for(var k in chips)chips[k].classList.remove("on");var c=chips[e.target.id];if(c){c.classList.add("on");c.scrollIntoView({block:"nearest",inline:"nearest"})}}})},{rootMargin:"-40% 0px -55% 0px"});
+  document.querySelectorAll(".pk-sect,#pk-area-vehicles").forEach(function(s){io.observe(s)});}
 var mb=document.getElementById("pk-mistborn");if(mb)mb.addEventListener("click",function(){mb.disabled=true;
   fetch("/packs/mistborn",{method:"POST",credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){show(j.message||(j.ok?"Done":"Failed"),j.ok)})
   .catch(function(){show("Couldn't reach the panel. Try again.",false)}).finally(function(){mb.disabled=false});});
@@ -185,15 +210,19 @@ document.querySelectorAll(".pk-give").forEach(function(f){f.addEventListener("su
 async function packsPage(m: { username: string; admin: boolean }, online26: boolean): Promise<string> {
   const items = await allItems();
   const guns = items.filter((i) => i.kind === "gun");
-  const groups = [...GUN_GROUPS.map(([, g]) => g), "Other guns", ...OTHER_GROUPS];
+  const all = [...items, ...MYTHOS];
+  const slug = (g: string) => "pk-" + g.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
+  const count = (g: string) => all.filter((i) => i.group === g).length;
   const section = (g: string) => {
     const list = all.filter((i) => i.group === g);
     if (!list.length) return "";
-    return `<section class="pk-sect"><h2>${esc(g)} <span class="hint">${list.length}</span></h2><div class="grid pk-grid">${list.map(itemCard).join("")}</div></section>`;
+    return `<section class="pk-sect" id="${slug(g)}"><h3>${esc(g)} <span class="hint">${list.length}</span></h3><div class="grid pk-grid">${list.map(itemCard).join("")}</div></section>`;
   };
-  const all = [...items, ...MYTHOS];
-  const sections = groups.map(section).join("");
-  const mythosSections = MYTHOS_GROUPS.map(section).join("");
+  const gunGroups = [...GUN_GROUPS.map(([, g]) => g), "Other guns"].filter(count);
+  const gearGroups = OTHER_GROUPS.filter(count);
+  const mythGroups = MYTHOS_GROUPS.filter(count);
+  // Areas: one sticky nav row each; chips jump to a section.
+  const areas: Array<{ id: string; short: string; title: string; groups: string[]; help: string }> = [];
 
   const status = online26
     ? `<span class="badge">You're in the game: items go straight into your inventory</span>`
@@ -218,20 +247,35 @@ Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/a
 <p style="margin:.4rem 0 .6rem"><b>Lord of the Rings.</b> Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>
 <button id="pk-mistborn" type="button">Become Mistborn</button>`;
 
+  areas.push(
+    { id: "pk-area-mythos", short: "Mythos", title: "Mythos: Mistborn, Middle-earth &amp; dragons", groups: mythGroups, help: mythosHelp },
+    { id: "pk-area-guns", short: "Guns", title: "Guns", groups: gunGroups, help: qaHelp },
+    { id: "pk-area-gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
+  );
+  const chip = (g: string) => `<a class="pk-chip" href="#${slug(g)}" data-sect="${slug(g)}">${esc(g)} <span>${count(g)}</span></a>`;
+  const nav = `<nav class="pk-nav" aria-label="Pack sections">
+<input id="pk-q" type="search" placeholder="Search everything: steel vial, sting, dragon, ak47, 9mm…" autocomplete="off"/>
+<div class="pk-rows">${areas.filter((a) => a.groups.length).map((a) => `<div class="pk-row"><a class="pk-area" href="#${a.id}">${a.short}</a>${a.groups.map(chip).join("")}</div>`).join("")}
+<div class="pk-row"><a class="pk-area" href="#pk-area-vehicles">Vehicles</a><a class="pk-chip" href="#pk-area-vehicles" data-sect="pk-area-vehicles">BlockShips &amp; Windfarer</a></div></div>
+</nav>`;
+  const areaHtml = areas.filter((a) => a.groups.length).map((a) => `<div class="pk-areablock" id="${a.id}"><h2>${a.title}</h2>
+${a.help ? `<details class="card pk-help"${a.id === "pk-area-mythos" ? " open" : ""}><summary>How it works</summary>${a.help}</details>` : ""}
+${a.groups.map(section).join("")}</div>`).join("");
+
   const body = PAGE_CSS +
     pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Custom Packs", sub: `Guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
     tiles([
-      { k: "Guns", v: guns.length, tone: "26" },
+      { k: "Mythos items", v: MYTHOS.length, tone: "26" },
+      { k: "Guns", v: guns.length },
       { k: "Ammo types", v: items.filter((i) => i.kind === "ammo").length },
       { k: "Full-auto", v: guns.filter((g) => g.tags.includes("Full-auto")).length },
       { k: "Suppressed", v: guns.filter((g) => g.tags.includes("Suppressed")).length },
     ]) +
-    panel("QualityArmory: guns &amp; gear", qaHelp) +
-    panel("Vehicles", vehicles) +
-    panel("Mythos: Mistborn &amp; Lord of the Rings", mythosHelp) +
-    `<div class="pk-filter"><input id="pk-q" type="search" placeholder="Search: steel vial, sting, ak47, sniper, 9mm…" autocomplete="off"/></div>` +
-    mythosSections +
-    (items.length ? sections : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
+    nav +
+    areaHtml +
+    (items.length ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
+    `<div class="pk-areablock" id="pk-area-vehicles"><h2>Vehicles</h2>${vehicles}</div>` +
+    `<p id="pk-none" class="empty" style="display:none">Nothing matches that search.</p>` +
     `<div id="pk-toast" role="status" aria-live="polite"></div>` + PAGE_JS;
 
   return shell({ title: "Custom Packs", active: "packs", username: m.username, admin: m.admin, body, wide: true });
