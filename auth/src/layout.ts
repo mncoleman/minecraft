@@ -495,7 +495,7 @@ function jumpPalette(admin: boolean): string {
     ["Map", "/map", "map places walls teleport"],
     ["AI builder: connect Claude or ChatGPT", "/ai", "ai claude chatgpt mcp token build"],
     ["Commands: time, weather, teleport", "/command", "time day night weather rain teleport tp gamemode difficulty command"],
-    ["Items: give yourself guns, Mythos items, gear", "/packs", "items packs give guns mythos mistborn vial dragon gear ammo"],
+    ["Items: give yourself guns, magic items, gear", "/packs", "items packs give guns magic legends mythos mistborn vial dragon gear ammo"],
     ["Items: Guns", "/packs?view=guns", "guns rifle pistol"],
     ["Items: Vehicles", "/packs?view=vehicles", "ships planes vehicles blockships windfarer"],
     ["Profile", "/profile", "account name email password"],

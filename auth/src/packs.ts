@@ -96,7 +96,7 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
 }
 
 // Mythos items (ids from mythos-plugin-26 Items.java; keep in sync when items are added).
-const MYTHOS_GROUPS = ["Allomancy: metal vials", "Allomancy: gear", "Lord of the Rings", "Creatures"];
+const MYTHOS_GROUPS = ["Mistborn: metal vials", "Mistborn: gear", "Lord of the Rings", "Creatures"];
 const METALS: Array<[string, string]> = [
   ["iron", "Pull on nearby metal"], ["steel", "Push on nearby metal"], ["tin", "Night vision, senses mobs"],
   ["pewter", "Strength, speed, jump, resistance"], ["zinc", "Riot: mobs turn on each other"], ["brass", "Soothe: mobs calm and slow"],
@@ -164,10 +164,10 @@ const PAGE_CSS = `<style>
 .pk-give input{width:4.5rem}
 .pk-give button{flex:1}
 .pk-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
-.pk-nav{position:sticky;top:0;z-index:20;margin:.6rem -.25rem 1rem;padding:.6rem .75rem;background:rgba(10,12,16,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:12px}
+.pk-nav{position:sticky;top:0;z-index:20;margin:.6rem 0 1rem;padding:.6rem .75rem;background:rgba(10,12,16,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:12px}
 .pk-nav input{width:100%;box-sizing:border-box;margin-bottom:.5rem}
 .pk-rows{display:flex;flex-direction:column;gap:.3rem}
-.pk-row{display:flex;gap:.3rem;overflow-x:auto;align-items:center;scrollbar-width:thin;white-space:nowrap}
+.pk-row{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
 .pk-area{flex:0 0 7.5rem;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);text-decoration:none}
 .pk-chip{flex:0 0 auto;font-size:.8rem;padding:.2rem .6rem;border:1px solid var(--line2);border-radius:999px;color:var(--text);text-decoration:none;background:var(--panel2)}
 .pk-chip span{color:var(--dim);font-size:.72rem;margin-left:.15rem}
@@ -224,7 +224,7 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
   const gearGroups = OTHER_GROUPS.filter(count);
   const mythGroups = MYTHOS_GROUPS.filter(count);
   // Areas: one sticky nav row each; chips jump to a section.
-  const areas: Array<{ id: string; short: string; title: string; groups: string[]; help: string }> = [];
+  const areas: Array<{ id: string; view: string; short: string; title: string; groups: string[]; help: string }> = [];
 
   const status = online26
     ? `<span class="badge">You're in the game: items go straight into your inventory</span>`
@@ -250,21 +250,22 @@ Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/a
 <button id="pk-mistborn" type="button">Become Mistborn</button>`;
 
   areas.push(
-    { id: "pk-area-mythos", short: "Mythos", title: "Mythos: Mistborn, Middle-earth &amp; dragons", groups: mythGroups, help: mythosHelp },
-    { id: "pk-area-guns", short: "Guns", title: "Guns", groups: gunGroups, help: qaHelp },
-    { id: "pk-area-gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
+    { id: "pk-area-mythos", view: "magic", short: "Magic &amp; Legends", title: "Magic &amp; legends: Mistborn, Middle-earth &amp; dragons", groups: mythGroups, help: mythosHelp },
+    { id: "pk-area-guns", view: "guns", short: "Guns", title: "Guns", groups: gunGroups, help: qaHelp },
+    { id: "pk-area-gear", view: "gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
   );
   const chip = (g: string) => `<a class="pk-chip" href="#${slug(g)}" data-sect="${slug(g)}">${esc(g)} <span>${count(g)}</span></a>`;
   // Sub-tabs: one view per area (bookmarkable ?view=), search and section chips inside the view.
   const views = [
-    ...areas.filter((a) => a.groups.length).map((a) => ({ id: a.short.toLowerCase(), label: a.short, count: a.groups.reduce((n, g) => n + count(g), 0) })),
+    ...areas.filter((a) => a.groups.length).map((a) => ({ id: a.view, label: a.short, count: a.groups.reduce((n, g) => n + count(g), 0) })),
     { id: "vehicles", label: "Vehicles", count: 2 },
   ];
-  const view = views.some((v) => v.id === viewQ) ? viewQ! : views[0].id;
+  const want = viewQ === "mythos" ? "magic" : viewQ;   // old links used ?view=mythos
+  const view = views.some((v) => v.id === want) ? want! : views[0].id;
   const tabs = subtabs(views.map((v) => ({ id: v.id, href: `/packs?view=${v.id}`, label: v.label, count: v.count })), view);
-  const cur = areas.find((a) => a.short.toLowerCase() === view);
-  const nav = cur ? `<nav class="pk-nav" aria-label="${esc(cur.short)} sections">
-<input id="pk-q" type="search" placeholder="Search ${esc(cur.short.toLowerCase())}…" autocomplete="off"/>
+  const cur = areas.find((a) => a.view === view);
+  const nav = cur ? `<nav class="pk-nav" aria-label="${cur.short} sections">
+<input id="pk-q" type="search" placeholder="Search ${cur.short.toLowerCase()}…" autocomplete="off"/>
 <div class="pk-rows"><div class="pk-row">${cur.groups.map(chip).join("")}</div></div>
 </nav>` : "";
   const areaHtml = cur ? `<div class="pk-areablock" id="${cur.id}">
@@ -274,7 +275,7 @@ ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-a
   const body = PAGE_CSS +
     pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Custom Packs", sub: `Guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
     tiles([
-      { k: "Mythos items", v: MYTHOS.length, tone: "26" },
+      { k: "Magic & legends", v: MYTHOS.length, tone: "26" },
       { k: "Guns", v: guns.length },
       { k: "Ammo types", v: items.filter((i) => i.kind === "ammo").length },
       { k: "Full-auto", v: guns.filter((g) => g.tags.includes("Full-auto")).length },
@@ -283,7 +284,7 @@ ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-a
     tabs +
     nav +
     areaHtml +
-    (items.length || view === "vehicles" || view === "mythos" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
+    (items.length || view === "vehicles" || view === "magic" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
     `<p id="pk-none" class="empty" style="display:none">Nothing matches that search.</p>` +
     `<div id="pk-toast" role="status" aria-live="polite"></div>` + PAGE_JS;
 
