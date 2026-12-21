@@ -197,7 +197,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       ? `<a class="launch" id="play-primary" href="js/" target="_blank" rel="noopener" title="Shortcut: Y (opens the game in a new tab)">${icon("play")} Play ${has26 ? "1.8" : ""}</a>
          <p class="hint" id="alt-line" style="margin:.6rem 0 0;text-align:center"></p>`
       : `<a class="launch l26" id="play-26" href="/26" target="_blank" rel="noopener" title="Opens Minecraft in a new tab">${icon("play")} Play${multi ? " 26" : ""}</a>
-         <p class="hint" style="margin:.6rem 0 0;text-align:center">Chrome or Firefox on a computer.</p>`;
+         <p class="hint" style="margin:.6rem 0 0;text-align:center">Opens in your browser.</p>`;
     return `<section class="srv srv-${s}">
       <div class="srv-h"><div><div class="name">${icon("server")} ${srvName(s)}</div><div class="ver">${multi ? SRV_NOTE[s] : "Runs in your browser"}</div></div>
         <span class="chip${n ? " live" : ""}">${n ? '<span class="dot on"></span>' : ""}${n} online</span></div>

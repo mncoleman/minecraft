@@ -35,7 +35,7 @@ const OP_CMDS: Cmd[] = [
 
 const TIPS: string[] = [
   "Your builds are saved on the server — they persist even when you log off, and other allowed players can keep building while you're away.",
-  "For the smoothest game, play in Chrome or Firefox on a computer. On an iPhone, iPad, or Safari, tap the alternate Play link on the Play page. It runs a little slower but works everywhere.",
+  "The game opens right in your browser. If it won't load, make sure your browser's graphics acceleration is turned on.",
   "Your in-game username must match your account name — if you get kicked asking you to rename, set it in Main Menu → Edit Profile → Username.",
   "Press Esc → Options → Video Settings and lower Render Distance if the game feels laggy.",
   "In creative, press E and use the search box to find any block instantly. Middle-click a block in the world to copy it to your hand.",
