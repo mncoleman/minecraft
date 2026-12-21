@@ -30,6 +30,7 @@ const ICONS: Record<string, string> = {
   map: '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z"/><path d="M9 3v15"/><path d="M15 6v15"/>',
   megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -471,14 +472,80 @@ export function subtabs(items: Array<{ id: string; href: string; label: string; 
   return `<nav class="subtabs" aria-label="Sections">${items.map((t) =>
     `<a class="subtab${t.id === active ? " active" : ""}" href="${t.href}"${t.id === active ? ' aria-current="page"' : ""}>${t.ic ? icon(t.ic) : ""}<span>${t.label}</span>${t.count != null ? `<span class="count">${t.count}</span>` : ""}</a>`).join("")}</nav>`;
 }
+/** Profile's sub-tabs (Account | Skin | Java & Bedrock). Skins has its own page, shown as a tab of Profile. */
+export function profileTabs(active: "account" | "skin"): string {
+  const items = [{ id: "account", href: "/profile", label: "Account" }, { id: "skin", href: "/skins", label: "Skin" }];
+  if (process.env.JAVA_PUBLIC === "true") items.push({ id: "java", href: "/profile#java", label: "Java &amp; Bedrock" });
+  return subtabs(items, active);
+}
 /** Card with a header bar. */
 export function panel(title: string, inner: string, right = ""): string {
   return `<div class="panel"><div class="panel-h"><h3>${title}</h3>${right}</div><div class="panel-b">${inner}</div></div>`;
 }
 
+// ── Search or jump to (⌘K / Ctrl+K, or the sidebar button) ─────────────────────
+// Every page and common action, filtered as you type; Enter or click goes there.
+function jumpPalette(admin: boolean): string {
+  const items: Array<[string, string, string]> = [
+    ["Home", "/", "play start dashboard"],
+    ["Worlds", "/worlds", "hop join world list"],
+    ["New world", "/worlds#create", "create make world"],
+    ["People online", "/worlds?view=people", "players who friends join"],
+    ["World stats", "/worlds?view=stats", "stats time played blocks"],
+    ["Map", "/map", "map places walls teleport"],
+    ["AI builder: connect Claude or ChatGPT", "/ai", "ai claude chatgpt mcp token build"],
+    ["Commands: time, weather, teleport", "/command", "time day night weather rain teleport tp gamemode difficulty command"],
+    ["Items: give yourself guns, Mythos items, gear", "/packs", "items packs give guns mythos mistborn vial dragon gear ammo"],
+    ["Items: Guns", "/packs?view=guns", "guns rifle pistol"],
+    ["Items: Vehicles", "/packs?view=vehicles", "ships planes vehicles blockships windfarer"],
+    ["Profile", "/profile", "account name email password"],
+    ["Change skin", "/skins", "skin look"],
+    ["Link Java or Bedrock", "/profile#java", "java bedrock link code"],
+    ["Feedback and replies", "/feedback", "feedback bug idea reply"],
+    ["Help & guide", "/help", "help guide faq controls"],
+    ["Plugins", "/plugins", "plugins mods"],
+  ];
+  if (admin) items.push(["Admin", "/admin", "admin users invites"]);
+  return `<div class="jump" id="jump" role="dialog" aria-modal="true" aria-label="Search or jump to" hidden>
+<div class="jump-box"><input id="jump-q" type="search" placeholder="Search pages and actions…" autocomplete="off" aria-controls="jump-list"/>
+<ul id="jump-list" role="listbox">${items.map(([l, h, k], i) => `<li role="option"${i === 0 ? ' aria-selected="true"' : ""}><a href="${h}" data-k="${esc((l + " " + k).toLowerCase())}">${esc(l)}</a></li>`).join("")}</ul>
+<p class="hint" style="margin:.4rem .6rem .2rem">↑ ↓ to move · Enter to go · Esc to close</p></div></div>
+<style>
+.jump-btn{display:flex;align-items:center;gap:.5rem;width:100%;margin:.2rem 0 .6rem;padding:.55rem .7rem;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);color:var(--dim);font:inherit;font-size:.85rem;text-align:left;cursor:pointer}
+.jump-btn kbd{margin-left:auto}
+.jump{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:12vh 1rem 1rem}
+.jump[hidden]{display:none}
+.jump-box{width:min(34rem,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:.6rem;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.jump-box input{width:100%;box-sizing:border-box;font-size:1rem}
+#jump-list{list-style:none;margin:.5rem 0 0;padding:0;max-height:50vh;overflow:auto}
+#jump-list a{display:block;padding:.5rem .7rem;border-radius:8px;color:var(--text);text-decoration:none}
+#jump-list li[aria-selected="true"] a,#jump-list a:hover{background:var(--accent-d);color:#fff}
+</style>
+<script>(function(){
+var d=document.getElementById("jump"),q=document.getElementById("jump-q"),ul=document.getElementById("jump-list"),btn=document.getElementById("jump-open");
+if(!d)return;var lis=[].slice.call(ul.children);
+function vis(){return lis.filter(function(li){return !li.hidden})}
+function sel(li){lis.forEach(function(x){x.removeAttribute("aria-selected")});if(li){li.setAttribute("aria-selected","true");li.scrollIntoView({block:"nearest"})}}
+function filter(){var v=q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);lis.forEach(function(li){var k=li.firstChild.dataset.k;li.hidden=!v.every(function(w){return k.indexOf(w)>=0})});sel(vis()[0]);}
+function open(){d.hidden=false;q.value="";filter();q.focus();}
+function close(){d.hidden=true;if(btn)btn.focus();}
+if(btn)btn.addEventListener("click",open);
+d.addEventListener("click",function(e){if(e.target===d)close();});
+q.addEventListener("input",filter);
+q.addEventListener("keydown",function(e){var v=vis(),i=v.findIndex(function(li){return li.getAttribute("aria-selected")==="true"});
+  if(e.key==="ArrowDown"){e.preventDefault();sel(v[Math.min(v.length-1,i+1)]);}
+  else if(e.key==="ArrowUp"){e.preventDefault();sel(v[Math.max(0,i-1)]);}
+  else if(e.key==="Enter"){e.preventDefault();var s=v[i>=0?i:0];if(s)location.href=s.firstChild.getAttribute("href");}
+  else if(e.key==="Escape"){e.preventDefault();close();}});
+document.addEventListener("keydown",function(e){if((e.metaKey||e.ctrlKey)&&(e.key==="k"||e.key==="K")){e.preventDefault();d.hidden?open():close();}});
+})();</script>`;
+}
+
 export function shell(o: ShellOpts): string {
+  // Skins lives under Profile (Account | Skin tabs), so the Profile item stays lit there.
+  const isOn = (id: string) => o.active === id || (id === "profile" && o.active === "skins");
   const tab = (id: string, href: string, label: string, ic: string, key?: string) =>
-    `<a class="tab${o.active === id ? " active" : ""}" href="${href}"${o.active === id ? ' aria-current="page"' : ""}${key ? ` title="Shortcut: ${key}"` : ""}>${icon(ic)}<span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</a>`;
+    `<a class="tab${isOn(id) ? " active" : ""}" href="${href}"${isOn(id) ? ' aria-current="page"' : ""}${key ? ` title="Shortcut: ${key}"` : ""}>${icon(ic)}<span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</a>`;
   // Pulsing dot on the Friends tab when the viewer has pending incoming requests.
   // Single-key nav shortcuts (ignored while typing). 'a' only for admins.
   const navKeys: Record<string, string> = { w: "/worlds", m: "/map", t: "/command", a: "/ai", g: "/help", b: "/feedback", p: "/profile", y: "/", k: "/packs", l: "/plugins", s: "/skins" };
@@ -491,21 +558,23 @@ export function shell(o: ShellOpts): string {
 <div class="app">
 <nav class="nav" aria-label="Panel">
   <a class="brand" href="/">${icon("pickaxe")}<span>Minecraft<small>Command center</small></span></a>
+  <button type="button" class="jump-btn" id="jump-open" aria-haspopup="dialog">${icon("search")}<span>Search or jump to…</span><kbd>⌘K</kbd></button>
   <div class="tabs">
     <div class="sect">Play</div>
     ${tab("play", "/", "Home", "home", "Y")}
     ${tab("worlds", "/worlds", "Worlds", "globe", "W")}
     ${tab("map", "/map", "Map", "map", "M")}
-    ${tab("command", "/command", "Command", "terminal", "T")}
-    ${tab("ai", "/ai", "AI", "sparkles", "A")}
-    ${tab("packs", "/packs", "Packs", "activity", "K")}
-    ${tab("skins", "/skins", "Skins", "user", "S")}
-    ${tab("plugins", "/plugins", "Plugins", "server", "L")}
-    <div class="sect">Help</div>
-    ${tab("guide", "/help", "Guide", "book", "G")}
-    ${tab("feedback", "/feedback", "Feedback", "message", "B")}
+    <div class="sect">Build</div>
+    ${tab("ai", "/ai", "AI builder", "sparkles", o.admin ? undefined : "A")}
+    ${tab("command", "/command", "Commands", "terminal", "T")}
+    ${tab("packs", "/packs", "Items", "activity", "K")}
+    <div class="sect">You</div>
     ${tab("profile", "/profile", "Profile", "user", "P")}
-    ${o.admin ? `<div class="sect">Manage</div>${tab("admin", "/admin", "Admin", "shield", "A")}` : ""}
+    ${tab("feedback", "/feedback", "Feedback", "message", "B")}
+    <div class="sect">Help</div>
+    ${tab("guide", "/help", "Help &amp; guide", "book", "G")}
+    ${tab("plugins", "/plugins", "Plugins", "server", "L")}
+    ${o.admin ? tab("admin", "/admin", "Admin", "shield", "A") : ""}
   </div>
   <div class="acct"><span><b>${esc(o.username)}</b>${o.admin ? ' <span class="badge badge-admin">admin</span>' : ""}</span><form method="post" action="/logout" style="margin:0;display:inline"><button class="tab-btn" type="submit">Log out</button></form></div>
 </nav>
@@ -545,6 +614,7 @@ export function shell(o: ShellOpts): string {
     if (sv && sv.p === location.pathname && Date.now() - sv.t < 15000 && !location.hash) window.scrollTo(0, sv.y);
   } catch (e) { /* private mode */ }
 })();</script>
+${jumpPalette(o.admin)}
 ${o.active !== "feedback" && !o.full ? feedbackWidget() : ""}
 </body></html>`;
 }

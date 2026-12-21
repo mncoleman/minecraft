@@ -2,7 +2,8 @@ import type { Hono } from "hono";
 import { currentSession } from "./session.ts";
 import { getPresence } from "./presence.ts";
 import { enabledServers, serverLabel, multiServer, WORLD_EXPLAINER, type ServerId } from "./servers.ts";
-import { listAllWorlds, listWorldsOwnedBy, isLobby } from "./worlds.ts";
+import { listAllWorlds, listWorldsOwnedBy, isLobby, getLocation } from "./worlds.ts";
+import { db } from "./db.ts";
 import { visibleOnlineUsernames } from "./friends.ts";
 import { config } from "./config.ts";
 import { shell, esc, icon, pageHead, tiles, panel, edBadge, type Tile } from "./layout.ts";
@@ -208,6 +209,23 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       </div></section>`;
   };
 
+  // Continue where you left off: your last known spot (newest across servers).
+  const last = servers.map((s) => getLocation(me.username, s)).filter(Boolean)
+    .sort((a, b) => b!.updated_at - a!.updated_at)[0] ?? null;
+  const replies = (db.query(`SELECT COUNT(*) AS n FROM feedback_replies r JOIN feedback f ON f.id = r.feedback_id
+    WHERE f.user_id = ? AND r.created_at > ?`).get(me.sub, Math.floor(Date.now() / 1000) - 14 * 86400) as { n: number }).n;
+  const qa = (href: string, ic: string, label: string) => `<a class="pill" href="${href}">${icon(ic)} ${label}</a>`;
+  const startRow = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:0 0 1rem">
+    <div class="card"><div class="hint">Continue where you left off</div>${last
+      ? `<div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${esc(last.world)} <span class="hint" style="font-weight:400">${Math.round(last.x)}, ${Math.round(last.y)}, ${Math.round(last.z)}</span></div>
+         <a href="/map/${esc(last.server)}/${encodeURIComponent(last.world)}">Open on the map →</a> · <a href="/worlds">Worlds</a>`
+      : `<div style="margin:.3rem 0">Nothing yet. Hit Play and your last spot shows up here.</div>`}</div>
+    <div class="card"><div class="hint">Your feedback</div><div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${replies ? `${replies} new repl${replies === 1 ? "y" : "ies"}` : "No new replies"}</div>
+      <a href="/feedback">${replies ? "Read them →" : "Send feedback →"}</a></div>
+    <div class="card"><div class="hint">Quick actions</div><div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.45rem">
+      ${qa("/ai", "sparkles", "Ask AI to build")}${qa("/packs", "activity", "Give me an item")}${qa("/command", "terminal", "Time &amp; weather")}${qa("/worlds#create", "globe", "New world")}${qa("/skins", "user", "Change skin")}</div></div>
+  </div>`;
+
   const body = `
     ${pageHead({
       eyebrow: "Command center",
@@ -223,6 +241,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       { k: "Worlds", v: servers.reduce((a, s) => a + worldsOn(s), 0), f: multi ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "hop into any of them", icon: "globe", href: "/worlds" },
       { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : "Create one →", tone: "acc", icon: "user", href: mine.length ? "/worlds" : "/worlds#create" },
     ])}
+    ${startRow}
     <div class="cols-3">
       <div>
         <div class="split" style="margin-top:0">${servers.map(launch).join("")}</div>

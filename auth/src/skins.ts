@@ -8,7 +8,7 @@
 import type { Hono, Context } from "hono";
 import { readdir } from "node:fs/promises";
 import { currentSession } from "./session.ts";
-import { shell, esc, pageHead, panel } from "./layout.ts";
+import { shell, esc, pageHead, panel, profileTabs } from "./layout.ts";
 
 const DIR = new URL("../public/skins/", import.meta.url).pathname;
 const SAFE = /^[a-z0-9][a-z0-9._-]{0,60}\.png$/;
@@ -52,7 +52,7 @@ document.querySelectorAll(".sk-fig").forEach(function(cv){
 <li>Join again: other players see your new skin.</li>
 </ol>
 <p class="hint" style="margin:.5rem 0 0">The skin dropdown on that screen doesn't open in the current 26 client, so uploading is the way to change skins for now. Your choice is saved in your browser.</p>`;
-  const body = css + pageHead({ eyebrow: "Play", title: "Skins", sub: "Pick a skin, download it, and add it in the game. Middle-earth characters and every built-in skin." })
+  const body = css + pageHead({ eyebrow: "You", title: "Skins", sub: "Pick a skin, download it, and add it in the game. Middle-earth characters and every built-in skin." }) + profileTabs("skin")
     + panel("How to change your skin", how)
     + panel("Middle-earth", `<div class="sk-grid">${me.map(card).join("")}</div>`)
     + panel("Built-in skins", `<div class="sk-grid">${presets.map(card).join("")}</div>`)

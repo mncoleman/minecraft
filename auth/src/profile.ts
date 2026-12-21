@@ -6,7 +6,7 @@ import { clientIp, rateLimited } from "./session.ts";
 import { sendEmailChange, sendVerifyEmail } from "./mailer.ts";
 import { signSession } from "./jwt.ts";
 import { transferInGameIdentity } from "./worlds.ts";
-import { shell, esc, icon, pageHead, tiles, panel } from "./layout.ts";
+import { shell, esc, icon, pageHead, tiles, panel, profileTabs } from "./layout.ts";
 import { gameLinksCard } from "./gamelink.ts";
 
 const OWNER_EMAIL = (config.adminEmails[0] || "").toLowerCase();
@@ -32,6 +32,7 @@ function profilePage(u: User, msg?: string, err?: string): string {
 
   const body = `
     ${pageHead({ eyebrow: "Account", title: `${icon("user")} Profile`, sub: "Your account and in-game identity." })}
+    ${profileTabs("account")}
     ${tiles([
       { k: "In-game name", v: u.username, sm: true, f: "set it in Edit Profile", tone: "18", icon: "user" },
       { k: "Role", v: role, sm: true, icon: "shield" },

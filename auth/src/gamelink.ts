@@ -84,7 +84,7 @@ export function gameLinksCard(userId: string): string {
             onsubmit="return confirm('Unlink this ${KIND_LABEL[l.kind]} account? It won\\'t be able to join until it is linked again.')"><button class="btn-danger">Unlink</button></form>
     </div>`).join("");
   return `
-    <h2>${icon("globe")} Play on Java or Bedrock</h2>
+    <h2 id="java" style="scroll-margin-top:1rem">${icon("globe")} Play on Java or Bedrock</h2>
     <div class="card">
       <p style="margin:0 0 .5rem">Own Minecraft Java Edition or Bedrock? Play the same worlds as you, with your inventory and builds, alongside everyone in the browser.</p>
       <table>
