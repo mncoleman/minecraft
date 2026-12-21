@@ -63,6 +63,11 @@ public final class ApiServer {
             }
             if (!"POST".equals(ex.getRequestMethod())) { send(ex, 405, err("POST only")); return; }
             JsonObject body = readBody(ex);
+            // Which AI is acting (ChatGPT, Claude...): the avatar's name tag follows it.
+            if (body.has("ai") && !body.get("ai").isJsonNull()) {
+                String ai = body.get("ai").getAsString();
+                sync(() -> { plugin.avatar().setName(ai); return null; });
+            }
             JsonObject out;
             switch (ex.getRequestURI().getPath()) {
                 case "/player": out = player(body); break;

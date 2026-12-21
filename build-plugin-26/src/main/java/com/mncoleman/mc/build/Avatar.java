@@ -59,9 +59,18 @@ public final class Avatar {
     public boolean present() { return shown() && System.currentTimeMillis() < presentUntil; }
 
     private boolean enabled() { return !broken && plugin.getConfig().getBoolean("avatar-enabled", true); }
+    private volatile String aiName = null;   // the AI currently acting (from the panel); null = the configured name
     private String displayName() {
-        String n = plugin.getConfig().getString("avatar-name", "Claude");
+        String n = aiName != null ? aiName : plugin.getConfig().getString("avatar-name", "Claude");
         return n.length() > 16 ? n.substring(0, 16) : n;
+    }
+
+    /** The avatar takes the name of the AI that is acting now; a shown avatar is renamed in place. */
+    public void setName(String name) {
+        String n = name == null ? "" : name.replaceAll("[^A-Za-z0-9 _.'-]", "").trim();
+        if (n.isEmpty() || n.equals(aiName)) return;
+        aiName = n.length() > 16 ? n.substring(0, 16) : n;
+        if (shown()) npc.customName(Component.text(displayName(), NamedTextColor.GOLD));
     }
 
     public void jobStarted(JobManager.Job j) {
@@ -121,12 +130,12 @@ public final class Avatar {
             goal = null; following = null; lookAt = null;
             ensureShown(w, x, y, z, yaw);
             move(x, y, z, yaw, 0f);
-            return "Claude is standing at " + Math.round(x) + " " + Math.round(y) + " " + Math.round(z) + " in " + w.getName() + " for " + seconds + "s (" + viewerCount() + " player(s) can see it).";
+            return displayName() + " is standing at " + Math.round(x) + " " + Math.round(y) + " " + Math.round(z) + " in " + w.getName() + " for " + seconds + "s (" + viewerCount() + " player(s) can see it).";
         } catch (Throwable t) { fail(t); return "Avatar failed: " + t; }
     }
 
     public String walkTo(World w, double x, double y, double z, int seconds) {
-        if (!shown() || !w.getName().equals(npcWorld)) return "Claude isn't shown in " + w.getName() + " — use appear first.";
+        if (!shown() || !w.getName().equals(npcWorld)) return displayName() + " isn't shown in " + w.getName() + " — use appear first.";
         presentUntil = Math.max(presentUntil, System.currentTimeMillis() + seconds * 1000L);
         following = null; lookAt = null; goal = new double[]{x, y, z};
         startBrain();
@@ -148,7 +157,7 @@ public final class Avatar {
     }
 
     public String look(double x, double y, double z) {
-        if (!shown()) return "Claude isn't shown — use appear first.";
+        if (!shown()) return displayName() + " isn't shown — use appear first.";
         lookAt = new double[]{x, y, z};
         startBrain();
         return "Looking at " + Math.round(x) + " " + Math.round(y) + " " + Math.round(z) + ".";
@@ -157,7 +166,7 @@ public final class Avatar {
     public String hide() {
         presentUntil = 0; goal = null; following = null; lookAt = null;
         stopBrain(); despawnAll();
-        return "Claude left.";
+        return displayName() + " left.";
     }
 
     public com.google.gson.JsonObject status() {

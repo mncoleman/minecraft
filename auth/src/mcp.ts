@@ -17,7 +17,7 @@ import { SERVERS, DEFAULT_SERVER, enabledServers, isEnabled, parseServer, server
 import { visibleOnlineUsernames } from "./friends.ts";
 import { shell, icon, pageHead, tiles } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
-import { plugin } from "./buildapi.ts";
+import { plugin as pluginRaw } from "./buildapi.ts";
 import { pluginsFor, listLifts } from "./plugins.ts";
 import { submitFeedback, recentFeedback, isFeedbackKind, FEEDBACK_MAX } from "./feedback.ts";
 import { mapTool, MAP_TOOL } from "./map.ts";
@@ -514,6 +514,9 @@ function petNbt(type: string, owner: string, a: any): string {
 
 async function callTool(caller: Caller, name: string, a: any): Promise<ToolResult> {
   const u = caller.user;
+  // Calls that show the avatar carry which AI is acting, so its name tag matches (ChatGPT, Claude...).
+  const plugin = (path: string, body: any, timeoutMs?: number, srv?: ServerId) =>
+    pluginRaw(path, ["/build", "/rail_build", "/avatar", "/say", "/undo"].includes(path) ? { ...body, ai: caller.client } : body, timeoutMs, srv);
   try {
     switch (name) {
       case "map": {
@@ -1006,7 +1009,7 @@ export function mountMcp(app: Hono): void {
         const send = (s: string) => { try { ctrl.enqueue(enc.encode(s)); } catch { closed = true; } };
         let cursor: number | null = null;
         try {
-          const first = await plugin("/chat", { limit: 1 }, 30000, srv);
+          const first = await pluginRaw("/chat", { limit: 1 }, 30000, srv);
           cursor = first.cursor;
           send(`: connected — following chat from message ${cursor}\n`);
           while (!closed) {
@@ -1015,7 +1018,7 @@ export function mountMcp(app: Hono): void {
             if (!u || !live) { send(": access revoked\n"); break; }
             if (Date.now() - startedAt > 3_600_000) { send(": feed closed after 1 hour — start it again\n"); break; }
             let r: any;
-            try { r = await plugin("/chat", { since: cursor, limit: 100, wait_ms: 20000 }, 30000, srv); }
+            try { r = await pluginRaw("/chat", { since: cursor, limit: 100, wait_ms: 20000 }, 30000, srv); }
             catch { send(": server unavailable, retrying\n"); await new Promise((res) => setTimeout(res, 5000)); continue; }
             const scrub = chatScrubber(caller.user); // re-read each loop: friendships change
             for (const m0 of r.messages || []) {
