@@ -187,15 +187,24 @@ public final class Dragons implements Listener {
         // MONITOR unless cancelled, then forwards the click to the wolf. We decide here and cancel, so neither runs.
         Entity clicked = e.getRightClicked();
         Wolf w = dragonOf(clicked);
-        if (w == null) return;
         Player p = e.getPlayer();
+        if (DEBUG_CLICKS) plugin.getLogger().info("[dragon-click] " + p.getName() + " clicked " + clicked.getType() + " (" + clicked.getClass().getSimpleName()
+                + ") hand=" + e.getHand() + " sneak=" + p.isSneaking() + " cancelled=" + e.isCancelled() + " dragon=" + (w != null) + " vehicle=" + (p.getVehicle() != null));
+        if (w == null) return;
         if (p.getVehicle() != null) {                   // already riding: leave the hitbox click to BetterModel
             if (clicked instanceof Wolf) e.setCancelled(true);
             return;
         }
         e.setCancelled(true);
-        if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) return;
+        // One action per click: the main-hand event normally; an off-hand event only if no main-hand one came this tick
+        // (some clients, and BetterModel hitboxes, can report the click on the off hand).
+        long tick = p.getWorld().getFullTime();
+        Long last = clickTick.get(p.getUniqueId());
+        if (last != null && last == tick) return;
+        if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND && e.getHand() != org.bukkit.inventory.EquipmentSlot.OFF_HAND) return;
+        clickTick.put(p.getUniqueId(), tick);
         boolean owner = w.getOwnerUniqueId() == null || w.getOwnerUniqueId().equals(p.getUniqueId());
+        if (DEBUG_CLICKS) plugin.getLogger().info("[dragon-click] owner=" + owner + " sitting=" + w.isSitting());
         ItemStack held = p.getInventory().getItemInMainHand();
         if (owner && isHarness(held)) { putHarness(w, p, held); return; }
         if (owner && p.isSneaking()) { setSitting(w, p, !w.isSitting()); return; }
@@ -208,8 +217,10 @@ public final class Dragons implements Listener {
         }
         var reg = BetterModel.registryOrNull(w.getUniqueId());
         EntityTracker t = reg == null ? attach(w) : reg.tracker(kindOf(w).id);
+        if (DEBUG_CLICKS) plugin.getLogger().info("[dragon-click] registry=" + (reg != null) + " tracker=" + (t != null));
         if (t == null) return;
         HitBox hb = t.hitbox(null, bone -> bone.name().rawName().equals("b_body"));
+        if (DEBUG_CLICKS) plugin.getLogger().info("[dragon-click] body hitbox=" + (hb != null));
         if (hb == null) return;
         if (hb.mountController() != MountControllers.FLY) hb.mountController(MountControllers.FLY);
         w.setSitting(false);
@@ -218,6 +229,9 @@ public final class Dragons implements Listener {
         attackReady.put(p.getUniqueId(), System.currentTimeMillis() + 800);   // the mounting click isn't a shot
         hb.mount(BukkitAdapter.adapt(p));
     }
+
+    private static final boolean DEBUG_CLICKS = true;    // temporary: logs each dragon click path (2026-12-21)
+    private final java.util.Map<java.util.UUID, Long> clickTick = new java.util.HashMap<>();
 
     /** The dragon behind a clicked entity: the wolf itself, or one of its BetterModel hitboxes. */
     private Wolf dragonOf(Entity clicked) {
