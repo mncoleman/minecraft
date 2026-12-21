@@ -6,8 +6,8 @@ jointed sections, a long tail ending in twin fins, and a riding saddle.
 
 Bones (Blockbench groups), pivots in pixels (16 px = 1 block), facing -Z:
   b_body (hitbox) > p_seat (saddle seat), neck > head > jaw, tail1..tail4,
-  leg_fl/fr/bl/br, wing_l > wing_l_outer, wing_r > wing_r_outer.
-Animations: idle (auto), walk (auto), fly (wing beats), glide (spread, soaring).
+  leg_fl/fr/bl/br, wing_l > wing_l_outer, wing_r > wing_r_outer, sp_pillion (harness passenger seat).
+Animations: idle (auto), walk (auto), fly (wing beats), glide (spread, soaring), sit.
 
     python3 models/shadewing.py   -> models/shadewing.bbmodel + models/shadewing_preview.png
 """
@@ -245,6 +245,21 @@ model = {
                   "render_mode": "default", "frame_time": 1, "frame_interpolate": False, "source": TEX_SRC}],
     "animations": animations,
 }
+# Added later, and made last so every earlier uuid (and so the built pack) stays the same:
+# a harness seat behind the saddle (BetterModel sub-seat: a passenger rides along, no steering),
+# and a sit pose (body down 4 px, legs folded so the feet stay on the ground, tail curled).
+body["children"].append(group("sp_pillion", (0, 26.5, 10), []))
+animations.append(anim("sit", 2.0, {
+    "b_body": cyc("position", 2.0, lambda p: (0, -4 + 0.2 * math.sin(p), 0)),
+    "leg_fl": cyc("rotation", 2.0, lambda p: (-42, 0, 0), 2), "leg_fr": cyc("rotation", 2.0, lambda p: (-42, 0, 0), 2),
+    "leg_bl": cyc("rotation", 2.0, lambda p: (42, 0, 0), 2), "leg_br": cyc("rotation", 2.0, lambda p: (42, 0, 0), 2),
+    "neck": cyc("rotation", 2.0, lambda p: (6 + 2 * math.sin(p), 0, 0)),
+    "tail1": cyc("rotation", 2.0, lambda p: (0, 18, 0), 2), "tail2": cyc("rotation", 2.0, lambda p: (0, 24, 0), 2),
+    "tail3": cyc("rotation", 2.0, lambda p: (0, 26 + 3 * math.sin(p), 0)),
+    "wing_l": cyc("rotation", 2.0, fold(1)), "wing_r": cyc("rotation", 2.0, fold(-1)),
+    "wing_l_outer": cyc("rotation", 2.0, fold_o(1)), "wing_r_outer": cyc("rotation", 2.0, fold_o(-1)),
+}))
+
 json.dump(model, open(os.path.join(OUT, NAME + ".bbmodel"), "w"))
 
 # --- preview: top and side silhouettes of the rest pose, for a sanity check ----------------

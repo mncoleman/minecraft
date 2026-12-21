@@ -22,8 +22,12 @@ commands:
     description: "Lifts: /lift lists them; /lift <lift> [stop] shows the floor list or calls the car to a stop"
     usage: "/lift [lift] [stop]"
     permission: mythos.use
+  dragon:
+    description: "Your dragons: /dragon beckon (or blow a goat horn) calls them; /dragon sit | stand for the ones near you"
+    usage: "/dragon [beckon|sit|stand]"
+    permission: mythos.use
   mythos:
-    description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test | dragon <player> [shadewing|emberwing]"
+    description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test | dragon <player> [shadewing|emberwing] | dragon beckon [player]"
     usage: "/mythos [selftest|reload|give|drill|help]"
     permission: mythos.admin
 permissions:

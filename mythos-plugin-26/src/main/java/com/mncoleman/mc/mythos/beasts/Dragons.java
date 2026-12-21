@@ -10,6 +10,7 @@ import kr.toxicity.model.api.tracker.EntityTracker;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -73,6 +74,8 @@ public final class Dragons implements Listener {
     public Dragons(MythosPlugin plugin) {
         this.plugin = plugin;
         this.dragonKey = new NamespacedKey(plugin, "dragon");
+        this.harnessKey = new NamespacedKey(plugin, "dragon_harness");
+        this.petShotKey = new NamespacedKey(plugin, "dragon_pet_shot");
     }
 
     public boolean isDragon(Entity e) {
@@ -146,6 +149,8 @@ public final class Dragons implements Listener {
         at.getWorld().spawnParticle(Particle.END_ROD, at.clone().add(0, 1, 0), 40, 1, 1, 1, 0.05);
         owner.sendMessage(Component.text("Your " + kind.title + " is here! Right-click it to ride. Hold jump to climb, "
             + "look where you want to go, left-click for " + kind.attack + ". Sneak on the ground to get off, or double-tap sneak in the air.", NamedTextColor.AQUA));
+        owner.sendMessage(Component.text("Sneak + right-click it to sit/stay or stand. Blow a goat horn (or /dragon beckon) to call it to you. "
+            + "Right-click it with a harness and a friend can ride behind you. It fights beside you like a wolf, with " + kind.attack + ".", NamedTextColor.GRAY));
     }
 
     /** Puts the model on a dragon's wolf and makes its hitbox a flying mount. */
@@ -162,22 +167,43 @@ public final class Dragons implements Listener {
     @EventHandler
     public void onLoad(EntitiesLoadEvent e) {
         for (Entity en : e.getEntities()) {
-            if (en instanceof Wolf w && isDragon(w) && BetterModel.registryOrNull(w.getUniqueId()) == null) {
-                plugin.getServer().getScheduler().runTask(plugin, () -> { if (w.isValid()) attach(w); });
+            if (en instanceof Wolf w && isDragon(w)) {
+                // a flight cut short by a restart leaves the wolf weightless and without AI: put both back
+                if (!escorting.contains(w.getUniqueId()) && !beckoning.containsKey(w.getUniqueId())) { w.setGravity(true); w.setAware(true); }
+                if (BetterModel.registryOrNull(w.getUniqueId()) == null)
+                    plugin.getServer().getScheduler().runTask(plugin, () -> { if (w.isValid()) attach(w); });
             }
         }
     }
 
-    /** Right-click (holding anything) climbs on; sneak + right-click keeps the wolf's sit/stand. */
-    @EventHandler(ignoreCancelled = false)
+    /**
+     * The owner: right-click climbs on, sneak + right-click sits / stands it (like a wolf),
+     * right-click with a harness puts one on, with shears takes it off.
+     * Anyone else: right-click a harnessed dragon to ride pillion behind the saddle.
+     */
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOW)
     public void onClickDragon(org.bukkit.event.player.PlayerInteractEntityEvent e) {
-        if (!(e.getRightClicked() instanceof Wolf w) || !isDragon(w)) return;
+        // A click on the model lands on BetterModel's hitbox (an Interaction) first; BetterModel mounts on it at
+        // MONITOR unless cancelled, then forwards the click to the wolf. We decide here and cancel, so neither runs.
+        Entity clicked = e.getRightClicked();
+        Wolf w = dragonOf(clicked);
+        if (w == null) return;
         Player p = e.getPlayer();
-        if (p.isSneaking()) return;
+        if (p.getVehicle() != null) {                   // already riding: leave the hitbox click to BetterModel
+            if (clicked instanceof Wolf) e.setCancelled(true);
+            return;
+        }
         e.setCancelled(true);
         if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) return;
-        if (w.getOwnerUniqueId() != null && !w.getOwnerUniqueId().equals(p.getUniqueId())) {
-            p.sendActionBar(Component.text("This dragon only lets its rider on.", NamedTextColor.GRAY));
+        boolean owner = w.getOwnerUniqueId() == null || w.getOwnerUniqueId().equals(p.getUniqueId());
+        ItemStack held = p.getInventory().getItemInMainHand();
+        if (owner && isHarness(held)) { putHarness(w, p, held); return; }
+        if (owner && p.isSneaking()) { setSitting(w, p, !w.isSitting()); return; }
+        if (owner && held.getType() == Material.SHEARS && harnessOf(w) != null) { takeHarness(w, p); return; }
+        if (!owner) {
+            if (p.isSneaking()) return;
+            if (harnessOf(w) != null) mountPillion(w, p);
+            else p.sendActionBar(Component.text("This dragon only lets its rider on. With a harness it could carry you behind them.", NamedTextColor.GRAY));
             return;
         }
         var reg = BetterModel.registryOrNull(w.getUniqueId());
@@ -187,8 +213,17 @@ public final class Dragons implements Listener {
         if (hb == null) return;
         if (hb.mountController() != MountControllers.FLY) hb.mountController(MountControllers.FLY);
         w.setSitting(false);
+        stopBeckon(w);                                  // gravity and AI back on before BetterModel notes them at mount
+        if (escorting.remove(w.getUniqueId())) { w.setGravity(true); w.setAware(true); }
         attackReady.put(p.getUniqueId(), System.currentTimeMillis() + 800);   // the mounting click isn't a shot
         hb.mount(BukkitAdapter.adapt(p));
+    }
+
+    /** The dragon behind a clicked entity: the wolf itself, or one of its BetterModel hitboxes. */
+    private Wolf dragonOf(Entity clicked) {
+        if (clicked instanceof Wolf w) return isDragon(w) ? w : null;
+        if (clicked instanceof HitBox hb && plugin.getServer().getEntity(hb.source().uuid()) instanceof Wolf w && isDragon(w)) return w;
+        return null;
     }
 
     private final java.util.Map<java.util.UUID, Long> lastSneak = new java.util.HashMap<>();
@@ -199,8 +234,9 @@ public final class Dragons implements Listener {
         if (!e.isSneaking()) return;
         Player p = e.getPlayer();
         if (p.getVehicle() == null) return;
-        Wolf dragon = null;
-        for (Entity en : p.getNearbyEntities(8, 8, 8)) {
+        Wolf back = pillionDragon(p);
+        Wolf dragon = back;
+        if (dragon == null) for (Entity en : p.getNearbyEntities(8, 8, 8)) {
             if (en instanceof Wolf w && isDragon(w)) { dragon = w; break; }
         }
         if (dragon == null) return;
@@ -214,6 +250,7 @@ public final class Dragons implements Listener {
             p.sendActionBar(Component.text("Double-tap sneak to jump off.", NamedTextColor.GRAY));
             return;
         }
+        if (back != null) { dropPillion(back); lastSneak.remove(p.getUniqueId()); return; }
         var reg = BetterModel.registryOrNull(dragon.getUniqueId());
         EntityTracker t = reg == null ? null : reg.tracker(kindOf(dragon).id);
         HitBox hb = t == null ? null : t.hitbox(null, bone -> bone.name().rawName().equals("b_body"));
@@ -229,7 +266,7 @@ public final class Dragons implements Listener {
 
     /** The dragon this player is riding (their own, within reach of the seat), or null. */
     private Wolf riddenBy(Player p) {
-        if (p.getVehicle() == null) return null;
+        if (p.getVehicle() == null || pillionDragon(p) != null) return null;
         for (Entity en : p.getNearbyEntities(8, 8, 8)) {
             if (en instanceof Wolf w && isDragon(w) && p.getUniqueId().equals(w.getOwnerUniqueId())) return w;
         }
@@ -268,7 +305,9 @@ public final class Dragons implements Listener {
     /** Our fireballs: a blast that hurts mobs and players but never breaks blocks or lights fires. */
     @EventHandler
     public void onShotHit(org.bukkit.event.entity.ProjectileHitEvent e) {
-        if (shotKey == null || !(e.getEntity() instanceof org.bukkit.entity.Fireball f)) return;
+        if (!(e.getEntity() instanceof org.bukkit.entity.Fireball f)) return;
+        if (f.getPersistentDataContainer().has(petShotKey, PersistentDataType.STRING)) { petShotHit(e, f); return; }
+        if (shotKey == null) return;
         String owner = f.getPersistentDataContainer().get(shotKey, PersistentDataType.STRING);
         if (owner == null) return;
         if (e.getHitEntity() != null && (isDragon(e.getHitEntity()) || e.getHitEntity().getUniqueId().toString().equals(owner)
@@ -282,33 +321,45 @@ public final class Dragons implements Listener {
 
     @EventHandler
     public void onShotPrime(org.bukkit.event.entity.ExplosionPrimeEvent e) {
-        if (shotKey != null && e.getEntity().getPersistentDataContainer().has(shotKey, PersistentDataType.STRING)) e.setCancelled(true);
+        var pdc = e.getEntity().getPersistentDataContainer();
+        if ((shotKey != null && pdc.has(shotKey, PersistentDataType.STRING)) || pdc.has(petShotKey, PersistentDataType.STRING)) e.setCancelled(true);
     }
 
-    /** A rider is never hurt by their own dragon's attack, and the dragon isn't either. */
+    /** A rider (or pillion passenger) is never hurt by their own dragon's attack, and the dragon isn't either. */
     @EventHandler(ignoreCancelled = true)
     public void onOwnFire(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player p)) return;
         Entity v = e.getEntity();
         if (v.equals(p) && riddenBy(p) != null) e.setCancelled(true);
         else if (isDragon(v) && v instanceof Wolf w && p.getUniqueId().equals(w.getOwnerUniqueId())) e.setCancelled(true);
+        else if (v instanceof Player q && pillionDragon(q) instanceof Wolf w && p.getUniqueId().equals(w.getOwnerUniqueId())) e.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onRiderBlast(org.bukkit.event.entity.EntityDamageEvent e) {
         if (e.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
             && e.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) return;
-        if (isDragon(e.getEntity()) || (e.getEntity() instanceof Player p && riddenBy(p) != null)) e.setCancelled(true);
+        if (isDragon(e.getEntity()) || (e.getEntity() instanceof Player p && (riddenBy(p) != null || pillionDragon(p) != null))) e.setCancelled(true);
     }
 
     /** About a second of flame from the jaws: burns and hurts what's in the cone, never blocks. */
     private void breathe(Player p, Wolf w) {
+        breathe(w, () -> p.isOnline() ? p.getEyeLocation().getDirection().normalize() : null, p, en -> {
+            if (en.equals(p)) return false;
+            return !(en instanceof org.bukkit.entity.Tameable tm && p.getUniqueId().equals(tm.getOwnerUniqueId()));
+        });
+    }
+
+    /** The flame itself: aimed by dir (null stops it), hurts what mayHurt allows, credited to attacker. */
+    private void breathe(Wolf w, java.util.function.Supplier<org.bukkit.util.Vector> aim, Entity attacker,
+                         java.util.function.Predicate<Entity> mayHurt) {
         w.getWorld().playSound(w.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.6f);
         w.getWorld().playSound(w.getLocation(), Sound.ITEM_FIRECHARGE_USE, 1f, 0.7f);
         for (int i = 0; i < 12; i++) {
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                if (!w.isValid() || !p.isOnline()) return;
-                var dir = p.getEyeLocation().getDirection().normalize();
+                if (!w.isValid()) return;
+                var dir = aim.get();
+                if (dir == null) return;
                 Location mouth = w.getLocation().clone().add(0, 1.6, 0).add(dir.clone().multiply(3.2));
                 var hit = new java.util.HashSet<UUID>();
                 for (double d = 0; d <= 10; d += 0.8) {
@@ -318,25 +369,40 @@ public final class Dragons implements Listener {
                     if (((int) (d * 10)) % 24 == 0) pt.getWorld().spawnParticle(Particle.LARGE_SMOKE, pt, 1, r, r, r, 0.01);
                     if (!pt.getBlock().isPassable()) break;
                     for (Entity en : pt.getWorld().getNearbyEntities(pt, r + 0.6, r + 0.6, r + 0.6)) {
-                        if (!(en instanceof org.bukkit.entity.LivingEntity le) || en.equals(p) || isDragon(en) || !hit.add(en.getUniqueId())) continue;
-                        if (en instanceof org.bukkit.entity.Tameable tm && p.getUniqueId().equals(tm.getOwnerUniqueId())) continue;
+                        if (!(en instanceof org.bukkit.entity.LivingEntity le) || isDragon(en) || !mayHurt.test(en) || !hit.add(en.getUniqueId())) continue;
                         le.setFireTicks(Math.max(le.getFireTicks(), 80));
-                        le.damage(2.5, p);
+                        le.damage(2.5, attacker);
                     }
                 }
             }, i * 2L);
         }
     }
 
-    /** Only the owner rides their dragon. */
+    /** Only the owner rides their dragon; the harness seat takes anyone while a harness is on. */
     public void onMount(MountModelEvent e) {
         Entity src = plugin.getServer().getEntity(e.tracker().registry().uuid());
         if (!(src instanceof Wolf w) || !isDragon(w)) return;
         Entity rider = plugin.getServer().getEntity(e.entity().uuid());
+        if (e.bone() != null && PILLION.equals(e.bone().name().rawName())) {
+            if (harnessOf(w) == null || !(rider instanceof Player)) unmount(e);
+            return;
+        }
         if (rider instanceof Player p && w.getOwnerUniqueId() != null && !w.getOwnerUniqueId().equals(p.getUniqueId())) {
-            e.setCancelled(true);
+            unmount(e);
             p.sendActionBar(Component.text("This dragon only lets its rider on.", NamedTextColor.GRAY));
         }
+    }
+
+    /** BetterModel raises MountModelEvent after the rider is already on, so a refusal also takes them off. */
+    private void unmount(MountModelEvent e) {
+        e.setCancelled(true);
+        HitBox hb = e.hitbox();
+        var who = e.entity();
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (hb != null) hb.dismount(who);
+            Entity rider = plugin.getServer().getEntity(who.uuid());
+            if (rider != null) rider.leaveVehicle();
+        });
     }
 
     // ------------------------------------------------------------------ flight animations
@@ -350,9 +416,13 @@ public final class Dragons implements Listener {
                 EntityTracker t = reg == null ? null : reg.tracker(kindOf(w).id);
                 if (t == null) continue;
                 boolean ridden = !w.getPassengers().isEmpty() || hasRider(t);
+                if (ridden) stopBeckon(w);
                 boolean esc = !ridden && escort(w);
+                boolean called = !ridden && !esc && beckonStep(w);
+                if (!ridden && !esc && !called) petAttack(w);
                 String want = null;
-                if (esc) want = "fly";
+                if (esc || called) want = "fly";
+                else if (!ridden && w.isSitting() && w.isOnGround()) want = "sit";
                 else if (ridden && !w.isOnGround()) {
                     double vy = w.getVelocity().getY();
                     want = vy < -0.12 ? "glide" : "fly";
@@ -364,6 +434,380 @@ public final class Dragons implements Listener {
                 if (want == null) state.remove(w.getUniqueId()); else state.put(w.getUniqueId(), want);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ sit / stay
+
+    private void setSitting(Wolf w, Player p, boolean sit) {
+        stopBeckon(w);
+        w.setSitting(sit);
+        if (sit) { w.setTarget(null); w.getPathfinder().stopPathfinding(); }
+        Kind k = kindOf(w);
+        p.sendActionBar(Component.text(sit ? "Your " + k.title + " sits and stays here." : "Your " + k.title + " is up and follows you.", k.color));
+        w.getWorld().playSound(w.getLocation(), sit ? Sound.ENTITY_PHANTOM_FLAP : Sound.ENTITY_ENDER_DRAGON_FLAP, 0.6f, sit ? 0.6f : 1.4f);
+    }
+
+    /** The owner's own dragons, unridden, within range blocks of them (or anywhere in their world if range <= 0). */
+    private java.util.List<Wolf> ownDragons(Player o, double range) {
+        var out = new java.util.ArrayList<Wolf>();
+        for (Wolf w : o.getWorld().getEntitiesByClass(Wolf.class)) {
+            if (!isDragon(w) || !o.getUniqueId().equals(w.getOwnerUniqueId())) continue;
+            if (range > 0 && w.getLocation().distanceSquared(o.getLocation()) > range * range) continue;
+            out.add(w);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ harness: a pillion seat
+
+    public static final String PILLION = "sp_pillion";
+    private final NamespacedKey harnessKey;
+    private final NamespacedKey petShotKey;
+
+    private static boolean isHarness(ItemStack it) {
+        return it != null && it.getType().name().endsWith("_HARNESS");
+    }
+
+    private String harnessOf(Wolf w) {
+        return w.getPersistentDataContainer().get(harnessKey, PersistentDataType.STRING);
+    }
+
+    private void putHarness(Wolf w, Player p, ItemStack held) {
+        Kind k = kindOf(w);
+        if (harnessOf(w) != null) {
+            p.sendActionBar(Component.text("Your " + k.title + " already wears a harness. Shears take it off.", NamedTextColor.GRAY));
+            return;
+        }
+        w.getPersistentDataContainer().set(harnessKey, PersistentDataType.STRING, held.getType().name());
+        held.setAmount(held.getAmount() - 1);            // even in creative: shears hand it back
+        w.getWorld().playSound(w.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 1f, 0.8f);
+        p.sendMessage(Component.text("Harness on. A friend can right-click your " + k.title + " to ride behind your saddle "
+            + "(they sneak to get off). Right-click it with shears to take the harness off.", k.color));
+    }
+
+    private void takeHarness(Wolf w, Player p) {
+        String mat = harnessOf(w);
+        w.getPersistentDataContainer().remove(harnessKey);
+        dropPillion(w);
+        Material m = mat == null ? null : Material.matchMaterial(mat);
+        if (m != null) w.getWorld().dropItemNaturally(w.getLocation().add(0, 1, 0), new ItemStack(m));
+        w.getWorld().playSound(w.getLocation(), Sound.ENTITY_SHEEP_SHEAR, 1f, 1f);
+        p.sendActionBar(Component.text("Harness off.", NamedTextColor.GRAY));
+    }
+
+    @EventHandler
+    public void onDragonDeath(org.bukkit.event.entity.EntityDeathEvent e) {
+        if (!(e.getEntity() instanceof Wolf w) || !isDragon(w)) return;
+        String mat = harnessOf(w);
+        Material m = mat == null ? null : Material.matchMaterial(mat);
+        if (m != null) e.getDrops().add(new ItemStack(m));
+        stopBeckon(w);
+    }
+
+    private HitBox seat(Wolf w, String bone) {
+        var reg = BetterModel.registryOrNull(w.getUniqueId());
+        EntityTracker t = reg == null ? attach(w) : reg.tracker(kindOf(w).id);
+        return t == null ? null : t.hitbox(null, b -> b.name().rawName().equals(bone));
+    }
+
+    /** The player riding pillion on this dragon, or null. */
+    private UUID pillionOf(Wolf w) {
+        for (Player q : w.getWorld().getNearbyPlayers(w.getLocation(), 8)) if (w.equals(pillionDragon(q))) return q.getUniqueId();
+        return null;
+    }
+
+    /** The dragon this player is riding pillion on (their vehicle is its harness-seat hitbox), or null. */
+    private Wolf pillionDragon(Player p) {
+        if (!(p.getVehicle() instanceof HitBox hb) || !PILLION.equals(hb.groupName().rawName())) return null;
+        return plugin.getServer().getEntity(hb.source().uuid()) instanceof Wolf w && isDragon(w) ? w : null;
+    }
+
+    private void mountPillion(Wolf w, Player p) {
+        if (pillionDragon(p) != null || p.getVehicle() != null) return;
+        if (pillionOf(w) != null) {
+            p.sendActionBar(Component.text("Someone is already riding behind the saddle.", NamedTextColor.GRAY));
+            return;
+        }
+        HitBox hb = seat(w, PILLION);
+        if (hb == null) {
+            p.sendActionBar(Component.text("This dragon's harness seat isn't ready yet.", NamedTextColor.RED));
+            return;
+        }
+        hb.mount(BukkitAdapter.adapt(p));
+        if (p.getVehicle() != null) {
+            p.sendActionBar(Component.text("You're riding behind the saddle. Sneak to get off.", kindOf(w).color));
+        }
+    }
+
+    private void dropPillion(Wolf w) {
+        UUID id = pillionOf(w);
+        Player q = id == null ? null : plugin.getServer().getPlayer(id);
+        if (q == null) return;
+        HitBox hb = seat(w, PILLION);
+        if (hb != null) hb.dismount(BukkitAdapter.adapt(q));
+        q.leaveVehicle();
+    }
+
+    // ------------------------------------------------------------------ beckon
+
+    /** A dragon flying to its owner after a beckon. */
+    private static final class Call { final UUID owner; final long until; double best = Double.MAX_VALUE; int stall;
+        Call(UUID owner, long until) { this.owner = owner; this.until = until; } }
+    private final Map<UUID, Call> beckoning = new HashMap<>();
+
+    /** Calls the owner's unridden dragons in their world: a sitting one gets up. Returns how many come. */
+    public int beckon(Player o) {
+        int n = 0;
+        for (Wolf w : ownDragons(o, 0)) {
+            var reg = BetterModel.registryOrNull(w.getUniqueId());
+            EntityTracker t = reg == null ? null : reg.tracker(kindOf(w).id);
+            if (t != null && hasRider(t)) continue;
+            w.setSitting(false);
+            w.setTarget(null);
+            beckoning.put(w.getUniqueId(), new Call(o.getUniqueId(), System.currentTimeMillis() + 30_000));
+            n++;
+        }
+        return n;
+    }
+
+    private void stopBeckon(Wolf w) {
+        if (beckoning.remove(w.getUniqueId()) != null) { w.setGravity(true); w.setAware(true); w.setFallDistance(0); }
+    }
+
+    /** Beside the owner (3 blocks to their right), on their level. */
+    private static Location besideOwner(Player o) {
+        var look = o.getLocation().getDirection().setY(0);
+        if (look.lengthSquared() < 1e-4) look = new org.bukkit.util.Vector(0, 0, 1);
+        look.normalize();
+        var side = new org.bukkit.util.Vector(-look.getZ(), 0, look.getX());
+        Location at = o.getLocation().clone().add(side.multiply(3));
+        boolean open = at.getBlock().isPassable() && at.clone().add(0, 1, 0).getBlock().isPassable();
+        return open ? at : o.getLocation().clone();          // a wall or cave side: land on the owner's spot instead
+    }
+
+    /** One step of a beckon flight: up over the land, across, then down beside the owner. False when it isn't flying. */
+    private boolean beckonStep(Wolf w) {
+        Call c = beckoning.get(w.getUniqueId());
+        if (c == null) return false;
+        Player o = plugin.getServer().getPlayer(c.owner);
+        if (o == null || !o.getWorld().equals(w.getWorld()) || w.isSitting()) { stopBeckon(w); return false; }
+        Location goal = besideOwner(o);
+        if (System.currentTimeMillis() > c.until) { w.teleport(goal); stopBeckon(w); return false; }
+        Location at = w.getLocation();
+        double horiz = Math.hypot(goal.getX() - at.getX(), goal.getZ() - at.getZ());
+        if (horiz < 2.5 && Math.abs(goal.getY() - at.getY()) < 2.5) {           // landed beside them
+            stopBeckon(w);
+            w.setVelocity(new org.bukkit.util.Vector());
+            w.setRotation(yawTo(at, o.getLocation()), 0);
+            w.getWorld().playSound(at, Sound.ENTITY_ENDER_DRAGON_FLAP, 0.8f, 1.2f);
+            return false;
+        }
+        if (horiz > 160) {                                                      // too far to fly in time: arrive nearer
+            var back = at.toVector().subtract(o.getLocation().toVector()).setY(0).normalize().multiply(40);
+            Location near = o.getLocation().clone().add(back);
+            near.setY(Math.max(o.getLocation().getY() + 12, w.getWorld().getHighestBlockYAt(near) + 6));
+            w.teleport(near);
+            c.best = Double.MAX_VALUE; c.stall = 0;
+            return true;
+        }
+        if (w.isAware()) { w.setAware(false); w.setGravity(false); }
+        // cruise above the ground until close, then come down to the owner's level
+        double cruise = Math.max(o.getLocation().getY() + 6, w.getWorld().getHighestBlockYAt(at) + 4);
+        Location target = goal.clone();
+        if (horiz > 10) target.setY(cruise);
+        else target.setY(goal.getY() + 0.2);
+        var v = target.toVector().subtract(at.toVector());
+        double speed = Math.min(1.4, Math.max(0.35, v.length() * 0.25));
+        v.normalize().multiply(speed);
+        w.setVelocity(v);
+        w.setRotation(yawTo(at, target), 0);
+        w.setFallDistance(0);
+        // stuck behind something for 3 seconds: hop to the owner
+        double d = at.distance(target);
+        if (d < c.best - 0.5) { c.best = d; c.stall = 1; }
+        else if (++c.stall > 30) { w.teleport(goal); stopBeckon(w); return false; }
+        return true;
+    }
+
+    private static float yawTo(Location from, Location to) {
+        double dx = to.getX() - from.getX(), dz = to.getZ() - from.getZ();
+        return (float) Math.toDegrees(Math.atan2(-dx, dz));
+    }
+
+    /** Blowing a goat horn calls your dragons (the horn still sounds as normal). */
+    @EventHandler
+    public void onHorn(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        ItemStack it = e.getItem();
+        if (it == null || it.getType() != Material.GOAT_HORN) return;
+        Player p = e.getPlayer();
+        if (p.hasCooldown(Material.GOAT_HORN) || p.getVehicle() != null) return;
+        if (MythosPlugin.usesBlock(e)) return;
+        int n = beckon(p);
+        if (n > 0) p.sendActionBar(Component.text(n == 1 ? "Your dragon hears the horn and comes." : n + " dragons hear the horn and come.", NamedTextColor.AQUA));
+    }
+
+    /** /dragon beckon | sit | stand: for any player with a dragon. */
+    public void command(Player p, String op) {
+        switch (op) {
+            case "beckon", "call", "come" -> {
+                int n = beckon(p);
+                p.sendMessage(n == 0
+                    ? Component.text("No dragon of yours is in this world's loaded area to hear you.", NamedTextColor.GRAY)
+                    : Component.text(n == 1 ? "Your dragon is coming." : n + " dragons are coming.", NamedTextColor.AQUA));
+            }
+            case "sit", "stay" -> {
+                var near = ownDragons(p, 32);
+                near.removeIf(w -> w.isSitting() || !w.getPassengers().isEmpty());
+                for (Wolf w : near) setSitting(w, p, true);
+                if (near.isEmpty()) p.sendMessage(Component.text("No standing dragon of yours within 32 blocks.", NamedTextColor.GRAY));
+            }
+            case "stand", "up", "follow" -> {
+                var near = ownDragons(p, 32);
+                near.removeIf(w -> !w.isSitting());
+                for (Wolf w : near) setSitting(w, p, false);
+                if (near.isEmpty()) p.sendMessage(Component.text("No sitting dragon of yours within 32 blocks. (/dragon beckon calls from further.)", NamedTextColor.GRAY));
+            }
+            default -> p.sendMessage(Component.text("/dragon beckon (or blow a goat horn) calls your dragons to you; /dragon sit | stand for the ones "
+                + "near you. Sneak + right-click a dragon also sits or stands it.", NamedTextColor.YELLOW));
+        }
+    }
+
+    // ------------------------------------------------------------------ fighting unridden
+
+    /** owner -> (who they hit -> when): a dragon only goes for a player or someone's pet the owner attacked. */
+    private final Map<UUID, Map<UUID, Long>> ownerHits = new HashMap<>();
+    private final Map<UUID, Long> petReady = new HashMap<>();
+
+    @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onOwnerHit(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
+        Entity d = e.getDamager();
+        if (d instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof Player sp) d = sp;
+        if (!(d instanceof Player p) || d.equals(e.getEntity())) return;
+        var m = ownerHits.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
+        if (m.size() > 64) m.values().removeIf(v -> System.currentTimeMillis() - v > 30_000);
+        m.put(e.getEntity().getUniqueId(), System.currentTimeMillis());
+    }
+
+    private boolean ownerHit(Player o, Entity victim) {
+        var m = ownerHits.get(o.getUniqueId());
+        Long t = m == null ? null : m.get(victim.getUniqueId());
+        if (m != null) m.values().removeIf(v -> System.currentTimeMillis() - v > 30_000);
+        return t != null && System.currentTimeMillis() - t < 30_000;
+    }
+
+    /** May a dragon fire on this target? Mobs yes; players and others' pets only if the owner attacked them. */
+    private boolean fairGame(Player o, org.bukkit.entity.LivingEntity tg) {
+        if (tg.equals(o) || isDragon(tg) || tg.isDead()) return false;
+        if (tg instanceof Player || (tg instanceof org.bukkit.entity.Tameable tm && tm.getOwnerUniqueId() != null)) {
+            if (tg instanceof org.bukkit.entity.Tameable tm && o.getUniqueId().equals(tm.getOwnerUniqueId())) return false;
+            return ownerHit(o, tg);
+        }
+        return true;
+    }
+
+    /**
+     * True if someone it mustn't touch (a player, a pet, a villager, a dragon) stands in the shot's path.
+     * The shot would pass through them harmlessly anyway; this just keeps the dragon from firing through
+     * a friend. The last 2.5 blocks are left out so the owner fighting beside the target doesn't stop it.
+     */
+    private boolean lineBlocked(Location from, Location to, org.bukkit.entity.LivingEntity tg) {
+        var dir = to.toVector().subtract(from.toVector());
+        double len = dir.length();
+        dir.normalize();
+        for (double s = 0; s < len - 2.5; s += 0.6) {
+            Location pt = from.clone().add(dir.clone().multiply(s));
+            for (Entity en : pt.getWorld().getNearbyEntities(pt, 0.8, 1.0, 0.8)) {
+                if (en.equals(tg)) continue;
+                if (en instanceof Player || isDragon(en)
+                    || (en instanceof org.bukkit.entity.Tameable tm && tm.getOwnerUniqueId() != null)
+                    || en instanceof org.bukkit.entity.Villager) return true;
+            }
+        }
+        return false;
+    }
+
+    /** An unridden, standing dragon fighting what its owner fights (the wolf's target): fireballs or breath from range. */
+    private void petAttack(Wolf w) {
+        if (w.isSitting()) return;
+        if (!(w.getTarget() instanceof org.bukkit.entity.LivingEntity tg) || !tg.isValid() || !tg.getWorld().equals(w.getWorld())) return;
+        Player o = w.getOwnerUniqueId() == null ? null : plugin.getServer().getPlayer(w.getOwnerUniqueId());
+        if (o == null || !fairGame(o, tg)) return;
+        long now = System.currentTimeMillis();
+        if (now < petReady.getOrDefault(w.getUniqueId(), 0L)) return;
+        Kind k = kindOf(w);
+        double dist = w.getLocation().distance(tg.getLocation());
+        if (dist < 4 || dist > (k == Kind.EMBERWING ? 9 : 28)) return;
+        if (!w.hasLineOfSight(tg)) { petReady.put(w.getUniqueId(), now + 500); return; }
+        Location aimAt = tg.getLocation().clone().add(0, tg.getHeight() * 0.5, 0);
+        var dir = aimAt.toVector().subtract(w.getLocation().clone().add(0, 1.6, 0).toVector()).normalize();
+        Location mouth = w.getLocation().clone().add(0, 1.6, 0).add(dir.clone().multiply(3.2));
+        if (lineBlocked(mouth, aimAt, tg)) { petReady.put(w.getUniqueId(), now + 500); return; }
+        w.setRotation(yawTo(w.getLocation(), tg.getLocation()), 0);
+        if (k == Kind.EMBERWING) {
+            petReady.put(w.getUniqueId(), now + 4000);
+            breathe(w, () -> {
+                if (!tg.isValid() || !w.isValid()) return null;
+                return tg.getLocation().clone().add(0, tg.getHeight() * 0.5, 0).toVector()
+                    .subtract(w.getLocation().clone().add(0, 1.6, 0).toVector()).normalize();
+            }, w, en -> en.equals(tg) || (en instanceof org.bukkit.entity.Enemy && !(en instanceof Player)));
+        } else {
+            petReady.put(w.getUniqueId(), now + 3000);
+            var fb = mouth.getWorld().spawn(mouth, org.bukkit.entity.LargeFireball.class, f -> {
+                f.setShooter(w);
+                f.setDirection(dir.clone().multiply(0.25));
+                f.setVelocity(dir.clone().multiply(1.4));
+                f.setIsIncendiary(false);
+                f.setYield(0f);
+                f.getPersistentDataContainer().set(petShotKey, PersistentDataType.STRING, w.getUniqueId() + "|" + tg.getUniqueId());
+            });
+            mouth.getWorld().playSound(mouth, Sound.ENTITY_GHAST_SHOOT, 1f, 0.8f);
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> { if (fb.isValid()) fb.remove(); }, 100L);
+        }
+    }
+
+    /**
+     * An unridden dragon's fireball: flies through anyone but its target and hostile mobs, and
+     * bursts without a real explosion: 8 to the target, 4 to hostile mobs within 2.5 blocks,
+     * nothing to players, pets, villagers or blocks.
+     */
+    private void petShotHit(org.bukkit.event.entity.ProjectileHitEvent e, org.bukkit.entity.Fireball f) {
+        String[] v = f.getPersistentDataContainer().get(petShotKey, PersistentDataType.STRING).split("\\|");
+        UUID dragonId = UUID.fromString(v[0]), targetId = UUID.fromString(v[1]);
+        Entity hit = e.getHitEntity();
+        e.setCancelled(true);
+        if (hit != null && !hit.getUniqueId().equals(targetId) && !(hit instanceof org.bukkit.entity.Enemy && !(hit instanceof Player))) return;
+        Location at = f.getLocation();
+        f.remove();
+        Entity dragon = plugin.getServer().getEntity(dragonId);
+        at.getWorld().spawnParticle(Particle.EXPLOSION, at, 3, 0.4, 0.4, 0.4, 0);
+        at.getWorld().spawnParticle(Particle.LARGE_SMOKE, at, 12, 0.6, 0.6, 0.6, 0.02);
+        at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.3f);
+        for (var le : at.getNearbyLivingEntities(2.5)) {
+            boolean target = le.getUniqueId().equals(targetId);
+            if (!target && (!(le instanceof org.bukkit.entity.Enemy) || le instanceof Player || isDragon(le))) continue;
+            if (dragon != null) le.damage(target ? 8 : 4, dragon); else le.damage(target ? 8 : 4);
+        }
+    }
+
+    /** Safety net: whatever happens to a pet fireball, it never hurts anything but its target and hostile mobs. */
+    @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGH)
+    public void onPetShotDamage(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof org.bukkit.entity.Fireball f)) return;
+        String v = f.getPersistentDataContainer().get(petShotKey, PersistentDataType.STRING);
+        if (v == null) return;
+        Entity hit = e.getEntity();
+        boolean target = v.endsWith("|" + hit.getUniqueId());
+        if (!target && (!(hit instanceof org.bukkit.entity.Enemy) || hit instanceof Player)) e.setCancelled(true);
+    }
+
+    /** Server stopping: land anything mid-flight so no wolf is saved weightless and without AI. */
+    public void shutdown() {
+        for (var id : new java.util.ArrayList<>(beckoning.keySet()))
+            if (plugin.getServer().getEntity(id) instanceof Wolf w) stopBeckon(w);
+        for (var id : new java.util.ArrayList<>(escorting))
+            if (plugin.getServer().getEntity(id) instanceof Wolf w) { w.setGravity(true); w.setAware(true); }
+        escorting.clear();
     }
 
     // ------------------------------------------------------------------ elytra escort

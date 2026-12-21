@@ -82,6 +82,15 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             pm.registerEvents(dragons, this);
             kr.toxicity.model.api.bukkit.BetterModelBukkit.platform().eventBus().subscribe(this, kr.toxicity.model.api.event.MountModelEvent.class, dragons::onMount);
             getServer().getScheduler().runTaskTimer(this, () -> dragons.tick(), 20L, 2L);
+            PluginCommand dc = getCommand("dragon");
+            if (dc != null) {
+                dc.setExecutor((s, c, l, a) -> {
+                    if (s instanceof Player p) dragons.command(p, a.length == 0 ? "help" : a[0].toLowerCase(java.util.Locale.ROOT));
+                    else s.sendMessage("Players only.");
+                    return true;
+                });
+                dc.setTabCompleter((s, c, l, a) -> a.length == 1 ? Commands.filter(List.of("beckon", "sit", "stand", "help"), a[0]) : List.of());
+            }
         } else getLogger().warning("BetterModel isn't installed: no dragons.");
         drills.scanLoaded();
         pm.registerEvents(this, this);
@@ -110,6 +119,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         if (lotr != null) lotr.restoreAll();
+        if (dragons != null) dragons.shutdown();
         if (lifts != null) lifts.parkAll();
         if (recipes != null) recipes.unregisterAll();
     }
@@ -170,10 +180,17 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             }
             case "drill" -> drillCommand(s, a);
             case "dragon" -> {
+                if (a.length >= 2 && a[1].equalsIgnoreCase("beckon")) {               // /mythos dragon beckon [player]
+                    Player who = a.length >= 3 ? getServer().getPlayerExact(a[2]) : (s instanceof Player pl ? pl : null);
+                    if (dragons == null) s.sendMessage(Component.text("Dragons need BetterModel.", NamedTextColor.RED));
+                    else if (who == null) s.sendMessage(Component.text("Usage: /mythos dragon beckon [online player]", NamedTextColor.RED));
+                    else s.sendMessage(Component.text(who.getName() + ": " + dragons.beckon(who) + " dragon(s) called.", NamedTextColor.GREEN));
+                    return true;
+                }
                 Player target = a.length >= 2 ? getServer().getPlayerExact(a[1]) : (s instanceof Player pl ? pl : null);
                 var kind = com.mncoleman.mc.mythos.beasts.Dragons.Kind.of(a.length >= 3 ? a[2] : "shadewing");
                 if (dragons == null) s.sendMessage(Component.text("Dragons need BetterModel.", NamedTextColor.RED));
-                else if (target == null || kind == null) s.sendMessage(Component.text("Usage: /mythos dragon <online player> [shadewing|emberwing]", NamedTextColor.RED));
+                else if (target == null || kind == null) s.sendMessage(Component.text("Usage: /mythos dragon <online player> [shadewing|emberwing] | /mythos dragon beckon [player]", NamedTextColor.RED));
                 else s.sendMessage(Component.text(dragons.spawnFor(target, kind), NamedTextColor.GREEN));
             }
             default -> help(s);
