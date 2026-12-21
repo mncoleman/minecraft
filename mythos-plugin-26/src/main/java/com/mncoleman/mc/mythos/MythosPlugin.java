@@ -81,7 +81,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             dragons = new com.mncoleman.mc.mythos.beasts.Dragons(this);
             pm.registerEvents(dragons, this);
             kr.toxicity.model.api.bukkit.BetterModelBukkit.platform().eventBus().subscribe(this, kr.toxicity.model.api.event.MountModelEvent.class, dragons::onMount);
-            getServer().getScheduler().runTaskTimer(this, () -> dragons.tick(), 20L, 4L);
+            getServer().getScheduler().runTaskTimer(this, () -> dragons.tick(), 20L, 2L);
         } else getLogger().warning("BetterModel isn't installed: no dragons.");
         drills.scanLoaded();
         pm.registerEvents(this, this);

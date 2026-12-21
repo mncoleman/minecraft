@@ -351,8 +351,10 @@ public final class Dragons implements Listener {
                 EntityTracker t = reg == null ? null : reg.tracker(kindOf(w).id);
                 if (t == null) continue;
                 boolean ridden = !w.getPassengers().isEmpty() || hasRider(t);
+                boolean esc = !ridden && escort(w);
                 String want = null;
-                if (ridden && !w.isOnGround()) {
+                if (esc) want = "fly";
+                else if (ridden && !w.isOnGround()) {
                     double vy = w.getVelocity().getY();
                     want = vy < -0.12 ? "glide" : "fly";
                 }
@@ -363,6 +365,40 @@ public final class Dragons implements Listener {
                 if (want == null) state.remove(w.getUniqueId()); else state.put(w.getUniqueId(), want);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ elytra escort
+
+    private final java.util.Set<UUID> escorting = new java.util.HashSet<>();
+
+    /** While the owner glides with an elytra, an unridden, standing dragon flies at their side. */
+    private boolean escort(Wolf w) {
+        Player o = w.getOwnerUniqueId() == null ? null : plugin.getServer().getPlayer(w.getOwnerUniqueId());
+        boolean go = o != null && o.isGliding() && !w.isSitting() && o.getWorld().equals(w.getWorld());
+        if (!go) {
+            if (escorting.remove(w.getUniqueId())) { w.setGravity(true); w.setAware(true); w.setFallDistance(0); }
+            return false;
+        }
+        if (escorting.add(w.getUniqueId())) { w.setAware(false); w.setGravity(false); }
+        var look = o.getLocation().getDirection().setY(0);
+        if (look.lengthSquared() < 1e-4) look = new org.bukkit.util.Vector(0, 0, 1);
+        look.normalize();
+        var side = new org.bukkit.util.Vector(-look.getZ(), 0, look.getX());       // to the owner's right
+        Location target = o.getLocation().clone().add(side.multiply(5)).add(0, 1.5, 0).add(look.multiply(-2));
+        double dist = w.getLocation().distance(target);
+        if (dist > 48) { w.teleport(target); return true; }
+        var v = target.toVector().subtract(w.getLocation().toVector()).multiply(0.3).add(o.getVelocity());
+        if (v.length() > 3.0) v.normalize().multiply(3.0);
+        w.setVelocity(v);
+        w.setRotation(o.getLocation().getYaw(), 0);
+        w.setFallDistance(0);
+        return true;
+    }
+
+    /** Dragons never take fall damage (landing after an escort or a ride). */
+    @EventHandler(ignoreCancelled = true)
+    public void onDragonFall(org.bukkit.event.entity.EntityDamageEvent e) {
+        if (e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL && isDragon(e.getEntity())) e.setCancelled(true);
     }
 
     private static boolean hasRider(EntityTracker t) {
