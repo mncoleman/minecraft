@@ -37,6 +37,14 @@ import { enabledServers, isEnabled } from "./servers.ts";
 
 const app = new Hono();
 
+// Panel pages are per-user: tell every cache (Cloudflare, browsers) never to store them. Static files that set
+// their own Cache-Control (the game client, packs, voice.js) are left alone.
+app.use("*", async (c, next) => {
+  await next();
+  const ct = c.res.headers.get("content-type") || "";
+  if (ct.startsWith("text/html") && !c.res.headers.get("cache-control")) c.res.headers.set("Cache-Control", "private, no-store");
+});
+
 app.get("/healthz", (c) => c.json({ ok: true }));
 
 // ── forward_auth endpoint for Caddy ──────────────────────────────────────────
