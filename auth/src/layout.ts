@@ -120,6 +120,8 @@ code[data-copy]{cursor:pointer}
 h1{font-size:1.6rem;letter-spacing:-.025em;margin:.1rem 0 .2rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 h2{font:700 .72rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:2rem 0 .7rem;display:flex;align-items:center;gap:.5rem}
 h2::after{content:"";flex:1;height:1px;background:var(--line)}
+.tip{position:fixed;z-index:9999;max-width:280px;padding:.4rem .6rem;border-radius:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-left:3px solid var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:.8rem;line-height:1.4;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
 h2 .hint,h2 .badge{text-transform:none;letter-spacing:0;font-family:ui-sans-serif,system-ui,sans-serif}
 h3{font-size:1rem;margin:0 0 .5rem}
 .sub{color:var(--muted);margin:0 0 1.2rem;max-width:72ch}
@@ -584,6 +586,22 @@ export function shell(o: ShellOpts): string {
   ${o.body}
 </div></main>
 </div>
+<script>(function(){
+  // Branded tooltips: any [title] shows a styled tip after a short delay instead of the browser's slow native one.
+  var tip=null,timer=0,cur=null;
+  function hide(){clearTimeout(timer);if(tip)tip.classList.remove("on");cur=null;}
+  function show(el){var text=el.getAttribute("data-tip");if(!text)return;
+    if(!tip){tip=document.createElement("div");tip.className="tip";tip.setAttribute("role","tooltip");document.body.appendChild(tip);}
+    tip.textContent=text;var r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+    var x=Math.max(8,Math.min(window.innerWidth-w-8,r.left+r.width/2-w/2)),y=r.top-h-8;if(y<8)y=r.bottom+8;
+    tip.style.left=x+"px";tip.style.top=y+"px";tip.classList.add("on");}
+  function enter(e){var el=e.target&&e.target.closest&&e.target.closest("[title],[data-tip]");if(!el||el===cur)return;
+    if(el.hasAttribute("title")){var t=el.getAttribute("title");el.removeAttribute("title");if(t)el.setAttribute("data-tip",t);}
+    hide();cur=el;timer=setTimeout(function(){if(cur===el)show(el);},350);}
+  document.addEventListener("mouseover",enter);document.addEventListener("focusin",enter);
+  document.addEventListener("mouseout",function(e){if(cur&&(!e.relatedTarget||!cur.contains(e.relatedTarget)))hide();});
+  document.addEventListener("focusout",hide);document.addEventListener("mousedown",hide);window.addEventListener("scroll",hide,true);
+})();</script>
 <script>(function(){var m=${JSON.stringify(navKeys)};document.addEventListener("keydown",function(e){if(e.ctrlKey||e.metaKey||e.altKey)return;var t=e.target||{},n=(t.tagName||"").toUpperCase();if(n==="INPUT"||n==="TEXTAREA"||n==="SELECT"||t.isContentEditable)return;var d=m[(e.key||"").toLowerCase()];if(!d)return;e.preventDefault();if(d.charAt(0)==="#"){var el=document.querySelector(d);if(el)el.click();return;}location.href=d;});})();</script>
 <script>(function(){
   function copy(text, done){
