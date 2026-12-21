@@ -19,7 +19,7 @@
 import type { Hono, Context } from "hono";
 import { readdir, readFile } from "node:fs/promises";
 import { currentSession, rateLimited } from "./session.ts";
-import { shell, esc, pageHead, panel, tiles } from "./layout.ts";
+import { shell, esc, pageHead, panel, tiles, subtabs } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
 import { SERVERS, isEnabled, multiServer, theServer } from "./servers.ts";
 import { serverOfPlayer } from "./presence.ts";
@@ -209,7 +209,7 @@ document.querySelectorAll(".pk-give").forEach(function(f){f.addEventListener("su
   .catch(function(){show("Couldn't reach the panel. Try again.",false)}).finally(function(){b.disabled=false});});});
 })();</script>`;
 
-async function packsPage(m: { username: string; admin: boolean }, online26: boolean): Promise<string> {
+async function packsPage(m: { username: string; admin: boolean }, online26: boolean, viewQ?: string): Promise<string> {
   const items = await allItems();
   const guns = items.filter((i) => i.kind === "gun");
   const all = [...items, ...MYTHOS];
@@ -255,14 +255,21 @@ Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/a
     { id: "pk-area-gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
   );
   const chip = (g: string) => `<a class="pk-chip" href="#${slug(g)}" data-sect="${slug(g)}">${esc(g)} <span>${count(g)}</span></a>`;
-  const nav = `<nav class="pk-nav" aria-label="Pack sections">
-<input id="pk-q" type="search" placeholder="Search everything: steel vial, sting, dragon, ak47, 9mm…" autocomplete="off"/>
-<div class="pk-rows">${areas.filter((a) => a.groups.length).map((a) => `<div class="pk-row"><a class="pk-area" href="#${a.id}">${a.short}</a>${a.groups.map(chip).join("")}</div>`).join("")}
-<div class="pk-row"><a class="pk-area" href="#pk-area-vehicles">Vehicles</a><a class="pk-chip" href="#pk-area-vehicles" data-sect="pk-area-vehicles">BlockShips &amp; Windfarer</a></div></div>
-</nav>`;
-  const areaHtml = areas.filter((a) => a.groups.length).map((a) => `<div class="pk-areablock" id="${a.id}"><h2>${a.title}</h2>
-${a.help ? `<details class="card pk-help"${a.id === "pk-area-mythos" ? " open" : ""}><summary>How it works</summary>${a.help}</details>` : ""}
-${a.groups.map(section).join("")}</div>`).join("");
+  // Sub-tabs: one view per area (bookmarkable ?view=), search and section chips inside the view.
+  const views = [
+    ...areas.filter((a) => a.groups.length).map((a) => ({ id: a.short.toLowerCase(), label: a.short, count: a.groups.reduce((n, g) => n + count(g), 0) })),
+    { id: "vehicles", label: "Vehicles", count: 2 },
+  ];
+  const view = views.some((v) => v.id === viewQ) ? viewQ! : views[0].id;
+  const tabs = subtabs(views.map((v) => ({ id: v.id, href: `/packs?view=${v.id}`, label: v.label, count: v.count })), view);
+  const cur = areas.find((a) => a.short.toLowerCase() === view);
+  const nav = cur ? `<nav class="pk-nav" aria-label="${esc(cur.short)} sections">
+<input id="pk-q" type="search" placeholder="Search ${esc(cur.short.toLowerCase())}…" autocomplete="off"/>
+<div class="pk-rows"><div class="pk-row">${cur.groups.map(chip).join("")}</div></div>
+</nav>` : "";
+  const areaHtml = cur ? `<div class="pk-areablock" id="${cur.id}">
+${cur.help ? `<details class="card pk-help"${cur.id === "pk-area-mythos" ? " open" : ""}><summary>How it works</summary>${cur.help}</details>` : ""}
+${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-area-vehicles">${vehicles}</div>`;
 
   const body = PAGE_CSS +
     pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Custom Packs", sub: `Guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
@@ -273,10 +280,10 @@ ${a.groups.map(section).join("")}</div>`).join("");
       { k: "Full-auto", v: guns.filter((g) => g.tags.includes("Full-auto")).length },
       { k: "Suppressed", v: guns.filter((g) => g.tags.includes("Suppressed")).length },
     ]) +
+    tabs +
     nav +
     areaHtml +
-    (items.length ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
-    `<div class="pk-areablock" id="pk-area-vehicles"><h2>Vehicles</h2>${vehicles}</div>` +
+    (items.length || view === "vehicles" || view === "mythos" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
     `<p id="pk-none" class="empty" style="display:none">Nothing matches that search.</p>` +
     `<div id="pk-toast" role="status" aria-live="polite"></div>` + PAGE_JS;
 
@@ -309,7 +316,7 @@ export function mountPacks(app: Hono): void {
     if (!s) return c.redirect("/login");
     if (!isEnabled("26")) return c.text("The 26 server isn't set up.", 404);
     const where = await serverOfPlayer(s.username, { stale: true });
-    return c.html(await packsPage({ username: s.username, admin: !!s.admin }, where?.server === "26"));
+    return c.html(await packsPage({ username: s.username, admin: !!s.admin }, where?.server === "26", c.req.query("view")));
   });
 
   app.post("/packs/give", async (c: Context) => {
