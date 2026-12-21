@@ -26,3 +26,10 @@ presence-token: ""
 # the old name stops working. Authenticated with the presence token. Leave blank
 # to disable (the plugin then uses the username baked in the JWT, as before).
 mc-auth-url: "http://mc-auth:7900"
+
+# Gate for plain (non-Eaglercraft) Java logins. The server is offline-mode, so only
+# Eaglercraft logins admitted above and logins from the mc-proxy gateway may pass.
+#   off | log (report would-deny, admit) | enforce (deny)
+vanilla-gate: "log"
+proxy-ips: []
+vanilla-deny-message: "Join with Java or Bedrock at play.minecraft.mncoleman.com, or play in the browser at minecraft.mncoleman.com."

@@ -63,7 +63,7 @@ Bedrock ──udp 19132──> mc-proxy (Geyser + Floodgate) ─────┴�
   ports `0.0.0.0:25565/tcp` and `0.0.0.0:19132/udp`.
 - Oracle Cloud security list + host firewall: open 25565/tcp and 19132/udp. (Security list is
   in the OCI console: Matthew, unless an API key is configured.)
-- DNS: `java.minecraft.mncoleman.com` A record to the box (grey cloud, not proxied: Cloudflare
+- DNS: `play.minecraft.mncoleman.com` A record to the box (grey cloud, not proxied: Cloudflare
   does not proxy raw TCP/UDP on the free plan). Plus an SRV record so players type just the
   hostname.
 

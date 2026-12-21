@@ -7,6 +7,7 @@ import { sendEmailChange, sendVerifyEmail } from "./mailer.ts";
 import { signSession } from "./jwt.ts";
 import { transferInGameIdentity } from "./worlds.ts";
 import { shell, esc, icon, pageHead, tiles, panel } from "./layout.ts";
+import { gameLinksCard } from "./gamelink.ts";
 
 const OWNER_EMAIL = (config.adminEmails[0] || "").toLowerCase();
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -47,6 +48,8 @@ function profilePage(u: User, msg?: string, err?: string): string {
         <tr><td>Joined</td><td class="hint">${u.created_at ? new Date(u.created_at * 1000).toISOString().slice(0, 10) : ""}</td></tr>
       </table>
     </div>
+
+    ${gameLinksCard(u.id)}
 
     <h2>Make changes</h2>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">

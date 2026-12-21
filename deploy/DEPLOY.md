@@ -206,3 +206,23 @@ chunks; the client splits batches to fit. Job ids go to `jobs.log` there (not in
 git); the plugin keeps only the last 100 undo journals. Pre-generate the area
 first (`chunky world <w>`, `chunky center`, `chunky radius`, `chunky start` over
 RCON): builds skip ungenerated chunks.
+
+## mc-proxy (Java and Bedrock players)
+
+See `docs/java-bedrock.md`. Velocity 4.4.1 + Geyser + Floodgate + `mc-link` in front of the
+private 26 server, at 172.22.0.10 on `server_default`. Ports 25565/tcp (Java) and 19132/udp
+(Bedrock) on `play.minecraft.mncoleman.com`; they must also be open in the Oracle Cloud
+security list.
+
+```bash
+ssh -i "$KEY" "$HOST" 'cd /home/ubuntu/minecraft/proxy && bash setup.sh && docker compose up -d'
+```
+
+- `LINK_SECRET` is the same value in `auth/.env` and `proxy/.env`. Without it the panel hides
+  the Java/Bedrock card and mc-link denies everyone.
+- After the first start: Geyser `auth-type: floodgate`; Floodgate `player-link.enabled: false`
+  and `enable-global-linking: false` (linking is ours).
+- Game server side: `bukkit.yml` `connection-throttle: -1`, and EaglerJwtAuth `vanilla-gate`
+  (`log` until browser logins show `[gate] allow ... (eaglercraft)`, then `enforce`) with
+  `proxy-ips: ["172.22.0.10"]`.
+- Mod pack: `python3 proxy/modpack/build_mrpack.py clients/java/mncoleman-26.3.mrpack`.

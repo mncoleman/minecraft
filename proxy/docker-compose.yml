@@ -1,0 +1,28 @@
+# mc-proxy: the door for Java Edition and Bedrock players (docs/java-bedrock.md).
+# Velocity (online-mode) + Geyser/Floodgate + mc-link, in front of the private 26 game
+# server. Browser players do not use it. Fixed address 172.22.0.10: the game server's
+# EaglerJwtAuth admits plain Java logins only from this IP (proxy-ips).
+services:
+  mc-proxy:
+    image: eclipse-temurin:25-jre
+    container_name: mc-proxy
+    restart: unless-stopped
+    user: "1001:1001"
+    working_dir: /proxy
+    command: ["java", "-Xms256M", "-Xmx640M", "-XX:+UseG1GC", "-jar", "velocity.jar"]
+    mem_limit: 1g
+    cpus: 1.0
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    env_file: .env               # LINK_SECRET (same as mc-auth's), PANEL_URL optional
+    volumes:
+      - ./data:/proxy
+    ports:
+      - "0.0.0.0:25565:25577/tcp"   # Java Edition
+      - "0.0.0.0:19132:19132/udp"   # Bedrock (Geyser)
+    networks:
+      server_default:
+        ipv4_address: 172.22.0.10
+networks:
+  server_default:
+    external: true

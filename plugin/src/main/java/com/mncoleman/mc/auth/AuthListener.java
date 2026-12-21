@@ -92,6 +92,7 @@ public final class AuthListener implements Listener {
         // name, which now equals the account name. (onAuthCookie/onAuthPassword
         // below remain as defense-in-depth if a cookie/password event ever fires.)
         log.info("[authcheck] transparent lock OK for " + r.username + " -> skip (no prompt)");
+        VanillaGate.eaglerAdmitted(r.username);
         event.setNicknameSelectionEnabled(false);
         event.setAuthRequired(EnumAuthResponse.SKIP);
     }
@@ -104,6 +105,7 @@ public final class AuthListener implements Listener {
             return;
         }
         event.setProfileUsername(r.username);
+        VanillaGate.eaglerAdmitted(r.username);
         event.setLoginAllowed();
     }
 
@@ -117,6 +119,7 @@ public final class AuthListener implements Listener {
             return;
         }
         event.setProfileUsername(r.username);
+        VanillaGate.eaglerAdmitted(r.username);
         event.setLoginAllowed();
     }
 

@@ -1,0 +1,44 @@
+# Copied to data/velocity.toml by setup.sh. Velocity 4.4.1.
+config-version = "2.7"
+bind = "0.0.0.0:25577"
+motd = "<gold>MNColeman Minecraft</gold>"
+show-max-players = 30
+online-mode = true
+force-key-authentication = true
+prevent-client-proxy-connections = false
+# Paper stays offline-mode and receives only the panel username: its offline UUID is
+# the browser identity. mc-link rewrites the profile; no forwarding needed.
+player-info-forwarding-mode = "none"
+forwarding-secret-file = "forwarding.secret"
+announce-forge = false
+kick-existing-players = false
+ping-passthrough = "DISABLED"
+enable-player-address-logging = true
+
+[servers]
+main = "172.22.0.2:25565"
+try = ["main"]
+
+[forced-hosts]
+
+[advanced]
+compression-threshold = 256
+compression-level = -1
+login-ratelimit = 3000
+connection-timeout = 5000
+read-timeout = 30000
+haproxy-protocol = false
+tcp-fast-open = false
+bungee-plugin-message-channel = true
+show-ping-requests = false
+failover-on-unexpected-server-disconnect = false
+announce-proxy-commands = true
+log-command-executions = false
+log-player-connections = true
+accepts-transfers = false
+
+[query]
+enabled = false
+port = 25577
+map = "Velocity"
+show-plugins = false

@@ -65,6 +65,15 @@ public final class EaglerJwtAuthPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
                 new AuthListener(verifier, resolver, cookieName, kick, lockUsername, getLogger()), this);
 
+        // Gate for plain Java logins (see VanillaGate): Eaglercraft ones admitted above,
+        // or ones from the mc-proxy gateway's pinned address.
+        String gateMode = getConfig().getString("vanilla-gate", "log");
+        java.util.Set<String> proxyIps = new java.util.HashSet<>(getConfig().getStringList("proxy-ips"));
+        getServer().getPluginManager().registerEvents(new VanillaGate(gateMode, proxyIps,
+                getConfig().getString("vanilla-deny-message", "Join with Java or Bedrock at play.minecraft.mncoleman.com, or play in the browser at minecraft.mncoleman.com."),
+                getLogger()), this);
+        getLogger().info("Vanilla login gate: " + gateMode + ", proxy " + proxyIps);
+
         // Presence endpoint (for the mc-auth panel). Only starts if a token is set.
         int presencePort = getConfig().getInt("presence-port", 25580);
         if (presenceToken != null && !presenceToken.isEmpty()) {
