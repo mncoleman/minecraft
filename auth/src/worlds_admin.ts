@@ -11,7 +11,7 @@ import {
   isLobby, provisionWorld, shareWorld, unshareWorld, reassignWorldOwner, deleteWorld, isProtectedWorld, teleportTo, setPendingDestination,
   getNote, saveNote, getLocation, fetchWorldSeed, readMvWorld, liveWorldExists, worldDir,
   recordTeleport, recentTeleports, listSavedLocations, saveLocation, updateSavedLocation, deleteSavedLocation,
-  createWorldCommand, difficultyCommand, tpCoordsCommand,
+  createWorldCommand, difficultyCommand, tpCoordsCommand, newWorldKey, worldLabel, setWorldAlias,
 } from "./worlds.ts";
 import { getPresence, serverOfPlayer, type OnlinePlayer } from "./presence.ts";
 import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, DEFAULT_SERVER, type ServerId } from "./servers.ts";
@@ -34,6 +34,13 @@ import { shell, icon, edBadge, pageHead, tiles, subtabs, type Tile } from "./lay
 // the getWorldByMv/level.dat-exists checks and a second attempt could race it
 // into the same destination folder.
 const uploadsInProgress = new Set<string>();
+// New worlds get a random folder id, so a double-submitted Create would make two
+// worlds: hold the owner+name while one is being made, and keep names unique per owner.
+const createsInProgress = new Set<string>();
+function ownerHasWorldNamed(ownerId: string, name: string, exceptId?: string): boolean {
+  const q = name.trim().toLowerCase();
+  return listAllWorlds().some((w) => w.owner_user_id === ownerId && w.status === "active" && w.id !== exceptId && w.name.trim().toLowerCase() === q);
+}
 // How many worlds a non-admin may own. Admins are bound only by the global cap.
 const PER_USER_WORLD_CAP = Number(process.env.PER_USER_WORLD_CAP || 10);
 // Bukkit's default world folders. The shared lobby is the world named "world" and
@@ -118,7 +125,7 @@ function peopleView(
     const srv = r.live?.server ?? r.loc?.server;
     if (!srv || (isMe && r.live) || !on.has(srv)) return "";
     const label = r.live ? `Teleport to ${r.u.username}'s current location` : isMe ? "Back to your last location" : `Teleport to ${r.u.username}'s last known location`;
-    const where = r.live ? `in ${r.live.world}` : `${r.loc!.world} (${r.loc!.x}, ${r.loc!.y}, ${r.loc!.z})`;
+    const where = r.live ? `in ${worldLabel(r.live.world, srv)}` : `${worldLabel(r.loc!.world, srv)} (${r.loc!.x}, ${r.loc!.y}, ${r.loc!.z})`;
     return `<form method="post" action="/worlds/goto-player" style="margin:0"><input type="hidden" name="target" value="${esc(r.u.username)}"/><input type="hidden" name="server" value="${srv}"/><button class="btn-ghost ppl-go" title="${esc(label + ": " + where)}">${r.live ? "Join" : "Go"} →</button></form>`;
   };
   const row = (r: (typeof rows)[number]) => {
@@ -331,7 +338,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
 
   // One world → a compact row card: name + edition, meta line, actions.
   const worldRow = (w: World, meta: string, title = esc(w.name)) => `<div class="world" data-q="${esc(`${w.name} ${w.mv_world_name} ${userById(w.owner_user_id)?.username || ""}`.toLowerCase())}">
-    <div class="wname"><b>${title}</b> <code>${esc(w.mv_world_name)}</code></div>
+    <div class="wname"><b>${title}</b></div>
     ${meta ? `<div class="wmeta">${meta}</div>` : ""}
     <div class="wacts">${cardLinks(w)}${canRenameWorld(w, me)
       ? `<button type="button" class="btn-ghost mc-ren" data-id="${w.id}" data-name="${esc(w.name)}" data-mv="${esc(w.mv_world_name)}">Rename</button>`
@@ -353,7 +360,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       : joinable
         ? `<form method="post" action="/worlds/goto-player" style="margin:0" title="Teleport to ${esc(p.name)}'s current location"><input type="hidden" name="target" value="${esc(p.name)}"/><input type="hidden" name="server" value="${p.server}"/><button class="btn-ghost">Join${here && here !== p.server ? ` (${serverLabel(p.server)})` : ""} →</button></form>`
         : '<span class="hint">no access</span>';
-    return `<div class="row" style="justify-content:space-between;margin:.3rem 0"><span><span class="dot on"></span><b>${esc(p.name)}</b> ${edBadge(p.server)} <span class="hint">in ${esc(p.world)}</span></span>${right}</div>`;
+    return `<div class="row" style="justify-content:space-between;margin:.3rem 0"><span><span class="dot on"></span><b>${esc(p.name)}</b> ${edBadge(p.server)} <span class="hint">in ${esc(worldLabel(p.world, p.server))}</span></span>${right}</div>`;
   };
 
   // Everyone's worlds, sorted by owner then name, so one player's worlds sit together.
@@ -476,7 +483,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     <div class="modal-overlay" id="ren-modal">
       <div class="modal">
         <h3>Rename world</h3>
-        <p class="hint" style="margin:0 0 .7rem">This changes the name everyone sees in the panel and on the map. The world itself, its builds and its folder name <code id="rn-mv"></code> stay the same.</p>
+        <p class="hint" style="margin:0 0 .7rem">This changes the name everyone sees: in the panel, on the map, in the game and for AI assistants. Builds and saved places stay as they are.<span id="rn-mv" hidden></span></p>
         <form method="post" id="rn-form">
           <input id="rn-input" name="name" maxlength="40" autocomplete="off" required style="width:100%"/>
           <div class="row" style="justify-content:flex-end;margin-top:.85rem">
@@ -519,7 +526,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       inp.addEventListener("input",function(){confirmBtn.disabled=inp.value!==mvEl.textContent;});
       Array.prototype.forEach.call(document.querySelectorAll(".mc-del"),function(b){
         b.onclick=function(){
-          nameEl.textContent=b.dataset.name;mvEl.textContent=b.dataset.mv;
+          nameEl.textContent=b.dataset.name;mvEl.textContent=b.dataset.name;
           form.action="/worlds/"+b.dataset.id+"/delete";inp.value="";confirmBtn.disabled=true;
           modal.classList.add("open");inp.focus();
         };
@@ -799,7 +806,7 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
       : `<span class="badge" style="background:#5a2230;color:#ffb3c0">offline — hit Play ${serverLabel(w.server)} to run commands</span>`)
     : inWorld
       ? `<span class="badge badge-ok">in this world${typeof meOn.x === "number" ? ` @ ${meOn.x}, ${meOn.y}, ${meOn.z}` : ""}</span>`
-      : `<span class="badge" style="background:#5a4a22;color:#ffe0a3">online in ${esc(meOn.world)} — coord/time/weather need you inside ${esc(w.mv_world_name)}</span>`;
+      : `<span class="badge" style="background:#5a4a22;color:#ffe0a3">online in ${esc(worldLabel(meOn.world, meOn.server))}: coordinates, time and weather need you inside ${esc(w.name)}</span>`;
 
   // Privacy: non-admins only see (and can jump to) players they could see online.
   const seeable = meCtx.admin ? null : visibleOnlineUsernames(meCtx.sub);
@@ -913,12 +920,12 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
       actions: `<a class="pill" href="/worlds/${w.id}/console">${icon("globe")} This world's page</a><a class="pill" href="/worlds/${w.id}/notes">${icon("note")} Notes</a>${status}`,
     } : {
       eyebrow: `Command center · Minecraft ${serverLabel(w.server)}`,
-      title: `${icon("terminal")} ${esc(isLobby(w.mv_world_name) ? "Lobby" : w.name)} <code>${esc(w.mv_world_name)}</code> ${edBadge(w.server)}`,
+      title: `${icon("terminal")} ${esc(isLobby(w.mv_world_name) ? "Lobby" : w.name)} ${edBadge(w.server)}`,
       sub: `<a href="/worlds">← All worlds</a> · <a href="/command">Command Center for wherever you are →</a>`,
       actions: `<a class="pill" href="/worlds/${w.id}/notes">${icon("note")} Notes</a>${status}`,
     })}
     ${tiles([
-      { k: "You", v: inWorld ? "In this world" : meOn ? "Elsewhere" : elsewhere ? "Other server" : "Offline", sm: true, f: meHere && meOn ? `${meOn.x}, ${meOn.y}, ${meOn.z}` : meOn ? `in ${esc(meOn.world)}` : `hit Play ${serverLabel(w.server)}`, tone: inWorld ? "18" : "acc", icon: "user" },
+      { k: "You", v: inWorld ? "In this world" : meOn ? "Elsewhere" : elsewhere ? "Other server" : "Offline", sm: true, f: meHere && meOn ? `${meOn.x}, ${meOn.y}, ${meOn.z}` : meOn ? `in ${esc(worldLabel(meOn.world, meOn.server))}` : `hit Play ${serverLabel(w.server)}`, tone: inWorld ? "18" : "acc", icon: "user" },
       { k: "Here now", v: online.filter((p) => p.world === w.mv_world_name).length, f: "players in this world", tone: w.server, icon: "activity" },
       { k: "Saved places", v: saved.length, f: "yours, in this world", icon: "map" },
       { k: "Difficulty", v: curDiff || "unknown", sm: true, icon: "shield" },
@@ -1012,18 +1019,19 @@ function commandIdlePage(me: { username: string; admin: boolean }, title: string
  */
 async function hopOrQueue(username: string, mv: string, srv: ServerId): Promise<string> {
   const on = await serverOfPlayer(username);
+  const nm = worldLabel(mv, srv);
   if (on && on.server === srv) {
     const resp = stripColor(await teleportTo(username, mv, srv));
     if (!/cannot be found|not online|no player|couldn't be found|not found/i.test(resp)) {
-      return "?msg=" + encodeURIComponent(`Sent you to ${mv} — switch to your game tab.`);
+      return "?msg=" + encodeURIComponent(`Sent you to ${nm}'s spawn point. Switch to your game tab.`);
     }
   }
   setPendingDestination(username, mv, srv);
   const label = serverLabel(srv);
   if (on && on.server !== srv) {
-    return "?msg=" + encodeURIComponent(`${mv} is on the ${label} server and you're on ${serverLabel(on.server)}. Queued: open Play ${label} and you'll drop into ${mv} automatically.`);
+    return "?msg=" + encodeURIComponent(`${nm} is on the ${label} server and you're on ${serverLabel(on.server)}. Queued: open Play ${label} and you'll land in ${nm} automatically.`);
   }
-  return "?msg=" + encodeURIComponent(`Queued — hit Play ${label} and you'll drop into ${mv} automatically.`);
+  return "?msg=" + encodeURIComponent(`Queued: click Play ${label} and you'll land in ${nm} automatically.`);
 }
 
 export function mountWorlds(app: Hono): void {
@@ -1053,8 +1061,11 @@ export function mountWorlds(app: Hono): void {
       return redirect(c, "?err=" + encodeURIComponent(`You've reached your limit of ${PER_USER_WORLD_CAP} worlds.`));
     }
     const form = await c.req.parseBody();
-    const name = String(form.name ?? "").trim();
-    const mv = sanitizeWorldName(name);
+    const name = cleanWorldDisplayName(form.name);
+    if (!name) return redirect(c, "?err=" + encodeURIComponent("Give the world a name."));
+    // The folder name is a permanent id; the display name can change any time.
+    const newId = randomUUID();
+    const mv = newWorldKey(newId);
     // Which server the world lives on (it stays there). Default: 1.8 when only
     // one server is configured; the form always sends it when there are two.
     const srv: ServerId = parseServer(form.server) ?? DEFAULT_SERVER;
@@ -1062,6 +1073,9 @@ export function mountWorlds(app: Hono): void {
     if (mv.length < 1) return redirect(c, "?err=" + encodeURIComponent("Invalid world name."));
     if (RESERVED_MV_WORLDS.has(mv)) return redirect(c, "?err=" + encodeURIComponent("That world name is reserved."));
     if (getWorldByMv(mv, srv)) return redirect(c, "?err=" + encodeURIComponent("A world with that name already exists."));
+    const createKey = `${m.sub}:${name.toLowerCase()}`;
+    if (ownerHasWorldNamed(m.sub, name) || createsInProgress.has(createKey)) return redirect(c, "?err=" + encodeURIComponent(`You already have a world called '${name}'.`));
+    createsInProgress.add(createKey);
     // Optional custom seed. Restrict to a safe charset so it can't inject extra
     // RCON args/flags (no spaces). Minecraft accepts numeric or text seeds; a
     // leading "-" allows negative numeric seeds. Blank → Multiverse picks random.
@@ -1087,8 +1101,9 @@ export function mountWorlds(app: Hono): void {
         return redirect(c, "?err=" + encodeURIComponent("Could not create that world right now — the name may be in use, or it's taking too long. Try a different name or try again shortly."));
       }
       await provisionWorld(mv, m.username, srv);
-      insertWorld({ id: randomUUID(), name: name || mv, mv_world_name: mv, owner_user_id: m.sub, world_type: "normal", seed: await fetchWorldSeed(mv, srv), source: "created", status: "active", server: srv });
-      return redirect(c, "?msg=" + encodeURIComponent(`World '${mv}' created on the ${serverLabel(srv)} server.`));
+      insertWorld({ id: newId, name, mv_world_name: mv, owner_user_id: m.sub, world_type: "normal", seed: await fetchWorldSeed(mv, srv), source: "created", status: "active", server: srv });
+      await setWorldAlias(mv, name, srv).catch(() => {});
+      return redirect(c, "?msg=" + encodeURIComponent(`World '${name}' created on the ${serverLabel(srv)} server.`));
     } catch (e: any) {
       const msg = e?.message || String(e);
       // A UNIQUE violation here almost always means the Create button was
@@ -1096,9 +1111,11 @@ export function mountWorlds(app: Hono): void {
       // second raced past the getWorldByMv check before that insert committed.
       // The world the user asked for exists, so report success, not an error.
       if (/UNIQUE constraint/i.test(msg)) {
-        return redirect(c, "?msg=" + encodeURIComponent(`World '${mv}' is ready.`));
+        return redirect(c, "?msg=" + encodeURIComponent(`World '${name}' is ready.`));
       }
       return redirect(c, "?err=" + encodeURIComponent("Create failed: " + msg));
+    } finally {
+      createsInProgress.delete(createKey);
     }
   });
 
@@ -1141,7 +1158,7 @@ export function mountWorlds(app: Hono): void {
     }
     try {
       await shareWorld(w, grantee, m.sub);
-      return redirect(c, "?msg=" + encodeURIComponent(`Granted ${grantee.username} build access to ${w.mv_world_name}.`));
+      return redirect(c, "?msg=" + encodeURIComponent(`Granted ${grantee.username} build access to ${w.name}.`));
     } catch (e: any) {
       return redirect(c, "?err=" + encodeURIComponent("Grant failed: " + (e?.message || e)));
     }
@@ -1210,11 +1227,11 @@ export function mountWorlds(app: Hono): void {
     const world = tOn?.world ?? loc?.world;
     if (!world) return redirect(c, "?err=" + encodeURIComponent(`No known location for ${name} on ${serverLabel(srv)} yet.`));
     const tw = getWorldByMv(world, srv);
-    if (tw && !canAccess(tw, m)) return redirect(c, "?err=" + encodeURIComponent(`You don't have access to ${world}.`));
+    if (tw && !canAccess(tw, m)) return redirect(c, "?err=" + encodeURIComponent(`You don't have access to ${worldLabel(world, srv)}.`));
     if (!meOn) {
       // Not in the game: queue the world; coordinates need you online.
       setPendingDestination(m.username, world, srv);
-      return redirect(c, "?msg=" + encodeURIComponent(`Queued: hit Play${multiServer() ? " " + serverLabel(srv) : ""} and you'll land in ${world}. Press Go again once you're in to jump to ${name}${tOn ? "" : "'s last spot"}.`));
+      return redirect(c, "?msg=" + encodeURIComponent(`Queued: hit Play${multiServer() ? " " + serverLabel(srv) : ""} and you'll land in ${worldLabel(world, srv)}. Press Go again once you're in to jump to ${name}${tOn ? "" : "'s last spot"}.`));
     }
     try {
       if (tOn) {
@@ -1224,7 +1241,7 @@ export function mountWorlds(app: Hono): void {
         await rcon(tpCoordsCommand(m.username, world, loc!.x, loc!.y, loc!.z, srv), 5000, srv);
       }
       if (loc) recordTeleport(m.sub, srv, world, loc.x, loc.y, loc.z, "→ " + name, target.id);
-      return redirect(c, "?msg=" + encodeURIComponent(tOn ? `Sent you to ${name}. Switch to your game tab.` : `Sent you to ${name}'s last spot in ${world} (${loc!.x}, ${loc!.y}, ${loc!.z}). Switch to your game tab.`));
+      return redirect(c, "?msg=" + encodeURIComponent(tOn ? `Sent you to ${name}. Switch to your game tab.` : `Sent you to ${name}'s last spot in ${worldLabel(world, srv)} (${loc!.x}, ${loc!.y}, ${loc!.z}). Switch to your game tab.`));
     } catch (e: any) {
       return redirect(c, "?err=" + encodeURIComponent("Teleport failed: " + (e?.message || e)));
     }
@@ -1239,8 +1256,10 @@ export function mountWorlds(app: Hono): void {
     const name = cleanWorldDisplayName((await c.req.parseBody()).name);
     if (!name) return redirect(c, "?err=" + encodeURIComponent("Give the world a name."));
     if (name === w.name) return redirect(c);
+    if (ownerHasWorldNamed(w.owner_user_id, name, w.id)) return redirect(c, "?err=" + encodeURIComponent(`The owner already has a world called '${name}'.`));
     try {
       db.run("UPDATE worlds SET name = ? WHERE id = ?", [name, w.id]);
+      await setWorldAlias(w.mv_world_name, name, w.server).catch(() => {});
     } catch (e: any) {
       if (/UNIQUE/i.test(String(e?.message))) return redirect(c, "?err=" + encodeURIComponent(`The owner already has a world called '${name}'.`));
       throw e;
@@ -1256,7 +1275,7 @@ export function mountWorlds(app: Hono): void {
     if (w.owner_user_id !== m.sub) return redirect(c, "?err=" + encodeURIComponent("Only the player who created a world can delete it."));
     if (!canDeleteWorld(w, m)) return redirect(c, "?err=" + encodeURIComponent("That world is protected and can't be deleted."));
     const form = await c.req.parseBody();
-    if (String(form.confirm ?? "").trim() !== w.mv_world_name) {
+    if (String(form.confirm ?? "").trim() !== w.name.trim()) {
       return redirect(c, "?err=" + encodeURIComponent("Type the exact world name to confirm deletion."));
     }
     // Evacuate anyone currently in the world to the lobby first (can't delete a
@@ -1385,7 +1404,7 @@ export function mountWorlds(app: Hono): void {
     try {
       switch (cmd) {
         case "tp_coords": {
-          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.mv_world_name} first (you're in ${meOn.world}).`));
+          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.name} first (you're in ${worldLabel(meOn.world, meOn.server)}).`));
           const x = intArg(form.x), y = intArg(form.y), z = intArg(form.z);
           command = tpCoordsCommand(m.username, meOn.world, x, y, z, srv);
           dest = { world: meOn.world, x: +x, y: +y, z: +z, label: "" };
@@ -1421,26 +1440,26 @@ export function mountWorlds(app: Hono): void {
           break;
         }
         case "gamemode":
-          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.mv_world_name} first.`));
+          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.name} first.`));
           command = `gamemode ${pickEnum(form.mode, ["survival", "creative", "adventure", "spectator"])} ${m.username}`;
           break;
         case "difficulty":
           command = difficultyCommand(w.mv_world_name, pickEnum(form.val, ["peaceful", "easy", "normal", "hard"]), srv);
           break;
         case "time":
-          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.mv_world_name} first.`));
+          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.name} first.`));
           command = modern
             ? `execute as ${m.username} at @s run time set ${pickEnum(form.val, ["day", "noon", "night", "midnight"])}`
             : `execute ${m.username} ~ ~ ~ time set ${pickEnum(form.val, ["day", "noon", "night", "midnight"])}`;
           break;
         case "weather":
-          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.mv_world_name} first.`));
+          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.name} first.`));
           command = modern
             ? `execute as ${m.username} at @s run weather ${pickEnum(form.val, ["clear", "rain", "thunder"])}`
             : `execute ${m.username} ~ ~ ~ weather ${pickEnum(form.val, ["clear", "rain", "thunder"])}`;
           break;
         case "give":
-          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.mv_world_name} first.`));
+          if (!inWorld) return back("err=" + encodeURIComponent(`Stand in ${w.name} first.`));
           command = `give ${m.username} ${itemArg(form.item)} ${intArg(form.count, 1, 64)}`;
           break;
         default:
@@ -1649,8 +1668,11 @@ export function mountWorlds(app: Hono): void {
     if (!okId(id) || !Number.isInteger(n) || n < 1) return err("Bad upload.");
     const dir = upDir(m.sub, id);
     const cleanup = () => $`rm -rf ${dir}`.quiet().nothrow();
-    const mv = sanitizeWorldName(nameRaw || origFilename.replace(/\.(zip|mcworld)$/i, ""));
-    if (!mv) { await cleanup(); return err("Pick a world name (letters, numbers and dashes)."); }
+    const displayName = cleanWorldDisplayName(nameRaw || origFilename.replace(/\.(zip|mcworld)$/i, ""));
+    if (!displayName) { await cleanup(); return err("Pick a world name."); }
+    if (ownerHasWorldNamed(m.sub, displayName)) { await cleanup(); return err(`You already have a world called '${displayName}'.`); }
+    const newId = randomUUID();
+    const mv = newWorldKey(newId); // permanent folder id; the display name can change later
     if (/\.mcworld$/i.test(origFilename)) { await cleanup(); return err("That's a Bedrock world (.mcworld). Only Java Edition and Eaglercraft worlds can be uploaded."); }
     if (RESERVED_MV_WORLDS.has(mv)) { await cleanup(); return err("That name is reserved."); }
     if (getWorldByMv(mv, srv)) { await cleanup(); return err("A world with that name already exists."); }
@@ -1741,8 +1763,9 @@ export function mountWorlds(app: Hono): void {
       for (let t = 0; !live && t < 12; t++) { await Bun.sleep(5000); live = await liveWorldExists(mv, srv); }
       if (!live) return fail("The server couldn't load that world. It may be damaged or from an unsupported version.");
       await provisionWorld(mv, m.username, srv);
-      insertWorld({ id: randomUUID(), name: nameRaw || mv, mv_world_name: mv, owner_user_id: m.sub, world_type: "normal", seed: await fetchWorldSeed(mv, srv), source: "upload-zip", status: "active", server: srv });
-      return { ok: true as const, redirect: "/worlds?msg=" + encodeURIComponent(`Uploaded '${mv}'. Its Overworld is ready; older worlds finish upgrading as you explore them.`) };
+      insertWorld({ id: newId, name: displayName, mv_world_name: mv, owner_user_id: m.sub, world_type: "normal", seed: await fetchWorldSeed(mv, srv), source: "upload-zip", status: "active", server: srv });
+      await setWorldAlias(mv, displayName, srv).catch(() => {});
+      return { ok: true as const, redirect: "/worlds?msg=" + encodeURIComponent(`Uploaded '${displayName}'. Its Overworld is ready; older worlds finish upgrading as you explore them.`) };
     } catch (e: any) {
       await cleanup();
       return fail("Upload failed: " + (e?.message || e));

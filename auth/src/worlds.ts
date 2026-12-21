@@ -164,6 +164,43 @@ export function getWorld(id: string): World | null {
 export function getWorldByMv(mv: string, srv: ServerId): World | null {
   return db.query("SELECT * FROM worlds WHERE mv_world_name = ? AND server = ?").get(mv, srv) as World | null;
 }
+/** Internal Multiverse/folder name for a new world: permanent, derived from the
+ *  world's row id, never shown to players. Renames only change worlds.name. */
+export function newWorldKey(id: string): string {
+  return "w_" + id.replace(/[^0-9a-f]/gi, "").slice(0, 8).toLowerCase();
+}
+
+/** Display name for an internal world name ("Lobby" for the lobby). */
+export function worldLabel(mv: string, srv: ServerId): string {
+  if (mv === LOBBY_MV) return "Lobby";
+  return getWorldByMv(mv, srv)?.name || mv;
+}
+
+/** Resolve what a player or an AI typed (display name or internal name, any case)
+ *  to the internal world name. Returns null when nothing matches; throws when a
+ *  display name matches several worlds. */
+export function resolveWorldRef(input: string, srv?: ServerId | null): { mv: string; server: ServerId } | null {
+  const raw = String(input ?? "").trim();
+  if (!raw) return null;
+  const q = raw.toLowerCase();
+  const all = listAllWorlds().filter((w) => w.status === "active" && (!srv || w.server === srv));
+  if (q === "lobby") {
+    const lob = all.filter((w) => w.mv_world_name === LOBBY_MV);
+    if (lob.length === 1) return { mv: LOBBY_MV, server: lob[0].server };
+    return srv ? { mv: LOBBY_MV, server: srv } : null;
+  }
+  const byMv = all.filter((w) => w.mv_world_name.toLowerCase() === q);
+  if (byMv.length === 1) return { mv: byMv[0].mv_world_name, server: byMv[0].server };
+  if (byMv.length > 1) return null; // same internal name on both servers: caller's server rules decide
+  const byName = all.filter((w) => w.name.trim().toLowerCase() === q);
+  if (byName.length === 1) return { mv: byName[0].mv_world_name, server: byName[0].server };
+  if (byName.length > 1) {
+    const who = (w: World) => (db.query("SELECT username FROM users WHERE id = ?").get(w.owner_user_id) as { username: string } | null)?.username || "?";
+    throw new Error(`More than one world is called '${raw}': ${byName.map((w) => `${w.name} (id ${w.mv_world_name}, owner ${who(w)})`).join("; ")}. Use the id.`);
+  }
+  return null;
+}
+
 export function listAllWorlds(): World[] {
   return db.query("SELECT * FROM worlds ORDER BY created_at").all() as World[];
 }
@@ -693,4 +730,13 @@ export async function reconcile(): Promise<{ worlds: number; grants: number }> {
     }
   }
   return { worlds: worlds.length, grants };
+}
+
+/** Show a world's display name in the game (Multiverse alias). 26 only; best-effort. */
+export async function setWorldAlias(mv: string, name: string, srv: ServerId): Promise<void> {
+  if (!SERVERS[srv].modern || mv === LOBBY_MV) return;
+  // No quotes or backslashes: the value goes inside a quoted RCON argument.
+  const clean = String(name).replace(/[^\p{L}\p{N} '&().,!-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!clean) return;
+  await rcon(`mv modify ${mv} set alias "${clean}"`, 5000, srv);
 }

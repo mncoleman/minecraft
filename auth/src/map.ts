@@ -795,7 +795,7 @@ export function mountMap(app: Hono): void {
   app.get("/map", async (c) => {
     const v = await viewer(c); if (!v) return c.redirect("/login");
     const list = mapWorldsList();
-    const pick = list.find((w) => w.server === "26" && w.mv === "homeland" && w.mapped) || list.find((w) => w.mapped) || list[0];
+    const pick = list.find((w) => w.server === "26" && w.name === "Homeland" && w.mapped) || list.find((w) => w.mapped) || list[0];
     if (!pick) return c.html(shell({ title: "Map", active: "map", username: v.username, admin: v.admin, body: pageHead({ eyebrow: "Map", title: "Map", sub: "No worlds yet." }) }));
     return c.redirect(`/map/${pick.server}/${pick.mv}`);
   });

@@ -27,7 +27,7 @@ import { runScript } from "./scripts.ts";
 import {
   getWorldByMv, isLobby, listWorldsOwnedBy, listWorldsSharedWith,
   listSavedLocations, saveLocation, sanitizeWorldName, LOBBY_MV,
-  listAllWorlds, sharesForWorld, getNote, dimensionKey,
+  listAllWorlds, sharesForWorld, getNote, dimensionKey, resolveWorldRef, worldLabel,
 } from "./worlds.ts";
 
 // ── acting as the player through the panel's own routes ──────────────────────
@@ -114,8 +114,9 @@ function canBuild(_u: User, mv: string, srv: ServerId): boolean {
   const w = getWorldByMv(mv, srv);
   return !!w && w.status === "active";
 }
+/** Display names of the worlds a caller can build in (any world tool accepts these). */
 function buildableWorlds(_u: User, srv: ServerId): string[] {
-  return [LOBBY_MV, ...listAllWorlds().filter((w) => w.status === "active" && w.server === srv && !isLobby(w.mv_world_name)).map((w) => w.mv_world_name)];
+  return ["Lobby", ...listAllWorlds().filter((w) => w.status === "active" && w.server === srv && !isLobby(w.mv_world_name)).map((w) => w.name)];
 }
 function knownWorld(mv: string, srv: ServerId): boolean { return isLobby(mv) || !!getWorldByMv(mv, srv); }
 /** May this caller see/act on another player's whereabouts? Mirrors the panel's
@@ -483,7 +484,7 @@ const TOOLS = [
   },
   {
     name: "list_worlds",
-    description: "Every world you can see on both servers (1.8 and 26): each server's lobby, worlds you own and everyone else's — with server, owner, seed, a notes preview, and whether you can build there. Worlds never move between servers.",
+    description: "Every world you can see on both servers (1.8 and 26): each server's lobby, worlds you own and everyone else's, with server, owner, seed, a notes preview, and whether you can build there. Refer to a world by its name (any world argument accepts the name or the id). Worlds never move between servers.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -674,6 +675,14 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
   const plugin = (path: string, body: any, timeoutMs?: number, srv?: ServerId) =>
     pluginRaw(path, ["/build", "/rail_build", "/avatar", "/say", "/undo"].includes(path) ? { ...body, ai: caller.client } : body, timeoutMs, srv);
   try {
+    // World arguments accept the display name ("Scadriel") or the internal id
+    // ("w_15c95de7"), any case; both become the internal id here.
+    for (const k of ["world", "to_world"]) {
+      if (typeof a?.[k] === "string" && a[k].trim()) {
+        const hit = resolveWorldRef(a[k], a?.server ? parseServer(a.server) : null);
+        if (hit) { a[k] = hit.mv; if (!a.server && enabledServers().length > 1) a.server = serverLabel(hit.server); }
+      }
+    }
     switch (name) {
       case "map": {
         const mv = worldArg(a);
@@ -688,7 +697,8 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const st = await plugin("/player", { name: target }, 30000, srv);
         const buildIn: Record<string, string[]> = {};
         for (const s of enabledServers()) buildIn[serverLabel(s)] = buildableWorlds(u, s);
-        return ok({ player: target, server: serverLabel(srv), online_on: where ? serverLabel(where.server) : null, ...st, you_can_build_in: buildIn, can_run_commands: caller.owner });
+        const stW = (st as any)?.world;
+        return ok({ player: target, server: serverLabel(srv), online_on: where ? serverLabel(where.server) : null, ...st, ...(typeof stW === "string" ? { world: worldLabel(stW, srv), world_id: stW } : {}), you_can_build_in: buildIn, can_run_commands: caller.owner });
       }
       case "list_places": {
         const mv = worldArg(a);
@@ -849,7 +859,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
           const owner = db.query("SELECT username FROM users WHERE id = ?").get(w.owner_user_id) as { username: string } | null;
           const note = getNote(w.id);
           return {
-            world: w.mv_world_name, server: serverLabel(w.server), name: w.name, owner: isLobby(w.mv_world_name) ? "(everyone)" : owner?.username,
+            name: isLobby(w.mv_world_name) ? "Lobby" : w.name, id: w.mv_world_name, server: serverLabel(w.server), owner: isLobby(w.mv_world_name) ? "(everyone)" : owner?.username,
             members: u.is_admin || w.owner_user_id === u.id ? sharesForWorld(w.id).map((s) => s.username) : undefined, seed: w.seed || undefined,
             you_can_build: canBuild(u, w.mv_world_name, w.server), notes_preview: note?.body ? note.body.slice(0, 120) : undefined,
           };
