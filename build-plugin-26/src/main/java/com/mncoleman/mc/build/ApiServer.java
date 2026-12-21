@@ -167,7 +167,9 @@ public final class ApiServer {
         if (msg.isEmpty()) throw new IllegalArgumentException("empty message");
         if (msg.length() > 256) msg = msg.substring(0, 256);
         String m = msg;
-        return sync(() -> { plugin.avatar().say(m); JsonObject o = new JsonObject(); o.addProperty("ok", true); return o; });
+        String nm = b.has("name") && !b.get("name").isJsonNull() ? b.get("name").getAsString().replaceAll("[^A-Za-z0-9 _.'()-]", "").trim() : "";
+        String name = nm.length() > 40 ? nm.substring(0, 40) : nm;
+        return sync(() -> { plugin.avatar().say(m, name.isEmpty() ? null : name); JsonObject o = new JsonObject(); o.addProperty("ok", true); return o; });
     }
 
     private JsonObject avatar(JsonObject b) throws Exception {

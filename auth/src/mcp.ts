@@ -82,18 +82,27 @@ function esc(s: string): string {
 // at /claude (expires_at NULL, never expire) and OAuth access tokens issued to
 // claude.ai connectors (expires_at set, refreshed via oauth_refresh).
 try { db.run("ALTER TABLE mcp_tokens ADD COLUMN expires_at INTEGER"); } catch { /* already added */ }
-type Caller = { user: User; owner: boolean };
+type Caller = { user: User; owner: boolean; client: string };
+/** Which AI a token belongs to, for chat lines: from the OAuth client's name, or a personal token's label. */
+function aiName(label: string, oauth: boolean): string {
+  const l = label.toLowerCase();
+  if (/chatgpt|openai|gpt/.test(l)) return "ChatGPT";
+  if (/gemini|google/.test(l)) return "Gemini";
+  if (/copilot/.test(l)) return "Copilot";
+  if (/claude|anthropic/.test(l)) return "Claude";
+  return oauth ? "AI" : "Claude";   // personal tokens are made for Claude Code
+}
 function callerFromBearer(c: Context): Caller | null {
   const h = c.req.header("Authorization") || "";
   const m = h.match(/^Bearer\s+(mcb_[A-Za-z0-9_-]{20,})$/);
   if (!m) return null;
-  const row = db.query("SELECT id, user_id, expires_at FROM mcp_tokens WHERE token_hash = ?").get(sha256(m[1])) as { id: string; user_id: string; expires_at: number | null } | null;
+  const row = db.query("SELECT id, user_id, label, expires_at FROM mcp_tokens WHERE token_hash = ?").get(sha256(m[1])) as { id: string; user_id: string; label: string; expires_at: number | null } | null;
   if (!row) return null;
   if (row.expires_at !== null && row.expires_at <= now()) return null;
   const user = db.query("SELECT * FROM users WHERE id = ?").get(row.user_id) as User | null;
   if (!user) return null; // any existing player; a deleted account's tokens die with it (re-checked every call)
   db.run("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?", [now(), row.id]);
-  return { user, owner: !!user.email && user.email.toLowerCase() === OWNER_EMAIL };
+  return { user, owner: !!user.email && user.email.toLowerCase() === OWNER_EMAIL, client: aiName(row.label || "", row.expires_at !== null) };
 }
 
 /** Build rights on a server: private friends-only server, so every active registered world (and the lobby) is buildable by every caller. */
@@ -321,8 +330,8 @@ const TOOLS = [
   },
   {
     name: "say",
-    description: "Say something in game chat as Claude (everyone online sees it). Good for 'starting the cart line now' or asking where to put something.",
-    inputSchema: { type: "object", properties: { message: { type: "string" }, server: serverProp }, required: ["message"] },
+    description: "Say something in game chat (everyone online sees it). It shows under your own AI's name (e.g. <ChatGPT> or <Claude>), worked out from your connection. Set `as` to speak as a persona or character the player asked for (e.g. 'Gandalf'); the line then reads <Gandalf (ChatGPT)> so players can tell it's an AI. Good for 'starting the cart line now' or asking where to put something.",
+    inputSchema: { type: "object", properties: { message: { type: "string" }, as: { type: "string", description: "Optional name to speak as (letters, digits, spaces, _ . ' -; max 24)." }, server: serverProp }, required: ["message"] },
   },
   {
     name: "avatar",
@@ -635,8 +644,10 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (recent.length >= 10) return fail("Slow down: max 10 chat messages a minute.");
         recent.push(t); sayLog.set(u.id, recent);
         const srv = await resolveServer(u, a);
-        await plugin("/say", { message: msg }, 30000, srv);
-        return ok(`Said it (on ${serverLabel(srv)}).`);
+        const persona = String(a?.as ?? "").replace(/[^A-Za-z0-9 _.'-]/g, "").trim().slice(0, 24);
+        const name = persona && persona.toLowerCase() !== caller.client.toLowerCase() ? `${persona} (${caller.client})` : caller.client;
+        await plugin("/say", { message: msg, name }, 30000, srv);
+        return ok(`Said it as <${name}> (on ${serverLabel(srv)}).`);
       }
       case "list_worlds": {
         const on = new Set(enabledServers());

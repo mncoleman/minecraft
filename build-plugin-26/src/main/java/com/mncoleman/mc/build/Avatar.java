@@ -94,11 +94,15 @@ public final class Avatar {
     }
 
     /** Chat line shown as if the avatar spoke. Works whether or not it's visible. */
-    public void say(String message) {
-        Component line = Component.text("<" + displayName() + "> ", NamedTextColor.LIGHT_PURPLE).append(Component.text(message, NamedTextColor.WHITE));
+    public void say(String message) { say(message, null); }
+
+    /** Chat line from an AI player helper; name is who it speaks as (the connected AI, or a persona), default the avatar's name. */
+    public void say(String message, String name) {
+        String who = name == null || name.isBlank() ? displayName() : name;
+        Component line = Component.text("<" + who + "> ", NamedTextColor.LIGHT_PURPLE).append(Component.text(message, NamedTextColor.WHITE));
         for (Player p : Bukkit.getOnlinePlayers()) p.sendMessage(line);
-        plugin.getLogger().info("[say] " + message);
-        plugin.chat().add("claude", displayName(), null, message);
+        plugin.getLogger().info("[say] <" + who + "> " + message);
+        plugin.chat().add("claude", who, null, message);
     }
 
     public void shutdown() { stopBrain(); despawnAll(); removeStrays(); }

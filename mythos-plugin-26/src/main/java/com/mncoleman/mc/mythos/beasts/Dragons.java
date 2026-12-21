@@ -230,7 +230,7 @@ public final class Dragons implements Listener {
         hb.mount(BukkitAdapter.adapt(p));
     }
 
-    private static final boolean DEBUG_CLICKS = true;    // temporary: logs each dragon click path (2026-12-21)
+    private static final boolean DEBUG_CLICKS = false;   // set true to log each dragon click path
     private final java.util.Map<java.util.UUID, Long> clickTick = new java.util.HashMap<>();
 
     /** The dragon behind a clicked entity: the wolf itself, or one of its BetterModel hitboxes. */
