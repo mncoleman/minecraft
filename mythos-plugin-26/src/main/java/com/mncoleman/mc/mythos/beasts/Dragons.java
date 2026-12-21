@@ -193,7 +193,7 @@ public final class Dragons implements Listener {
 
     private final java.util.Map<java.util.UUID, Long> lastSneak = new java.util.HashMap<>();
 
-    /** Getting off: sneak near the ground, or double-tap sneak in the air (slow fall). */
+    /** Getting off: sneak near the ground, or double-tap sneak in the air. */
     @EventHandler
     public void onSneak(org.bukkit.event.player.PlayerToggleSneakEvent e) {
         if (!e.isSneaking()) return;
@@ -211,7 +211,7 @@ public final class Dragons implements Listener {
         boolean nearGround = dragon.isOnGround();
         for (int i = 1; i <= 2 && !nearGround; i++) nearGround = !below.clone().subtract(0, i, 0).getBlock().isPassable();
         if (!nearGround && !doubleTap) {
-            p.sendActionBar(Component.text("Double-tap sneak to jump off (you'll float down).", NamedTextColor.GRAY));
+            p.sendActionBar(Component.text("Double-tap sneak to jump off.", NamedTextColor.GRAY));
             return;
         }
         var reg = BetterModel.registryOrNull(dragon.getUniqueId());
@@ -219,7 +219,6 @@ public final class Dragons implements Listener {
         HitBox hb = t == null ? null : t.hitbox(null, bone -> bone.name().rawName().equals("b_body"));
         if (hb != null) hb.dismount(BukkitAdapter.adapt(p));
         p.leaveVehicle();
-        if (!nearGround) p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOW_FALLING, 200, 0, false, false, true));
         lastSneak.remove(p.getUniqueId());
     }
 
