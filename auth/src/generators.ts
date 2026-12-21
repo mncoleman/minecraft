@@ -12,7 +12,8 @@ export type Plan = {
 };
 const PLANS = new Map<string, Plan>();
 // Memory: about 130 bytes per planned cell in a 512 MB process.
-const PLAN_MAX = 750_000, ALL_PLANS_MAX = 1_500_000;
+const PLAN_MAX = 500_000, ALL_PLANS_MAX = 1_000_000;
+let generating = false;   // one plan is generated at a time, server-wide (bounds peak memory)
 let capNow = PLAN_MAX;
 function newCells(ox: number, oz: number): Cells { const c = new Cells(ox, oz); c.limit = capNow; return c; }
 function setCap(except?: Plan): void {
@@ -581,6 +582,7 @@ function finish(p: Plan, r: { cells: Cells; summary: any; line?: Plan["line"] })
   p.summary = r.summary;
 }
 export function planSummary(p: Plan): any {
+  if (p.built?.length) return { plan_id: p.id, ...p.summary, built: `as job${p.built.length > 1 ? "s" : ""} ${p.built.join(", ")} (undo each to revert)` };
   const bb = p.cells.bbox();
   const air = p.cells.counts().find(([b]) => b === "air")?.[1] ?? 0;
   return {
@@ -596,8 +598,15 @@ export async function makePlan(ctx: Ctx, kind: string, a: any): Promise<any> {
   prune();
   if ([...PLANS.values()].filter((p) => p.userId === ctx.userId).length >= 20) throw new Error("You have 20 open plans; build or let some expire (60 minutes).");
   const params: any = {}; for (const k of PARAM_KEYS) if (a?.[k] !== undefined) params[k] = a[k];
-  setCap();
-  const r = await gen(ctx, params);
+  if (generating) throw new Error("Another plan is being generated right now; try again in a few seconds.");
+  generating = true;
+  let r: Awaited<ReturnType<typeof gen>>;
+  try {
+    setCap();
+    r = await gen(ctx, params);
+    setCap();   // others may have stored plans meanwhile
+    if (r.cells.size > capNow) throw new Error("The server is holding too many open plans right now; build or wait for some to expire, then try again.");
+  } finally { generating = false; }
   const id = `${kind[0]}${++seq}${ctx.srv === "26" ? "@26" : ""}`;
   const p: Plan = { id, kind, userId: ctx.userId, world: ctx.world, srv: ctx.srv, created: Date.now(), params, cells: r.cells, patches: new Map(), summary: r.summary };
   finish(p, r);
@@ -611,9 +620,13 @@ export async function patchPlan(ctx: Ctx, p: Plan, a: any): Promise<any> {
   if (a?.params && typeof a.params === "object") {
     for (const k of Object.keys(a.params)) if (!PARAM_KEYS.includes(k)) throw new Error(`Unknown param '${k}'.`);
     const params = { ...p.params, ...a.params };
-    setCap(p);
-    const r = await GEN[p.kind](ctx, params);
-    p.params = params; finish(p, r);
+    if (generating) throw new Error("Another plan is being generated right now; try again in a few seconds.");
+    generating = true;
+    try {
+      setCap(p);
+      const r = await GEN[p.kind](ctx, params);
+      p.params = params; finish(p, r);
+    } finally { generating = false; }
   }
   p.cells.limit = Math.max(p.cells.size, capNow) + 200_000;
   const set = Array.isArray(a?.set) ? a.set : [];
@@ -645,8 +658,8 @@ const rle = (row: string) => row.replace(/(.)\1+/g, (m, c) => c + m.length);
 export function planDetail(p: Plan, a: any): any {
   const view = String(a?.view ?? "summary");
   const bb = p.cells.bbox();
-  if (view === "summary" || !bb) return { ...planSummary(p), params: p.params };
-  const lo = Array.isArray(a?.from) ? a.from : bb.from, hi = Array.isArray(a?.to) ? a.to : bb.to;
+  if (view === "summary" || (!bb && view !== "profile")) return { ...planSummary(p), params: p.params };
+  const lo = Array.isArray(a?.from) ? a.from : bb?.from ?? [0, 0, 0], hi = Array.isArray(a?.to) ? a.to : bb?.to ?? [0, 0, 0];
   const [ax, az, bx, bz] = [Math.min(lo[0], hi[0]), Math.min(lo[2], hi[2]), Math.max(lo[0], hi[0]), Math.max(lo[2], hi[2])];
   const [ay, by] = [Math.min(lo[1], hi[1]), Math.max(lo[1], hi[1])];
   if (view === "profile") {
@@ -656,6 +669,7 @@ export function planDetail(p: Plan, a: any): any {
     const out: string[] = []; for (let i = 0; i < toks.length;) { let j = i; while (j < toks.length && toks[j] === toks[i]) j++; out.push(j - i > 1 ? `${toks[i]}*${j - i}` : toks[i]); i = j; }
     return { view, from: [p.line[0].x, p.line[0].z], to: [p.line[p.line.length - 1].x, p.line[p.line.length - 1].z], cells: p.line.length, reading: "deck/top y along the line: first value absolute, then changes ('0*12' = 12 level cells)", y: out.join(" ") };
   }
+  if (!bb) return { ...planSummary(p), params: p.params };
   if ((bx - ax + 1) * (bz - az + 1) > 16384) return { error: `That area is ${bx - ax + 1}x${bz - az + 1}; give from/to within 128x128 (plan bbox ${bb.from.join(" ")} .. ${bb.to.join(" ")}).` };
   if (view === "list") {
     const out: string[] = []; let n = 0;

@@ -236,7 +236,7 @@ const serverProp = { type: "string", enum: ["1.8", "26"], description: "Which ga
 const LIVE_CMD = `curl -sN -H @<(python3 -c 'import json,os;print("Authorization: "+json.load(open(os.path.expanduser("~/.claude.json")))["mcpServers"]["minecraft"]["headers"]["Authorization"])') ${config.publicBaseUrl}/chat/stream | grep --line-buffered -v '^:'`;
 
 // Shared bits of the plan_X tools.
-const PLAN_INTRO = "Plans without building: returns a short summary + plan_id (inspect with plan_detail, change with plan_patch, then build_plan). 26 server.";
+const PLAN_INTRO = "Plans without building: returns a short summary + plan_id (inspect with plan_detail, change with plan_patch, then build_plan). Max 500,000 blocks per plan; plans last 60 minutes. 26 server.";
 const pointsProp = { type: "array", items: {}, minItems: 2, maxItems: 64, description: "polyline: saved place name | 'me' | [x,z] | [x,y,z] (y pins the height there)" };
 const styleProps = {
   style: { type: "string", enum: ["stone", "cobble", "deepslate", "sandstone", "blackstone", "brick", "tuff", "mud", "prismarine", "wood", "oak"], description: "block family (default stone)" },
@@ -427,7 +427,7 @@ const TOOLS = [
   {
     name: "run_script",
     description: [
-      "Run a short JavaScript program on the server that builds in one world, instead of sending big block lists. Use it for anything repetitive or computed: loops, maths, noise, terrain-following detail, many pastes. It runs sandboxed (QuickJS): no network, files or timers; limits 10 s CPU, 64 MB, 500,000 blocks, 200 reads/builds. You get its print() output (max 8,000 chars), its return value, and the job ids (each undoable).",
+      "Run a short JavaScript program on the server that builds in one world, instead of sending big block lists. Use it for anything repetitive or computed: loops, maths, noise, terrain-following detail, many pastes. It runs sandboxed (QuickJS): no network, files or timers; limits 10 s CPU, 48 MB, 500,000 blocks, 200 reads/builds covering at most 3,000 chunks; one script at a time on the server. You get its print() output (max 8,000 chars), its return value, and the job ids (each undoable).",
       "Write: set(x,y,z,block), fill(from,to,block,mode?) (solid|shell|walls|floor_walls), line(a,b,block), cylinder(c,r,h,block,hollow), sphere(c,r,block,hollow), get(x,y,z) (what you've set), pending(). Blocks are buffered and built when the script ends (or call flush(label) to build now; returns {jobs, placed, verify}). Last write to a position wins.",
       "Read (each costs one of the 200): ground(x1,z1,x2,z2) → {y(x,z), top, floor, water, built, surface} per column; survey(x1,z1,x2,z2); scan({mode,from,to,...}) like the scan tool; blocksIn(from,to) → (x,y,z)=>block (≤32,768 blocks); block(x,y,z).",
       "Also: paste(name, at, {rotate, mirror, skip_air}); plan(kind, params) / buildPlan(id) for the plan_X generators; noise2(x,z,seed), noise3(x,y,z,seed), fbm2(x,z,octaves,seed) (about -1..1); rand(seed) → () => 0..1; WORLD.",

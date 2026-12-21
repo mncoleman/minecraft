@@ -38,7 +38,7 @@ public final class Tools {
                 "pointed_dripstone", "amethyst_block", "budding_amethyst", "moss_block", "pale_moss_block", "terracotta",
                 "white_terracotta", "orange_terracotta", "yellow_terracotta", "brown_terracotta", "red_terracotta",
                 "light_gray_terracotta", "smooth_basalt", "crimson_nylium", "warped_nylium", "bedrock", "sculk", "suspicious_sand",
-                "suspicious_gravel", "infested_stone", "infested_deepslate", "bubble_column", "seagrass", "tall_seagrass", "kelp",
+                "suspicious_gravel", "mossy_cobblestone", "infested_stone", "infested_deepslate", "bubble_column", "seagrass", "tall_seagrass", "kelp",
                 "kelp_plant", "sea_pickle", "farmland", "dirt_path", "glow_lichen", "brown_mushroom_block", "red_mushroom_block",
                 "mushroom_stem", "pumpkin", "melon", "bamboo", "cactus", "sugar_cane", "snow", "bee_nest"}) {
             Material m = Material.matchMaterial(n);

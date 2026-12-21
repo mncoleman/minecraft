@@ -15,6 +15,7 @@ import { MessageChannel } from "node:worker_threads";
 import { type Ctx, Cells, buildCells, mergeVerify, getTemplate, pasteTemplate, ground } from "./buildtools.ts";
 import { makePlan, getPlan, buildPlan, PLAN_KINDS } from "./generators.ts";
 
+const SCRIPT_CHUNKS = 3_000;
 export const SCRIPT_LIMITS = { memoryMb: 48, cpuMs: 10_000, wallMs: 180_000, blocks: 500_000, hostCalls: 200, outputChars: 8_000, codeChars: 50_000 };
 const running = new Set<string>();
 let runningAll = 0;
@@ -23,7 +24,7 @@ export async function runScript(ctx: Ctx, code: string, label: string): Promise<
   if (typeof code !== "string" || !code.trim()) throw new Error("code: the script to run.");
   if (code.length > SCRIPT_LIMITS.codeChars) throw new Error(`Scripts are limited to ${SCRIPT_LIMITS.codeChars.toLocaleString("en-US")} characters.`);
   if (running.has(ctx.userId)) throw new Error("You already have a script running; wait for it to finish.");
-  if (runningAll >= 2) throw new Error("Two scripts are running on the server right now; try again in a minute.");
+  if (runningAll >= 1) throw new Error("Another script is running on the server right now; try again in a minute.");
   running.add(ctx.userId); runningAll++;
   const jobs: string[] = [], verifies: any[] = [], errors: string[] = [];
   let placed = 0, extraBlocks = 0;
@@ -34,6 +35,12 @@ export async function runScript(ctx: Ctx, code: string, label: string): Promise<
     const budget = (scriptBlocks: number, more: number) => {
       if (scriptBlocks + extraBlocks + more > SCRIPT_LIMITS.blocks) throw new Error(`that would take the script past ${SCRIPT_LIMITS.blocks.toLocaleString("en-US")} blocks`);
       extraBlocks += more;
+    };
+    // World reads load chunks on the game's main thread: at most SCRIPT_CHUNKS per script in total.
+    let chunks = 0;
+    const charge = (x1: number, z1: number, x2: number, z2: number) => {
+      const n = (Math.abs((x2 >> 4) - (x1 >> 4)) + 1) * (Math.abs((z2 >> 4) - (z1 >> 4)) + 1);
+      if ((chunks += n) > SCRIPT_CHUNKS) throw new Error(`the script's reads would cover more than ${SCRIPT_CHUNKS.toLocaleString("en-US")} chunks in total; read smaller areas`);
     };
     const handle = async (fn: string, a: any): Promise<any> => {
       if (fn === "flush") {
@@ -46,12 +53,14 @@ export async function runScript(ctx: Ctx, code: string, label: string): Promise<
       if (fn === "ground") {
         const [x1, z1, x2, z2] = a as number[];
         if ((Math.abs(x2 - x1) + 1) * (Math.abs(z2 - z1) + 1) > 262_144) throw new Error("ground(): at most 512x512 columns per call");
+        charge(x1, z1, x2, z2);
         const g = await ground(ctx, x1, z1, x2, z2);
         return { x0: g.x0, z0: g.z0, nx: g.nx, nz: g.nz, h: [...g.h], top: [...g.top], floor: [...g.floor], water: [...g.water], built: [...g.built], surface: g.surface.map((s) => s ?? null) };
       }
       if (fn === "read") {
         const o = JSON.parse(a.json);
         const v3 = (p: any, n: string) => { if (!Array.isArray(p) || p.length !== 3 || !p.every((q: any) => Number.isInteger(q))) throw new Error(`${n}: [x,y,z] integers`); return p; };
+        charge(v3(o.from, "from")[0], o.from[2], v3(o.to, "to")[0], o.to[2]);
         if (a.kind === "survey") return ctx.plugin("/survey", { world: ctx.world, from: v3(o.from, "from"), to: v3(o.to, "to") }, 60000, ctx.srv);
         const mode = String(o.mode ?? "heightmap");
         if (!/^(heightmap|blocks|find|count|slice)$/.test(mode)) throw new Error("scan mode: heightmap | blocks | find | count | slice");
