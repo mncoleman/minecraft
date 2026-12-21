@@ -114,8 +114,8 @@ code[data-copy]{cursor:pointer}
 .acct b{color:var(--text)}
 .acct .badge{font-size:.6rem}
 .main{min-width:0}
-.wrap{max-width:1180px;margin:0 auto;padding:1.6rem 1.6rem 5rem}
-.wrap.wide{max-width:1320px}
+.wrap{max-width:1600px;margin:0 auto;padding:1.6rem 1.6rem 5rem}
+.wrap.wide{max-width:1720px}
 /* ── page furniture ──────────────────────────────────────────────────────── */
 h1{font-size:1.6rem;letter-spacing:-.025em;margin:.1rem 0 .2rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 h2{font:700 .72rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:2rem 0 .7rem;display:flex;align-items:center;gap:.5rem}
