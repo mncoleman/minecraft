@@ -183,7 +183,9 @@ export function resolveWorldRef(input: string, srv?: ServerId | null): { mv: str
   const raw = String(input ?? "").trim();
   if (!raw) return null;
   const q = raw.toLowerCase();
-  const all = listAllWorlds().filter((w) => w.status === "active" && (!srv || w.server === srv));
+  // Only servers that are running: the retired 1.8 rows still use old folder names.
+  const on = new Set(enabledServers());
+  const all = listAllWorlds().filter((w) => w.status === "active" && on.has(w.server) && (!srv || w.server === srv));
   if (q === "lobby") {
     const lob = all.filter((w) => w.mv_world_name === LOBBY_MV);
     if (lob.length === 1) return { mv: LOBBY_MV, server: lob[0].server };
