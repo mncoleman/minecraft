@@ -34,13 +34,19 @@ import java.util.concurrent.TimeUnit;
  *   POST /cancel {}
  *   POST /states {world, positions:[[x,y,z],...]} → current block state per position (null = chunk not loaded)
  *   POST /lever  {world, pos, powered?}          → flip a lever exactly like a player click (redstone updates)
+ *   POST /survey {world, from, to}               → compact area summary (Tools.survey)
+ *   POST /verify {id, limit}                     → blocks of a finished build that aren't what it placed
+ *   POST /copy   {world, from, to}               → template {size, palette, data}
+ *   POST /paste  {world, actor, label, at, size, palette, data, rotate, mirror, skip_air, only_air, verify, wait_ms} → job status
+ *   /scan also takes mode find|count|slice and, for heightmap, step + encoding (rle|delta|array).
+ *   /build and /paste take verify:true → a finished job also reports what didn't end up as placed.
  */
 public final class ApiServer {
     private static final int MAX_BODY = 8 * 1024 * 1024;
     private final ClaudeBuildPlugin plugin;
     private final String token;
     private final HttpServer server;
-    private final Gson gson = new Gson();
+    private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
 
     public ApiServer(ClaudeBuildPlugin plugin, int port, String token) throws Exception {
         this.plugin = plugin;
@@ -79,6 +85,10 @@ public final class ApiServer {
                 case "/chat": out = chat(body); break;
                 case "/container": out = container(body); break;
                 case "/avatar": out = avatar(body); break;
+                case "/survey": out = survey(body); break;
+                case "/verify": out = verifyJob(body); break;
+                case "/copy": out = copy(body); break;
+                case "/paste": out = paste(body); break;
                 case "/rail_plan": out = railPlan(body); break;
                 case "/rail_build": out = railBuild(body); break;
                 case "/rail_verify": out = railVerify(body); break;
@@ -129,13 +139,27 @@ public final class ApiServer {
         String mode = b.has("mode") ? b.get("mode").getAsString() : "blocks";
         int[] f = vec(b, "from"), t = vec(b, "to");
         int capB = plugin.getConfig().getInt("max-scan-blocks", 32768), capC = plugin.getConfig().getInt("max-scan-columns", 16384);
+        int step = b.has("step") ? b.get("step").getAsInt() : 1;
+        String enc = str(b, "encoding");
+        int limit = b.has("limit") ? Math.max(1, Math.min(2000, b.get("limit").getAsInt())) : 200;
+        java.util.List<String> pats = new java.util.ArrayList<>();
+        if (b.has("blocks") && b.get("blocks").isJsonArray()) for (JsonElement e : b.getAsJsonArray("blocks")) pats.add(e.getAsString());
+        boolean states = b.has("states") && b.get("states").getAsBoolean();
+        int top = b.has("top") ? Math.max(1, Math.min(200, b.get("top").getAsInt())) : 30;
+        long capFind = 2_097_152L;
         return sync(() -> {
             World w = Bukkit.getWorld(world);
             if (w == null) throw new IllegalArgumentException("world not loaded: " + world);
-            if ("heightmap".equals(mode)) return Scanner.heightmap(w, f[0], f[2], t[0], t[2], capC);
+            if ("heightmap".equals(mode)) {
+                if (step == 1 && (enc == null || enc.equals("grid"))) return Scanner.heightmap(w, f[0], f[2], t[0], t[2], capC);
+                return Tools.heightmap(w, f[0], f[2], t[0], t[2], step, enc == null ? "rle" : enc, "array".equals(enc) ? 70_000 : capC);
+            }
             if ("blocks".equals(mode)) return Scanner.blocks(w, f[0], f[1], f[2], t[0], t[1], t[2], capB);
-            throw new IllegalArgumentException("mode must be blocks or heightmap");
-        }, 20);
+            if ("find".equals(mode)) return Tools.find(w, f, t, pats, limit, capFind);
+            if ("count".equals(mode)) return Tools.count(w, f, t, states, top, capFind);
+            if ("slice".equals(mode)) return Tools.slice(w, f, t, b.has("y") ? b.get("y").getAsInt() : f[1], !"grid".equals(enc), capC);
+            throw new IllegalArgumentException("mode: heightmap | blocks | find | count | slice");
+        }, 25);
     }
 
     private JsonObject build(JsonObject b) throws Exception {
@@ -153,7 +177,67 @@ public final class ApiServer {
         }
         if (ops.result().isEmpty()) throw new IllegalArgumentException("ops produced no blocks (all outside y " + lim[0] + ".." + lim[1] + "?)");
         JobManager.Job j = plugin.jobs().submitBuild(world, str(b, "actor"), str(b, "label"), ops.result().values(), b.has("only_air") && b.get("only_air").getAsBoolean());
-        return waitFor(j, b);
+        return withVerify(waitFor(j, b), j, b);
+    }
+
+    /** verify:true on a build that finished within the wait: attach what didn't end up as placed. */
+    private JsonObject withVerify(JsonObject st, JobManager.Job j, JsonObject b) throws Exception {
+        if (b.has("verify") && b.get("verify").getAsBoolean() && "done".equals(j.state)) {
+            Thread.sleep(150); // let falling blocks / fluids settle a few ticks
+            st.add("verify", sync(() -> {
+                World w = Bukkit.getWorld(j.world);
+                if (w == null) throw new IllegalArgumentException("world not loaded: " + j.world);
+                return Tools.verify(w, j, 12);
+            }, 20));
+        }
+        return st;
+    }
+
+    private JsonObject verifyJob(JsonObject b) throws Exception {
+        JobManager.Job j = plugin.jobs().get(reqStr(b, "id"));
+        if (j == null) throw new IllegalArgumentException("unknown or expired job id (verify works on the last ~150 jobs since the server started)");
+        if (!"build".equals(j.kind)) throw new IllegalArgumentException("verify works on build jobs");
+        if (!"done".equals(j.state)) throw new IllegalArgumentException("job is " + j.state + "; verify it when it's done");
+        int limit = b.has("limit") ? Math.max(1, Math.min(200, b.get("limit").getAsInt())) : 12;
+        return sync(() -> {
+            World w = Bukkit.getWorld(j.world);
+            if (w == null) throw new IllegalArgumentException("world not loaded: " + j.world);
+            return Tools.verify(w, j, limit);
+        }, 20);
+    }
+
+    private JsonObject survey(JsonObject b) throws Exception {
+        String world = reqStr(b, "world");
+        int[] f = vec(b, "from"), t = vec(b, "to");
+        return sync(() -> {
+            World w = Bukkit.getWorld(world);
+            if (w == null) throw new IllegalArgumentException("world not loaded: " + world);
+            return Tools.survey(w, f[0], f[2], t[0], t[2], 65_536);
+        }, 25);
+    }
+
+    private JsonObject copy(JsonObject b) throws Exception {
+        String world = reqStr(b, "world");
+        int[] f = vec(b, "from"), t = vec(b, "to");
+        return sync(() -> {
+            World w = Bukkit.getWorld(world);
+            if (w == null) throw new IllegalArgumentException("world not loaded: " + world);
+            return Tools.copy(w, f, t, 1_048_576L);
+        }, 25);
+    }
+
+    private JsonObject paste(JsonObject b) throws Exception {
+        String world = reqStr(b, "world");
+        if (!b.has("data") || !b.has("palette") || !b.has("size")) throw new IllegalArgumentException("paste needs the template's size, palette and data");
+        int[] lim = sync(() -> { World w = Bukkit.getWorld(world); return w == null ? null : new int[]{w.getMinHeight(), w.getMaxHeight() - 1}; });
+        if (lim == null) throw new IllegalArgumentException("world not loaded: " + world);
+        Tools.PasteResult r = Tools.paste(b, lim[0], lim[1], plugin.getConfig().getInt("max-blocks-per-build", 200000));
+        if (r.ops.result().isEmpty()) throw new IllegalArgumentException("nothing to paste (template is all air, or every block is outside the world)");
+        JobManager.Job j = plugin.jobs().submitBuild(world, str(b, "actor"), str(b, "label"), r.ops.result().values(), b.has("only_air") && b.get("only_air").getAsBoolean());
+        JsonObject st = withVerify(waitFor(j, b), j, b);
+        if (r.denied > 0) st.addProperty("skipped_not_allowed_block_types", r.denied);
+        if (r.unknown > 0) st.addProperty("skipped_unknown_block_types", r.unknown);
+        return st;
     }
 
     private JsonObject job(JsonObject b) throws Exception {

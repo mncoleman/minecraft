@@ -37,6 +37,9 @@ public final class Ops {
     static int keyZ(long k) { return ((int) ((k >> 12) & 0x3FFFFFF)) << 6 >> 6; }
     static int keyY(long k) { return ((int) (k & 0xFFF)) << 20 >> 20; }
 
+    /** Place one already-parsed block (paste, generators): same caps as any op. */
+    public void place(int x, int y, int z, BlockSpec b) { put(x, y, z, b); }
+
     private void put(int x, int y, int z, BlockSpec b) {
         if (++iterations > MAX_ITER) throw new IllegalArgumentException("build is too much work; split it into smaller builds");
         if (y < minY || y > maxY) return; // outside the world: silently clipped
@@ -68,7 +71,8 @@ public final class Ops {
                 case "cylinder": cylinder(op); break;
                 case "sphere": sphere(op); break;
                 case "blocks": blocks(op); break;
-                default: throw new IllegalArgumentException("unknown op type '" + type + "' (set, fill, line, cylinder, sphere, blocks)");
+                case "cells": cells(op); break;
+                default: throw new IllegalArgumentException("unknown op type '" + type + "' (set, fill, line, cylinder, sphere, blocks, cells)");
             }
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("op " + index + " (" + type + "): " + e.getMessage());
@@ -156,6 +160,25 @@ public final class Ops {
             JsonArray t = e.getAsJsonArray();
             if (t.size() != 4) throw new IllegalArgumentException("each list entry is [dx,dy,dz,\"block\"]");
             put(o[0] + t.get(0).getAsInt(), o[1] + t.get(1).getAsInt(), o[2] + t.get(2).getAsInt(), BlockSpec.parse(t.get(3).getAsString()));
+        }
+    }
+
+    /** Compact blueprint: origin, palette ["block", ...], list = flat [dx,dy,dz,paletteIndex, ...]. */
+    private void cells(JsonObject op) {
+        int[] o = vec(op, "origin");
+        JsonElement pe = op.get("palette"), le = op.get("list");
+        if (pe == null || !pe.isJsonArray() || pe.getAsJsonArray().size() == 0 || pe.getAsJsonArray().size() > 4096) throw new IllegalArgumentException("'palette' must be 1-4096 block names");
+        if (le == null || !le.isJsonArray() || le.getAsJsonArray().size() % 4 != 0) throw new IllegalArgumentException("'list' must be a flat [dx,dy,dz,paletteIndex, ...] array");
+        JsonArray pa = pe.getAsJsonArray();
+        BlockSpec[] pal = new BlockSpec[pa.size()];
+        for (int i = 0; i < pal.length; i++) pal[i] = BlockSpec.parse(pa.get(i).getAsString());
+        JsonArray l = le.getAsJsonArray();
+        for (int i = 0; i < l.size(); i += 4) {
+            int pi = l.get(i + 3).getAsInt();
+            if (pi < 0 || pi >= pal.length) throw new IllegalArgumentException("palette index " + pi + " out of range");
+            long dx = l.get(i).getAsLong(), dy = l.get(i + 1).getAsLong(), dz = l.get(i + 2).getAsLong();
+            if (Math.abs(dx) > 100_000 || Math.abs(dy) > 4096 || Math.abs(dz) > 100_000) throw new IllegalArgumentException("cell offset too large");
+            put(o[0] + (int) dx, o[1] + (int) dy, o[2] + (int) dz, pal[pi]);
         }
     }
 }
