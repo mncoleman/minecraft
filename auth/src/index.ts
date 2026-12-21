@@ -13,6 +13,8 @@ import { mountWorlds } from "./worlds_admin.ts";
 import { mountInvites } from "./invites.ts";
 import { mountProfile } from "./profile.ts";
 import { mountGameLink } from "./gamelink.ts";
+import { mountVoice } from "./voice.ts";
+import { websocket } from "hono/bun";
 import { mountAccount } from "./account.ts";
 import { mountFriends } from "./friends.ts";
 import { mountChangelog } from "./changelog.ts";
@@ -98,6 +100,7 @@ mountWorlds(app);
 mountInvites(app);
 mountProfile(app);
 mountGameLink(app);
+mountVoice(app);
 mountAccount(app);
 mountFriends(app);
 mountChangelog(app);
@@ -267,4 +270,4 @@ console.log("providers:", providersEnabled());
 // cap below (400MB) — raise it to match, or large world .zip uploads get a
 // bare 413 before the request even reaches the /worlds/upload handler.
 // idleTimeout (seconds): the /chat/stream live feed sends a keepalive at least every ~25s.
-export default { port: config.port, fetch: app.fetch, maxRequestBodySize: 400 * 1024 * 1024, idleTimeout: 120 };
+export default { port: config.port, fetch: app.fetch, websocket, maxRequestBodySize: 400 * 1024 * 1024, idleTimeout: 120 };

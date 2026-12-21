@@ -130,6 +130,17 @@ EOF
 brotli -q 11 -f -o "$OUT/classes.wasm.br" "$OUT/classes.wasm"
 touch "$OUT/classes.wasm.br"
 
+# Proximity voice overlay (auth/public/voice.js, served by mc-auth at /voice/voice.js).
+python3 -I - "$OUT/index.html" <<'EOF2'
+import sys
+p = sys.argv[1]; d = open(p, "rb").read()
+tag = b'<script src="/voice/voice.js" defer></script>\n'
+if tag not in d:
+    if d.count(b"</body>") != 1: sys.exit("expected one </body>")
+    open(p, "wb").write(d.replace(b"</body>", tag + b"</body>"))
+print("voice overlay injected")
+EOF2
+
 if command -v brotli >/dev/null; then
   brotli -q 9 -f -o "$OUT/index.html.br" "$OUT/index.html"
   touch "$OUT/index.html.br"  # brotli copies the source mtime; mc-auth needs it newer

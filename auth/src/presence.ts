@@ -48,6 +48,12 @@ export async function getPresenceFor(srv: ServerId, opts: PresenceOpts = {}): Pr
   return run;
 }
 
+/** Positions for proximity voice: at most ~250ms old (shares one in-flight fetch). */
+export async function presenceFresh(srv: ServerId): Promise<OnlinePlayer[]> {
+  if (Date.now() - caches[srv].at < 250 || !TOKEN) return caches[srv].players;
+  return inflight[srv] ??= fetchPresence(srv).finally(() => { delete inflight[srv]; });
+}
+
 /** Online players across every enabled server (each tagged with its server). */
 export async function getPresence(opts: PresenceOpts = {}): Promise<OnlinePlayer[]> {
   const lists = await Promise.all(enabledServers().map((s) => getPresenceFor(s, opts)));
