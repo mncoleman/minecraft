@@ -1,13 +1,18 @@
-// Proximity voice overlay for the 26 browser client (see auth/src/voice.ts).
+// Voice overlay for the 26 browser client (see auth/src/voice.ts).
 // A small panel in the bottom-left corner: "Join voice" asks for the microphone,
-// then every other player in voice is heard with a volume that follows in-game
-// distance (same world only). Audio goes peer to peer over WebRTC.
+// then every other player in voice is heard. Default: everyone at full volume.
+// "Nearby" mode: volume follows in-game distance (same world only). Audio goes
+// peer to peer over WebRTC.
 (function () {
   "use strict";
   if (window.__mcVoice) return;
   window.__mcVoice = true;
 
-  var NEAR = 6, FAR = 40;            // full volume within NEAR blocks, silent past FAR
+  var NEAR = 6, FAR = 40;            // nearby mode: full volume within NEAR blocks, silent past FAR
+  // "all" (default): everyone in voice at full volume, any distance or world.
+  // "near": proximity chat. Each listener picks for themselves; remembered per browser.
+  var mode = "all";
+  try { if (localStorage.getItem("mcVoiceMode") === "near") mode = "near"; } catch (x) {}
   var ws = null, me = null, ice = [], mic = null, muted = false, joined = false;
   var actx = null;
   var conns = {};                    // peer id -> { pc, name, gain, audio, makingOffer }
@@ -27,7 +32,7 @@
   document.head.appendChild(css);
   var box = document.createElement("div");
   box.id = "mcv";
-  box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">proximity chat</span>';
+  box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">voice chat</span>';
   function mount() { if (!box.isConnected) document.body.appendChild(box); }
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
   // Clicks on the panel must not reach the game (it grabs the pointer on click).
@@ -37,23 +42,27 @@
 
   function render() {
     if (!joined) {
-      box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">proximity chat</span>';
+      box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">voice chat</span>';
       box.querySelector("#mcv-join").onclick = join;
       return;
     }
     var others = roster.filter(function (r) { return !me || r.id !== me.id; });
     var mine = me && pos[me.name.toLowerCase()];
     var rows = others.map(function (r) {
-      var p = pos[r.name.toLowerCase()], d = dist(mine, p), cls = d == null ? "" : d <= NEAR * 2 ? "near" : d < FAR ? "far" : "";
+      var p = pos[r.name.toLowerCase()], d = dist(mine, p);
+      var cls = mode === "all" ? "near" : d == null ? "" : d <= NEAR * 2 ? "near" : d < FAR ? "far" : "";
       var where = d == null ? (p ? "other world" : "not in game") : Math.round(d) + " blocks";
       return '<div><span class="dot ' + cls + '"></span>' + esc(r.name) + (r.muted ? " (muted)" : "") + ' <span class="hint">' + where + "</span></div>";
     }).join("");
     box.innerHTML =
       '<button id="mcv-mute" class="' + (muted ? "off" : "") + '">' + (muted ? "Unmute" : "Mute") + "</button>" +
+      '<button id="mcv-mode" class="ghost" title="Switch between hearing everyone and only nearby players">' + (mode === "all" ? "Everyone" : "Nearby") + "</button>" +
       '<button id="mcv-leave" class="ghost">Leave</button>' +
+      '<div class="hint">' + (mode === "all" ? "Hearing everyone in voice" : "Hearing players within " + FAR + " blocks") + "</div>" +
       '<div class="who">' + (rows || '<span class="hint">Nobody else in voice yet</span>') + "</div>";
     box.querySelector("#mcv-mute").onclick = toggleMute;
     box.querySelector("#mcv-leave").onclick = leave;
+    box.querySelector("#mcv-mode").onclick = toggleMode;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -64,6 +73,7 @@
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
   function volumeFor(name) {
+    if (mode === "all") return 1;
     var d = dist(me && pos[me.name.toLowerCase()], pos[String(name).toLowerCase()]);
     if (d == null || d >= FAR) return 0;
     if (d <= NEAR) return 1;
@@ -181,6 +191,13 @@
     muted = !muted;
     if (mic) mic.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
     send({ t: "mute", muted: muted });
+    render();
+  }
+
+  function toggleMode() {
+    mode = mode === "all" ? "near" : "all";
+    try { localStorage.setItem("mcVoiceMode", mode); } catch (x) {}
+    applyVolumes();
     render();
   }
 
