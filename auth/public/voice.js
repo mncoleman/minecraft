@@ -22,7 +22,7 @@
   // ── UI ────────────────────────────────────────────────────────────────────
   var css = document.createElement("style");
   css.textContent =
-    "#mcv{position:fixed;left:10px;bottom:10px;z-index:2147483000;font:12px/1.3 system-ui,-apple-system,sans-serif;color:#eee;" +
+    "#mcv{position:fixed;right:10px;bottom:10px;z-index:2147483000;font:12px/1.3 system-ui,-apple-system,sans-serif;color:#eee;" +
     "background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:6px 8px;user-select:none;max-width:220px}" +
     "#mcv button{font:inherit;color:#fff;background:#2f6f4f;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;margin-right:4px}" +
     "#mcv button.off{background:#6b2f2f}#mcv button.ghost{background:rgba(255,255,255,.12)}" +
@@ -101,8 +101,17 @@
         connect();
         render();
       })
-      .catch(function () {
-        box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">Microphone blocked. Allow it in the address bar.</span>';
+      .catch(function (err) {
+        var n = err && err.name, why;
+        if (n === "NotAllowedError" && document.featurePolicy && !document.featurePolicy.allowsFeature("microphone"))
+          why = "This site's settings block the microphone (server permissions policy).";
+        else if (n === "NotAllowedError" && /system/i.test(String(err.message)))
+          why = "macOS is blocking Chrome's microphone: System Settings → Privacy & Security → Microphone.";
+        else if (n === "NotAllowedError") why = "Microphone blocked. Allow it in the address bar, then try again.";
+        else if (n === "NotFoundError") why = "No microphone found.";
+        else if (n === "NotReadableError") why = "The microphone is in use by another app.";
+        else why = "Couldn't start the microphone (" + (n || err) + ").";
+        box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">' + esc(why) + "</span>";
         box.querySelector("#mcv-join").onclick = join;
       });
   }
