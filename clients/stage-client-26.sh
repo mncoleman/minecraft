@@ -134,7 +134,9 @@ touch "$OUT/classes.wasm.br"
 python3 -I - "$OUT/index.html" <<'EOF2'
 import sys
 p = sys.argv[1]; d = open(p, "rb").read()
-tag = b'<script src="/voice/voice.js" defer></script>\n'
+import hashlib, os
+v = hashlib.sha256(open(os.path.join(os.path.dirname(p), '..', '..', 'auth', 'public', 'voice.js'), 'rb').read()).hexdigest()[:10]
+tag = ('<script src="/voice/voice.js?v=%s" defer></script>\n' % v).encode()
 if tag not in d:
     if d.count(b"</body>") != 1: sys.exit("expected one </body>")
     open(p, "wb").write(d.replace(b"</body>", tag + b"</body>"))
