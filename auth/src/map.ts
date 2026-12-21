@@ -80,8 +80,8 @@ db.run(`CREATE TABLE IF NOT EXISTS map_worlds (
   rendered_at  INTEGER,
   PRIMARY KEY (server, world)
 )`);
-// Homeland on 26 is the first mapped world.
-db.run("INSERT OR IGNORE INTO map_worlds (server, world, enabled, status) VALUES ('26', 'homeland', 1, 'new')");
+// (Homeland was seeded here by folder name until the 2026-12-21 world-id migration;
+// its row now exists under its id, and a name-based seed would recreate a ghost row.)
 
 // ── features ─────────────────────────────────────────────────────────────────
 export const KINDS: Record<string, { label: string; layer: string }> = {

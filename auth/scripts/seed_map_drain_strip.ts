@@ -5,7 +5,7 @@
 import { addFeature, getFeature, updateFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude", NOTE = "Drain seed.";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude", NOTE = "Drain seed.";
 if (getFeature(SRV, MV, "waterfall")) updateFeature(SRV, MV, "waterfall", {
   detail: "Falls from the trough at y 94 (z 240) onto z 239, across x 124-140, into the drain strip. The old basin (z 234-239) is filled in: flat stone at y 78, no pool. Either the Waterfall Hall lever or the right throne armrest lever toggles it.",
 }, BY, NOTE);

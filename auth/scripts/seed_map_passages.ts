@@ -7,7 +7,7 @@
 import { addFeature, getFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 const toggle = "Each flip toggles the door: the lever's position doesn't mean open or shut.";
 const door = (pos: [number, number, number]) => ({ pos, on: "Door open", off: "Door shut" });
 const F: FeatureInput[] = [

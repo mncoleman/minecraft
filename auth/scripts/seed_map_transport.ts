@@ -6,7 +6,7 @@
 import { addFeature, getFeature, removeFeature, updateFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 for (const id of ["rail-fortress-landing", "ctl-station-2"]) {
   if (getFeature(SRV, MV, id)) removeFeature(SRV, MV, id, BY, "Transport seed.");
 }

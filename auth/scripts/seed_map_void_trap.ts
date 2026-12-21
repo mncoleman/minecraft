@@ -7,7 +7,7 @@
 import { addFeature, getFeature, removeFeature, updateFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 if (getFeature(SRV, MV, "ctl-throne-piston")) removeFeature(SRV, MV, "ctl-throne-piston", BY, "Void trap seed.");
 const fort = getFeature(SRV, MV, "fortress");
 if (fort) {

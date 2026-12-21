@@ -8,7 +8,7 @@ import { getFeature, updateFeature } from "../src/map.ts";
 import { plugin } from "../src/buildapi.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 const live = await plugin("/states", { world: MV, positions: [[131, 82, 283], [120, 80, 283], [137, 78, 274], [139, 79, 275], [141, 79, 275]] }, 5000, SRV);
 console.log("live:", JSON.stringify(live.states));
 const both = "Throne Room floor lamps and the pillar torch-towers: they light only while BOTH this lever and the other one are ON";

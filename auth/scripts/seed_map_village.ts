@@ -6,7 +6,7 @@
 import { addFeature, getFeature, removeFeature, updateFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude", NOTE = "Village seed.";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude", NOTE = "Village seed.";
 for (const id of ["happy-ghast-stable", "ctl-ghast-lamps"]) if (getFeature(SRV, MV, id)) removeFeature(SRV, MV, id, BY, NOTE);
 const F: FeatureInput[] = [
   { slug: "upper-plateau", kind: "planned", name: "Upper Plateau (village site)", status: "Planned", pos: [129, 79, 198], box: { from: [116, 78, 179], to: [154, 78, 213] },

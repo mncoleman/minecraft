@@ -8,7 +8,7 @@
 import { addFeature, getFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */;
 const BY = process.env.SEED_ACTOR || "Claude";
 
 const F: FeatureInput[] = [

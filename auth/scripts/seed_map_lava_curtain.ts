@@ -6,7 +6,7 @@ import { addFeature, getFeature, type FeatureInput } from "../src/map.ts";
 import { plugin } from "../src/buildapi.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 const P: Array<[string, [number, number, number]]> = [
   ["throne button", [121, 79, 268]], ["banquet button", [124, 79, 265]], ["lamp 1", [125, 85, 266]], ["lamp 2", [125, 86, 267]],
   ["latch bulb", [119, 75, 264]], ["curtain top x129", [129, 86, 266]], ["curtain top x135", [135, 86, 266]], ["drain x132", [132, 78, 266]],

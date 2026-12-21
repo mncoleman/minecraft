@@ -5,7 +5,7 @@
 import { addFeature, getFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 const F: FeatureInput[] = [
   { slug: "north-road", kind: "road", name: "North Road", status: "Built", pos: [314, 72, 162],
     points: [[314, 71, 162], [314, 70, 165], [312, 70, 167], [290, 69, 170], [266, 70, 174], [257, 70, 181], [250, 68, 186], [240, 68, 192], [224, 67, 202], [207, 67, 215], [200, 68, 218], [172, 76, 218], [165, 77, 221]],

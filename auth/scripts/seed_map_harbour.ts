@@ -6,7 +6,7 @@
 import { addFeature, getFeature, removeFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 for (const id of ["harbour-mouth", "harbour-east-arm", "harbour-west-arm"]) {
   if (getFeature(SRV, MV, id)) removeFeature(SRV, MV, id, BY, "Built: replaced by the harbour's lighthouses, gate and sea arms.");
 }

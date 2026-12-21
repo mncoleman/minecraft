@@ -5,7 +5,7 @@
 import { addFeature, getFeature, removeFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude", NOTE = "Village 2 seed.";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude", NOTE = "Village 2 seed.";
 // the plateau was a planned village site: now built, the zones below replace it
 if (getFeature(SRV, MV, "upper-plateau")) removeFeature(SRV, MV, "upper-plateau", BY, NOTE);
 const zone = (slug: string, name: string, pos: [number, number, number], from: [number, number], to: [number, number], detail: string): FeatureInput =>

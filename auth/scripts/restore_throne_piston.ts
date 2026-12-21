@@ -6,7 +6,7 @@ import { addFeature, getFeature, updateFeature } from "../src/map.ts";
 import { plugin } from "../src/buildapi.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 const live = await plugin("/states", { world: MV, positions: [[120, 80, 283], [118, 80, 283]] }, 5000, SRV).catch((e) => ({ error: String(e) }));
 console.log("live:", JSON.stringify(live));
 if (!getFeature(SRV, MV, "ctl-throne-piston")) {

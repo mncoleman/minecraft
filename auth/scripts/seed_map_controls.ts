@@ -9,7 +9,7 @@
 import { addFeature, getFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */;
 type C = { id: string; name: string; group: string; pos: [number, number, number]; type?: string; reach?: string; on?: string; off?: string; drives?: string; verified?: boolean };
 const room = (lamps: number) => `${lamps} redstone lamps in the room`;
 const tower = (id: string, name: string, group: string, pos: [number, number, number], floor: string, lamps: number): C =>

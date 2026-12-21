@@ -5,7 +5,7 @@
 import { addFeature, getFeature, type FeatureInput } from "../src/map.ts";
 import { db } from "../src/db.ts";
 
-const SRV = "26" as const, MV = "homeland", BY = "Claude";
+const SRV = "26" as const, MV = "w_b6576cc1" /* Homeland */, BY = "Claude";
 const F: FeatureInput[] = [
   { slug: "south-quay", kind: "building", name: "South Quay", status: "Built", pos: [145, 65, 175], box: { from: [132, 60, 172], to: [156, 70, 177] },
     detail: "Main quay along the south of the harbour, deck at y 64. The Boat Station is on its front under the canopy." },
