@@ -218,6 +218,7 @@ security list.
 ssh -i "$KEY" "$HOST" 'cd /home/ubuntu/minecraft/proxy && bash setup.sh && docker compose up -d'
 ```
 
+- Set `JAVA_PUBLIC=true` in `auth/.env` once the ports are open; until then the Profile card stays hidden.
 - `LINK_SECRET` is the same value in `auth/.env` and `proxy/.env`. Without it the panel hides
   the Java/Bedrock card and mc-link denies everyone.
 - After the first start: Geyser `auth-type: floodgate`; Floodgate `player-link.enabled: false`

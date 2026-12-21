@@ -74,7 +74,8 @@ export function linksFor(userId: string): GameLink[] {
 
 /** The Profile page card: how to join on Java/Bedrock, the link code box, linked accounts. */
 export function gameLinksCard(userId: string): string {
-  if (LINK_SECRET.length < 24) return ""; // gateway not set up yet: say nothing
+  // Shown only once the gateway is reachable (ports open in Oracle Cloud): JAVA_PUBLIC=true.
+  if (LINK_SECRET.length < 24 || process.env.JAVA_PUBLIC !== "true") return "";
   const links = linksFor(userId);
   const ymd = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "never");
   const rows = links.map((l) => `<div class="row" style="justify-content:space-between;margin:.3rem 0">
