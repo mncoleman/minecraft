@@ -53,7 +53,7 @@ const VERSION_NOTES: string[] = [
 ];
 
 const FAQS: { q: string; a: string }[] = [
-  { q: "I got kicked and told to rename. What do I do?", a: "Set your in-game name to exactly your account name, matching capital and lowercase letters, under Edit Profile on the title screen. This is the system protecting your worlds and builds, not a bug." },
+  { q: "I got kicked and told to rename. What do I do?", a: "Set your in-game name to exactly your account name, matching capital and lowercase letters, under Edit Profile on the title screen. This keeps your worlds and builds tied to your account." },
   { q: "What is a world?", a: "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Lobby. You can visit any world from the Worlds tab." },
   { q: "How do I get my own world instead of the Lobby?", a: "Open the Worlds tab and create a world. Your builds there save automatically." },
   { q: "Is there a map of my world?", a: "Yes: the Map tab draws each world from its save in Minecraft map colours, with walls, buildings and places on top. Areas like the fortress open floor by floor, with every lever, wire and lamp. Hit Render now on a world that has no map yet." },
@@ -99,7 +99,7 @@ function page(username: string, isAdmin: boolean): string {
     <div class="card">
       <p style="margin:.1rem 0 .8rem">This isn't a normal Minecraft server — it runs in your browser and ties the game to your account here. Two things are different from anywhere else you've played, and getting them right makes everything else just work:</p>
       <ul style="margin:0;padding-left:1.2rem">
-        <li style="margin:.45rem 0"><b>Set your in-game name to <code>${esc(username)}</code>.</b> Your worlds, builds and permissions are all stored against your account name. The first time you play, open <b>Edit Profile</b> on the title screen and set your username to exactly <code>${esc(username)}</code> (it's case-sensitive). If it doesn't match, the server kicks you with a reminder — that's the system protecting your stuff, not a bug.</li>
+        <li style="margin:.45rem 0"><b>Set your in-game name to <code>${esc(username)}</code>.</b> Your worlds, builds and permissions are all stored against your account name. The first time you play, open <b>Edit Profile</b> on the title screen and set your username to exactly <code>${esc(username)}</code> (it's case-sensitive). If it doesn't match, the server disconnects you with a reminder.</li>
         <li style="margin:.45rem 0"><b>Keep this panel open in a second tab.</b> The game runs in its own tab with no menus for hopping worlds, teleporting, or sharing. Those controls live <em>here</em> — on the <a href="/worlds">Worlds</a> tab (press <code>W</code>). So play in one tab, and switch to this tab whenever you want to jump to a world or to another player. Both tabs share the same login.</li>
         <li style="margin:.45rem 0"><b>Make your own world.</b> You start in the <b>Lobby</b>. Open the <a href="/worlds">Worlds</a> tab and <b>Create a world</b> for a space you own; your builds there save automatically. Every world is open: anyone can visit and build, and you can see who's online and jump to them from Worlds.</li>
       </ul>

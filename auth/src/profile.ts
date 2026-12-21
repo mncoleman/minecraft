@@ -34,7 +34,7 @@ function profilePage(u: User, msg?: string, err?: string): string {
     ${pageHead({ eyebrow: "Account", title: `${icon("user")} Profile`, sub: "Your account and in-game identity." })}
     ${profileTabs("account")}
     ${tiles([
-      { k: "In-game name", v: u.username, sm: true, f: "set it in Edit Profile", tone: "18", icon: "user" },
+      { k: "In-game name", v: u.username, sm: true, f: "change it under Change username", tone: "18", icon: "user" },
       { k: "Role", v: role, sm: true, icon: "shield" },
       { k: "Email", v: u.email ? (u.email_verified ? "Verified" : "Unverified") : "None", sm: true, f: u.email ? esc(u.email) : "add one below", tone: u.email && !u.email_verified ? "acc" : undefined, icon: "message" },
       { k: "Joined", v: u.created_at ? new Date(u.created_at * 1000).toISOString().slice(0, 10) : "—", sm: true, icon: "activity" },
@@ -42,7 +42,7 @@ function profilePage(u: User, msg?: string, err?: string): string {
     <h2>Account</h2>
     <div class="card">
       <table>
-        <tr><td>In-game username</td><td><b>${esc(u.username)}</b><div class="hint">Set this exact name in the game (Main Menu, then Edit Profile, then Username) or you'll be asked to. You can change it below.</div></td></tr>
+        <tr><td>In-game username</td><td><b>${esc(u.username)}</b><div class="hint">Your name in the game must match this. In the game: title screen, Edit Profile, Username.</div></td></tr>
         <tr><td>Email</td><td>${u.email ? esc(u.email) + verifyBadge : '<span class="hint">—</span>'}</td></tr>
         <tr><td>Role</td><td><span class="${roleBadge}">${esc(role)}</span></td></tr>
         <tr><td>Sign-in methods</td><td class="hint">${esc(links)}</td></tr>

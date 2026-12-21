@@ -223,23 +223,22 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
     <div class="card"><div class="hint">Your feedback</div><div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${replies ? `${replies} new repl${replies === 1 ? "y" : "ies"}` : "No new replies"}</div>
       <a href="/feedback">${replies ? "Read them →" : "Send feedback →"}</a></div>
     <div class="card"><div class="hint">Quick actions</div><div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.45rem">
-      ${qa("/ai", "sparkles", "Ask AI to build")}${qa("/packs", "activity", "Give me an item")}${qa("/command", "terminal", "Time &amp; weather")}${qa("/worlds#create", "globe", "New world")}${qa("/skins", "user", "Change skin")}</div></div>
+      ${qa("/ai", "sparkles", "AI builder")}${qa("/packs", "activity", "Get an item")}${qa("/command", "terminal", "Time &amp; weather")}${qa("/worlds#create", "globe", "New world")}${qa("/skins", "user", "Change skin")}</div></div>
   </div>`;
 
   const body = `
     ${pageHead({
-      eyebrow: "Command center",
-      title: `Hi, ${esc(me.username)}`,
-      sub: multi ? "Pick a server and hit Play. Your worlds and Claude are one key away." : "Hit Play to jump in. Your worlds and Claude are one key away.",
+      title: "Home",
+      sub: multi ? "Pick a server and click Play. The game opens in a new tab." : "Click Play to open the game in a new tab.",
       actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/ai">${icon("sparkles")} AI</a>`,
     })}
     ${tiles([
       // One online tile: everyone in the game (you included), names of the others underneath.
       { k: "Online now", v: onlineAll.length, f: friendsOn.length
           ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "")
-          : onlineAll.length ? "just you" : "no one right now", tone: servers[0], icon: "activity", href: "/worlds?view=people" },
-      { k: "Worlds", v: servers.reduce((a, s) => a + worldsOn(s), 0), f: multi ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "hop into any of them", icon: "globe", href: "/worlds" },
-      { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : "Create one →", tone: "acc", icon: "user", href: mine.length ? "/worlds" : "/worlds#create" },
+          : onlineAll.length ? "only you" : "", tone: servers[0], icon: "activity", href: "/worlds?view=people" },
+      { k: "Worlds", v: servers.reduce((a, s) => a + worldsOn(s), 0), f: multi ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "", icon: "globe", href: "/worlds" },
+      { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : "Create one", tone: "acc", icon: "user", href: mine.length ? "/worlds" : "/worlds#create" },
     ])}
     ${startRow}
     <div class="cols-3">
@@ -250,7 +249,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
           <li><b>What's a world?</b> ${WORLD_EXPLAINER}</li>
           <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
           <li>Use <a href="/worlds">Worlds</a> to <b>Hop in</b> to a world or <b>Join</b> anyone who's online.</li>
-          <li>Want help building? Connect an AI (<a href="/ai">Claude or ChatGPT</a>) and ask for a castle, a cart line, anything.</li>
+          <li>Want help building? Connect an AI (<a href="/ai">Claude or ChatGPT</a>) to build castles, cart lines and more.</li>
         </ol><p class="hint" style="margin:.7rem 0 0">New here? Read the <a href="/help">guide →</a></p>`)}
       </div>
       <div>${panel(`${icon("megaphone")} What's new`, feedHtml(), `<span class="hint" style="font-size:.78rem">${CHANGELOG.length} updates</span>`)}</div>

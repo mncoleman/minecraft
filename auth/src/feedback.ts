@@ -280,10 +280,10 @@ function feedbackPage(
     ${pageHead({
       eyebrow: "Help",
       title: `${icon("message")} Feedback`,
-      sub: "Have an idea, want a new feature, or hit a bug? Every submission goes straight to the admin, and requests and bugs are tracked on the project's GitHub so they don't get lost.",
+      sub: "Send feedback, a feature request or a bug report. Requests and bugs are tracked on GitHub.",
     })}
     ${tiles([
-      { k: "Sent", v: recent.length, f: "your recent submissions", icon: "message" },
+      { k: "Sent", v: recent.length, f: "recent", icon: "message" },
       { k: "Open", v: countOf("Open"), icon: "inbox" },
       { k: "In progress", v: countOf("In progress"), tone: "26", icon: "activity" },
       { k: "Completed", v: countOf("Completed"), tone: "18", icon: "check" },

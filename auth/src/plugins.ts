@@ -180,7 +180,7 @@ async function pluginsPage(m: { username: string; admin: boolean }): Promise<str
 <p class="hint" style="margin-top:.6rem">Ask your Claude to add a lift to something you built: it builds the shaft and iron doors, then registers it with its <code>lift</code> tool.</p>`
       : `<p class="hint">No lifts yet. Ask your Claude to build one: it builds the shaft and doors, then registers it with its <code>lift</code> tool.</p>`));
   }
-  const body = CSS + pageHead({ eyebrow: "Server", title: "Plugins", sub: "What each server runs, how to use it in game, and what Claude can build with it. Your Claude sees the same list through its plugins tool." })
+  const body = CSS + pageHead({ eyebrow: "Server", title: "Plugins", sub: "What each server runs and how to use it in game." })
     + tiles([{ k: "Plugins running", v: running }, { k: "Lifts", v: lifts?.length ?? 0 }])
     + parts.join("");
   return shell({ title: "Plugins", active: "plugins", username: m.username, admin: m.admin, body, wide: true });

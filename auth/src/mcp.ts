@@ -1253,10 +1253,10 @@ export function mountMcp(app: Hono): void {
         sub: `Connect an AI assistant like <b>Claude</b> or <b>ChatGPT</b> and ask for things like <i>"an underground cart line from the village to the castle"</i>. It plans it, shows you a preview, builds it, checks it, and can undo it. It acts as <b>you</b>: same worlds, same rights, on both servers.`,
       })}
       ${tiles([
-        { k: "Connected apps", v: conns.length, f: conns.length ? esc(conns[0].name) : "none yet", tone: conns.length ? "18" : undefined, icon: "link" },
-        { k: "Tokens", v: rows.length, f: "for Claude Code and other tools", icon: "key" },
-        { k: "Builds by AI", v: jobs, f: "for you, all time", tone: "26", icon: "pickaxe" },
-        { k: "Console commands", v: owner ? "On" : "Owner only", sm: true, f: owner ? "you're the server owner" : "raw commands stay with the owner", tone: "acc", icon: "terminal" },
+        { k: "Connected apps", v: conns.length, f: conns.length ? esc(conns[0].name) : "", tone: conns.length ? "18" : undefined, icon: "link" },
+        { k: "Tokens", v: rows.length, f: "personal access tokens", icon: "key" },
+        { k: "Builds by AI", v: jobs, f: "all time", tone: "26", icon: "pickaxe" },
+        { k: "Console commands", v: owner ? "On" : "Owner only", sm: true, f: owner ? "server owner" : "", tone: "acc", icon: "terminal" },
       ])}
       <div class="cols">
       <div>
