@@ -117,7 +117,7 @@ function peopleView(
     // Live spot if they're online, otherwise their last-known one.
     const srv = r.live?.server ?? r.loc?.server;
     if (!srv || (isMe && r.live) || !on.has(srv)) return "";
-    const label = r.live ? "Go to them" : isMe ? "Back to my last spot" : "Go to last spot";
+    const label = r.live ? `Teleport to ${r.u.username}'s current location` : isMe ? "Back to your last location" : `Teleport to ${r.u.username}'s last known location`;
     const where = r.live ? `in ${r.live.world}` : `${r.loc!.world} (${r.loc!.x}, ${r.loc!.y}, ${r.loc!.z})`;
     return `<form method="post" action="/worlds/goto-player" style="margin:0"><input type="hidden" name="target" value="${esc(r.u.username)}"/><input type="hidden" name="server" value="${srv}"/><button class="btn-ghost ppl-go" title="${esc(label + ": " + where)}">${r.live ? "Join" : "Go"} →</button></form>`;
   };
@@ -316,9 +316,9 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
   const hopButton = (w: World) => {
     if (here && here !== w.server) {
       // In the other edition right now: Hop still works (it queues), but say how.
-      return `<form method="post" action="/worlds/${w.id}/hop" style="margin:0" title="You're on ${serverLabel(here)}. This is a ${serverLabel(w.server)} world: hop queues it, then open Play ${serverLabel(w.server)}."><button class="btn-ghost" style="opacity:.6">Hop in (${serverLabel(w.server)}) →</button></form>`;
+      return `<form method="post" action="/worlds/${w.id}/hop" style="margin:0" title="Go to ${esc(w.name)}'s spawn point. You're on ${serverLabel(here)}: this queues the trip, then open Play ${serverLabel(w.server)}."><button class="btn-ghost" style="opacity:.6">Hop in (${serverLabel(w.server)}) →</button></form>`;
     }
-    return `<form method="post" action="/worlds/${w.id}/hop" style="margin:0"><button class="btn-ghost">Hop in →</button></form>`;
+    return `<form method="post" action="/worlds/${w.id}/hop" style="margin:0" title="Go to ${esc(w.name)}'s spawn point"><button class="btn-ghost">Hop in →</button></form>`;
   };
   const cardLinks = (w: World) =>
     `<span class="row" style="margin:0;gap:.4rem">
@@ -351,7 +351,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     const right = isSelf
       ? '<span class="hint">that\'s you</span>'
       : joinable
-        ? `<form method="post" action="/worlds/hop-to" style="margin:0"><input type="hidden" name="mv" value="${esc(p.world)}"/><input type="hidden" name="server" value="${p.server}"/><button class="btn-ghost">Join${here && here !== p.server ? ` (${serverLabel(p.server)})` : ""} →</button></form>`
+        ? `<form method="post" action="/worlds/goto-player" style="margin:0" title="Teleport to ${esc(p.name)}'s current location"><input type="hidden" name="target" value="${esc(p.name)}"/><input type="hidden" name="server" value="${p.server}"/><button class="btn-ghost">Join${here && here !== p.server ? ` (${serverLabel(p.server)})` : ""} →</button></form>`
         : '<span class="hint">no access</span>';
     return `<div class="row" style="justify-content:space-between;margin:.3rem 0"><span><span class="dot on"></span><b>${esc(p.name)}</b> ${edBadge(p.server)} <span class="hint">in ${esc(p.world)}</span></span>${right}</div>`;
   };

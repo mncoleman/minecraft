@@ -493,7 +493,7 @@ const TOOLS = [
   },
   {
     name: "hop",
-    description: "Teleport the player into a world (to_world), or to the world another online player is in (to_player). If the player isn't in the game yet it queues and drops them there when they join.",
+    description: "Teleport the player to a world's spawn point (to_world), or to another online player's current location (to_player). If the player isn't in the game yet it queues the world and they land there when they join.",
     inputSchema: { type: "object", properties: { to_world: { type: "string" }, to_player: { type: "string" }, server: serverProp } },
   },
   {
@@ -868,7 +868,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
           if (!canSeePlayer(u, String(a.to_player))) return fail(`${a.to_player} isn't online.`);
           const p = (await getPresence()).find((x) => x.name.toLowerCase() === String(a.to_player).toLowerCase());
           if (!p) return fail(`${a.to_player} isn't online.`);
-          const r = await asPlayer(u, "/worlds/hop-to", { mv: p.world, server: p.server });
+          const r = await asPlayer(u, "/worlds/goto-player", { target: p.name, server: p.server });
           return r.ok ? ok(r.message) : fail(r.message);
         }
         const to = String(a?.to_world ?? "");
