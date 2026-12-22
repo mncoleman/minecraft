@@ -28,11 +28,21 @@
     "#mcv button.off{background:#6b2f2f}#mcv button.ghost{background:rgba(255,255,255,.12)}" +
     "#mcv .who{margin-top:4px;opacity:.9}#mcv .who div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
     "#mcv .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#666}" +
-    "#mcv .dot.near{background:#5c5}#mcv .dot.far{background:#cc5}#mcv .hint{opacity:.7;font-size:11px}";
+    "#mcv .dot.near{background:#5c5}#mcv .dot.far{background:#cc5}#mcv .hint{opacity:.7;font-size:11px}" +
+    "#mcv .dot.talk{box-shadow:0 0 0 2px #7f7}#mcv-mic{margin-top:6px;display:none}#mcv-mic.on{display:block}" +
+    "#mcv-lvl{height:5px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;margin:3px 0}" +
+    "#mcv-lvl i{display:block;height:100%;width:0;background:#5c5;transition:width .08s}" +
+    "#mcv-dev{font:inherit;width:100%;color:#eee;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);border-radius:4px}" +
+    "#mcv .warn{color:#fc6}";
   document.head.appendChild(css);
   var box = document.createElement("div");
   box.id = "mcv";
-  box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">voice chat</span>';
+  var main = document.createElement("div");
+  var micBox = document.createElement("div");
+  micBox.id = "mcv-mic";
+  micBox.innerHTML = '<div class="hint" id="mcv-mic-l">Your mic</div><div id="mcv-lvl"><i></i></div><select id="mcv-dev" title="Microphone"></select>';
+  box.appendChild(main); box.appendChild(micBox);
+  main.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">voice chat</span>';
   function mount() { if (!box.isConnected) document.body.appendChild(box); }
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
   // Clicks on the panel must not reach the game (it grabs the pointer on click).
@@ -42,8 +52,9 @@
 
   function render() {
     if (!joined) {
-      box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">voice chat</span>';
-      box.querySelector("#mcv-join").onclick = join;
+      main.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">voice chat</span>';
+      main.querySelector("#mcv-join").onclick = join;
+      micBox.className = "";
       return;
     }
     var others = roster.filter(function (r) { return !me || r.id !== me.id; });
@@ -52,17 +63,18 @@
       var p = pos[r.name.toLowerCase()], d = dist(mine, p);
       var cls = mode === "all" ? "near" : d == null ? "" : d <= NEAR * 2 ? "near" : d < FAR ? "far" : "";
       var where = d == null ? (p ? "other world" : "not in game") : Math.round(d) + " blocks";
-      return '<div><span class="dot ' + cls + '"></span>' + esc(r.name) + (r.muted ? " (muted)" : "") + ' <span class="hint">' + where + "</span></div>";
+      return '<div data-peer="' + esc(r.id) + '"><span class="dot ' + cls + '"></span>' + esc(r.name) + (r.muted ? " (muted)" : "") + ' <span class="hint">' + where + "</span></div>";
     }).join("");
-    box.innerHTML =
+    micBox.className = "on";
+    main.innerHTML =
       '<button id="mcv-mute" class="' + (muted ? "off" : "") + '">' + (muted ? "Unmute" : "Mute") + "</button>" +
       '<button id="mcv-mode" class="ghost" title="Switch between hearing everyone and only nearby players">' + (mode === "all" ? "Everyone" : "Nearby") + "</button>" +
       '<button id="mcv-leave" class="ghost">Leave</button>' +
       '<div class="hint">' + (mode === "all" ? "Hearing everyone in voice" : "Hearing players within " + FAR + " blocks") + "</div>" +
       '<div class="who">' + (rows || '<span class="hint">Nobody else in voice yet</span>') + "</div>";
-    box.querySelector("#mcv-mute").onclick = toggleMute;
-    box.querySelector("#mcv-leave").onclick = leave;
-    box.querySelector("#mcv-mode").onclick = toggleMode;
+    main.querySelector("#mcv-mute").onclick = toggleMute;
+    main.querySelector("#mcv-leave").onclick = leave;
+    main.querySelector("#mcv-mode").onclick = toggleMode;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -92,12 +104,15 @@
 
   function join() {
     if (joined) return;
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    var saved = null; try { saved = localStorage.getItem("mcVoiceMic"); } catch (x) {}
+    navigator.mediaDevices.getUserMedia({ audio: micOpts(saved ? { ideal: saved } : null) })
       .then(function (stream) {
         mic = stream;
         actx = actx || new (window.AudioContext || window.webkitAudioContext)();
         actx.resume();
         joined = true;
+        hookMeter();
+        listMics();
         connect();
         render();
       })
@@ -111,8 +126,8 @@
         else if (n === "NotFoundError") why = "No microphone found.";
         else if (n === "NotReadableError") why = "The microphone is in use by another app.";
         else why = "Couldn't start the microphone (" + (n || err) + ").";
-        box.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">' + esc(why) + "</span>";
-        box.querySelector("#mcv-join").onclick = join;
+        main.innerHTML = '<button id="mcv-join">Join voice</button><span class="hint">' + esc(why) + "</span>";
+        main.querySelector("#mcv-join").onclick = join;
       });
   }
 
@@ -159,6 +174,7 @@
       // element is also playing it: keep a muted one attached.
       c.audio = new Audio(); c.audio.muted = true; c.audio.srcObject = stream; c.audio.play().catch(function () {});
       var src = actx.createMediaStreamSource(stream);
+      c.an = actx.createAnalyser(); c.an.fftSize = 512; src.connect(c.an);
       c.gain = actx.createGain();
       c.gain.gain.value = volumeFor(c.name);
       src.connect(c.gain); c.gain.connect(actx.destination);
@@ -194,6 +210,66 @@
     if (c.gain) try { c.gain.disconnect(); } catch (x) {}
     if (c.audio) c.audio.srcObject = null;
     delete conns[id];
+  }
+
+  // ── microphone: picker, level meter, speaking rings ───────────────────────
+  function micOpts(deviceId) {
+    var o = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (deviceId) o.deviceId = deviceId;
+    return o;
+  }
+  var micAn = null, meterTimer = null, loudSince = 0, joinedAt = 0;
+  function hookMeter() {
+    micAn = actx.createAnalyser(); micAn.fftSize = 512;
+    actx.createMediaStreamSource(mic).connect(micAn);
+    joinedAt = Date.now(); loudSince = 0;
+    if (!meterTimer) meterTimer = setInterval(meter, 100);
+  }
+  var buf = new Float32Array(512);
+  function level(an) {
+    an.getFloatTimeDomainData(buf);
+    var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    return Math.sqrt(sum / buf.length);
+  }
+  function meter() {
+    if (!joined || !micAn) { clearInterval(meterTimer); meterTimer = null; return; }
+    var l = muted ? 0 : level(micAn);
+    if (l > 0.01) loudSince = Date.now();
+    var bar = micBox.querySelector("#mcv-lvl i");
+    if (bar) bar.style.width = Math.min(100, l * 500) + "%";
+    var lab = micBox.querySelector("#mcv-mic-l");
+    var silent = !muted && !loudSince && Date.now() - joinedAt > 6000;
+    if (lab) { lab.className = silent ? "hint warn" : "hint"; lab.textContent = silent ? "No sound from this mic. Try another one:" : "Your mic"; }
+    Object.keys(conns).forEach(function (id) {
+      var c = conns[id], el = main.querySelector('[data-peer="' + id + '"] .dot');
+      if (c.an && el) el.classList.toggle("talk", level(c.an) > 0.01);
+    });
+  }
+  function listMics() {
+    navigator.mediaDevices.enumerateDevices().then(function (ds) {
+      var cur = mic && mic.getAudioTracks()[0] && mic.getAudioTracks()[0].getSettings().deviceId;
+      var sel = micBox.querySelector("#mcv-dev");
+      sel.innerHTML = ds.filter(function (d) { return d.kind === "audioinput"; }).map(function (d, i) {
+        return '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === cur ? " selected" : "") + ">" + esc(d.label || "Microphone " + (i + 1)) + "</option>";
+      }).join("");
+      sel.onchange = function () { useMic(sel.value); };
+    });
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+    navigator.mediaDevices.addEventListener("devicechange", function () { if (joined) listMics(); });
+  function useMic(deviceId) {
+    navigator.mediaDevices.getUserMedia({ audio: micOpts({ exact: deviceId }) }).then(function (s) {
+      var t = s.getAudioTracks()[0];
+      t.enabled = !muted;
+      Object.keys(conns).forEach(function (id) {
+        conns[id].pc.getSenders().forEach(function (sn) { if (!sn.track || sn.track.kind === "audio") sn.replaceTrack(t); });
+      });
+      if (mic) mic.getTracks().forEach(function (x) { x.stop(); });
+      mic = s;
+      try { localStorage.setItem("mcVoiceMic", deviceId); } catch (x) {}
+      hookMeter();
+      listMics();
+    }).catch(function () { listMics(); });
   }
 
   function toggleMute() {
