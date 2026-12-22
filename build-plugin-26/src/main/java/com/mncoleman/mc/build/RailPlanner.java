@@ -39,7 +39,7 @@ public final class RailPlanner {
         public String style = "auto";                   // auto | surface | tunnel | elevated
         public int depth = 12;                          // tunnel: blocks below the (smoothed) surface
         public Integer level = null;                    // tunnel: fixed track y instead of following terrain
-        public int grade = 3;                           // blocks per 1-block level change (2..8)
+        public int grade = 1;                           // blocks per 1-block level change (1..8); 1 = straight 45-degree ramps on powered rails
         public int width = 3;                           // tunnel width: 1 or 3
         public int clearance = 4;                       // elevated: track height above ground
         public BlockSpec lining, light, bed;
@@ -194,6 +194,9 @@ public final class RailPlanner {
             }
             target[i] = Math.max("tunnel".equals(p.style) ? p.tunnelLo() : p.lo(), Math.min(p.hi(), target[i]));
         }
+        // Hold a level and change it only for a real rise or drop: no up-and-down over every bump.
+        // Each change then becomes one straight ramp instead of a wobble.
+        if (!"surface".equals(p.style) && !("tunnel".equals(p.style) && p.level != null)) target = levelize(target, 3, 12);
         // Pins: each given point. Ends default to the surface (stations), waypoints float unless y given.
         Map<Integer, Integer> pins = new TreeMap<>();
         for (int k = 0; k < p.points.size(); k++) {
@@ -205,7 +208,7 @@ public final class RailPlanner {
         }
 
         // 3. Height profile obeying ramp rules.
-        int[] ys = profile(n, straight, target, pins, Math.max(2, Math.min(8, p.grade)));
+        int[] ys = profile(n, straight, target, pins, Math.max(1, Math.min(8, p.grade)));
 
         // 4. Geometry → blocks.
         Plan plan = new Plan("r" + SEQ.incrementAndGet(), p.world);
@@ -225,6 +228,24 @@ public final class RailPlanner {
     static int dirOf(List<int[]> path) {
         int n = path.size();
         return n < 2 ? -1 : dirBetween(path.get(n - 2)[0], path.get(n - 2)[1], path.get(n - 1)[0], path.get(n - 1)[1]);
+    }
+
+    /**
+     * Piecewise-level version of a target line: keep the current level until the
+     * line `win` blocks ahead averages at least `thr` blocks away, then jump to it.
+     * With grade 1 the profile climbs each jump as one continuous 45-degree ramp.
+     */
+    static double[] levelize(double[] t, int thr, int win) {
+        int n = t.length; double[] out = new double[n];
+        double level = Math.round(t[0]);
+        for (int i = 0; i < n; i++) {
+            double s = 0; int c = 0;
+            for (int j = i; j < Math.min(n, i + win); j++) { s += t[j]; c++; }
+            double avg = s / c;
+            if (Math.abs(avg - level) >= thr) level = Math.round(avg);
+            out[i] = level;
+        }
+        return out;
     }
 
     static int[] smoothGround(int[] g, int r) {

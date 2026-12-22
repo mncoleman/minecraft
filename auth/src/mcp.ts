@@ -312,8 +312,8 @@ const TOOLS = [
     description: [
       "Plan a complete minecart line — route, heights, tunnels, bridges, power and stations — WITHOUT building it. Returns a preview (length, ride time, height profile, how much is tunnel/bridge, hazards it will seal, blocks to change) and a plan_id. Show the player the preview, then call build_rail.",
       "points: [from, ...waypoints, to]. Each point is a saved place name (e.g. 'Village', see list_places), 'me' (the player's current spot), [x,z] (ground level) or [x,y,z] (exact track height). Ends become stations on the surface unless you give a y. Waypoints steer the route and can force a height (e.g. [x,30,z] to dive to y=30).",
-      "style: 'auto' (default — follows a smoothed ground line, tunnelling through bumps and bridging dips), 'surface' (hugs the ground), 'tunnel' (runs `depth` blocks under the surface, or at a fixed `level` y), 'elevated' (on supports `clearance` blocks up).",
-      "Rules it enforces: ramps only on straight track, at most 1 block of height per `grade` blocks (default 3), flat stations, boost rails on every ramp and every ~24 blocks on flats (redstone blocks underneath), tunnels 3 wide x 3 tall with glowstone every 8 blocks, water/lava/sand/gravel and cave openings sealed with the lining, bridge supports every 6 blocks.",
+      "style: 'auto' (default — holds a level along the smoothed ground, tunnelling through bumps and bridging dips, and changes level only for a real rise or drop), 'surface' (hugs the ground), 'tunnel' (runs `depth` blocks under the surface, or at a fixed `level` y), 'elevated' (on supports `clearance` blocks up).",
+      "Rules it enforces: ramps only on straight track, track holds a level and climbs or drops in one straight ramp (default grade 1: a steady 45° incline of powered rails, no up-and-down over every bump; `grade` N spaces the steps 1 per N blocks), flat stations, boost rails on every ramp and every ~24 blocks on flats (redstone blocks underneath), tunnels 3 wide x 3 tall with glowstone every 8 blocks, water/lava/sand/gravel and cave openings sealed with the lining, bridge supports every 6 blocks.",
       "Stations: a stop block with a button on top; arriving carts brake, press the button to launch. shuttle:true makes carts bounce between the ends forever instead.",
     ].join("\n"),
     inputSchema: {
@@ -325,7 +325,7 @@ const TOOLS = [
         style: { type: "string", enum: ["auto", "surface", "tunnel", "elevated"] },
         depth: { type: "integer", description: "tunnel: blocks below the surface (default 12)" },
         level: { type: "integer", description: "tunnel: run level at this y instead of following the terrain" },
-        grade: { type: "integer", description: "blocks of track per 1 block of height change, 2-8 (default 3; 2 is steepest)" },
+        grade: { type: "integer", description: "blocks of track per 1 block of height change, 1-8 (default 1: straight 45° ramps on powered rails; higher = gentler but steps up and down)" },
         width: { type: "integer", enum: [1, 3], description: "tunnel width (default 3)" },
         clearance: { type: "integer", description: "elevated: height above ground (default 4)" },
         lining: { type: "string", description: "wall/seal block (default stonebrick on 1.8, stone_bricks on 26)" },

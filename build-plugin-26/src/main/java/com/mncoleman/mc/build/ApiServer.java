@@ -431,7 +431,7 @@ public final class ApiServer {
         if (b.has("style")) { p.style = b.get("style").getAsString(); if (!p.style.matches("auto|surface|tunnel|elevated")) throw new IllegalArgumentException("style: auto | surface | tunnel | elevated"); }
         if (b.has("depth")) p.depth = Math.max(3, Math.min(60, b.get("depth").getAsInt()));
         if (b.has("level") && !b.get("level").isJsonNull()) p.level = b.get("level").getAsInt(); // clamped to the world below
-        if (b.has("grade")) p.grade = Math.max(2, Math.min(8, b.get("grade").getAsInt()));
+        if (b.has("grade")) p.grade = Math.max(1, Math.min(8, b.get("grade").getAsInt()));
         if (b.has("width")) p.width = b.get("width").getAsInt() >= 3 ? 3 : 1;
         if (b.has("clearance")) p.clearance = Math.max(2, Math.min(40, b.get("clearance").getAsInt()));
         if (b.has("band")) p.band = Math.max(4, Math.min(64, b.get("band").getAsInt()));
