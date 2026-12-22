@@ -134,7 +134,7 @@ function peopleView(
     const status = r.live
       ? `<div class="ppl-st"><span class="dot on"></span><b style="color:var(--text)">Online</b></div><div class="ppl-sub">${edBadge(r.live.server)} ${esc(worldLabel(r.live.world, r.live.server))}</div>`
       : seenAt
-        ? `<div class="ppl-st">Seen ${agoText(seenAt)}</div>${r.loc ? `<div class="ppl-sub" title="${esc(`${worldLabel(r.loc.world, r.loc.server)} (${r.loc.x}, ${r.loc.y}, ${r.loc.z})`)}">${edBadge(r.loc.server)} ${esc(r.loc.world)}</div>` : ""}`
+        ? `<div class="ppl-st">Seen ${agoText(seenAt)}</div>${r.loc ? `<div class="ppl-sub" title="${esc(`${worldLabel(r.loc.world, r.loc.server)} (${r.loc.x}, ${r.loc.y}, ${r.loc.z})`)}">${edBadge(r.loc.server)} ${esc(worldLabel(r.loc.world, r.loc.server))}</div>` : ""}`
         : `<div class="ppl-st hint">Hasn't played yet</div>`;
     const worlds = r.worlds.length
       ? `<div class="ppl-chips">${r.worlds.map((w) => `<a class="pill" href="/worlds/${w.id}/console" title="${esc(w.mv_world_name)}">${esc(w.name)}</a>`).join("")}</div><button type="button" class="ppl-more" hidden>+more</button>`
