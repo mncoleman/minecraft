@@ -647,14 +647,14 @@ async function resolvePoints(u: User, srv: ServerId, mv: string, raw: unknown[],
         if (!mePos) {
           const st = await player(u.username);
           if (!st.online) throw new Error(`You're not in the game on the ${serverLabel(srv)} server, so 'me' has no position. Use a place name or coordinates.`);
-          if (st.world !== mv) throw new Error(`You're in '${st.world}', not '${mv}'.`);
+          if (st.world !== mv) throw new Error(`You're in '${worldLabel(st.world, srv)}', not '${worldLabel(mv, srv)}'.`);
           mePos = [st.block_x, st.block_z];
         }
         points.push(mePos);
         continue;
       }
       const hit = places.find((p) => p.name.toLowerCase() === name) || places.find((p) => p.name.toLowerCase().includes(name));
-      if (!hit) throw new Error(`No saved place called '${pt}' in ${mv}. Saved here: ${places.map((p) => p.name).join(", ") || "none"}. Use save_place or coordinates.`);
+      if (!hit) throw new Error(`No saved place called '${pt}' in ${worldLabel(mv, srv)}. Saved here: ${places.map((p) => p.name).join(", ") || "none"}. Use save_place or coordinates.`);
       points.push([hit.x, hit.z]); // ground level at that spot
       continue;
     }
@@ -667,7 +667,7 @@ async function resolvePoints(u: User, srv: ServerId, mv: string, raw: unknown[],
   }
   return points;
 }
-const noRights = (mv: string, srv: ServerId, u: User) => `You don't have build rights in '${mv}' on the ${serverLabel(srv)} server. You can build in: ${buildableWorlds(u, srv).join(", ")}.`;
+const noRights = (mv: string, srv: ServerId, u: User) => `You don't have build rights in '${worldLabel(mv, srv)}' on the ${serverLabel(srv)} server. You can build in: ${buildableWorlds(u, srv).join(", ")}.`;
 
 async function callTool(caller: Caller, name: string, a: any): Promise<ToolResult> {
   const u = caller.user;
@@ -714,7 +714,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (!name) return fail("Name required.");
         const [x, y, z] = v3(a, "pos");
         saveLocation(u.id, srv, name, mv, x, y, z);
-        return ok(`Saved '${name}' at ${x} ${y} ${z} in ${mv} (${serverLabel(srv)}).`);
+        return ok(`Saved '${name}' at ${x} ${y} ${z} in ${worldLabel(mv, srv)} (${serverLabel(srv)}).`);
       }
       case "scan": {
         const mv = worldArg(a);
@@ -729,7 +729,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       case "build": {
         const mv = worldArg(a);
         const srv = await resolveServer(u, a, mv);
-        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server. You can build in: ${buildableWorlds(u, srv).join(", ")}.`);
+        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${worldLabel(mv, srv)}' on the ${serverLabel(srv)} server. You can build in: ${buildableWorlds(u, srv).join(", ")}.`);
         if (!Array.isArray(a?.ops) || !a.ops.length) return fail("'ops' must be a non-empty array.");
         if (a.ops.length > 2000) return fail("Max 2000 ops per build call; use 'blocks' blueprints or split into stages.");
         const label = String(a?.label ?? "").slice(0, 120);
@@ -764,7 +764,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       case "plan_rail": {
         const mv = worldArg(a);
         const srv = await resolveServer(u, a, mv);
-        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server. You can build in: ${buildableWorlds(u, srv).join(", ")}.`);
+        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${worldLabel(mv, srv)}' on the ${serverLabel(srv)} server. You can build in: ${buildableWorlds(u, srv).join(", ")}.`);
         if (!Array.isArray(a?.points) || a.points.length < 2 || a.points.length > 12) return fail("points: 2-12 entries [from, ...waypoints, to].");
         const points = await resolvePoints(u, srv, mv, a.points, (n) => plugin("/player", { name: n }, 30000, srv));
         const body: Record<string, unknown> = { world: mv, points };
@@ -892,7 +892,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (typeof a?.text !== "string") {
           if (!isLobby(w.mv_world_name) && !u.is_admin && !canBuild(u, w.mv_world_name, w.server)) return fail("No access to that world.");
           const n = getNote(w.id);
-          return ok({ world: w.mv_world_name, notes: n?.body || "", updated_at: n?.updated_at });
+          return ok({ world: w.name, world_id: w.mv_world_name, notes: n?.body || "", updated_at: n?.updated_at });
         }
         const r = await asPlayer(u, `/worlds/${w.id}/notes`, { body: a.text });
         return r.ok ? ok(r.message) : fail(r.message);
@@ -902,7 +902,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const w = worldOf(mv, await resolveServer(u, a, mv));
         const want = String(a?.name ?? "").trim().toLowerCase();
         const hit = listSavedLocations(u.id, w.server, w.mv_world_name).find((p) => p.name.toLowerCase() === want);
-        if (!hit) return fail(`No saved place '${a?.name}' in ${w.mv_world_name}.`);
+        if (!hit) return fail(`No saved place '${a?.name}' in ${w.name}.`);
         if (a?.delete) {
           const r = await asPlayer(u, `/worlds/${w.id}/saveloc/${hit.id}/delete`, {});
           return r.ok ? ok(`Deleted '${hit.name}'.`) : fail(r.message);
@@ -925,7 +925,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       case "container": {
         const mv = worldArg(a);
         const srv = await resolveServer(u, a, mv);
-        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server.`);
+        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${worldLabel(mv, srv)}' on the ${serverLabel(srv)} server.`);
         const mode = String(a?.mode ?? "read");
         return ok(await plugin("/container", { world: mv, pos: v3(a, "pos"), mode, items: Array.isArray(a?.items) ? a.items : undefined }, 30000, srv));
       }
@@ -966,12 +966,12 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         }
         if (action === "remove") {
           if (!cur) return fail(`No lift '${id}'.`);
-          if (!canBuild(u, cur.world, "26")) return fail(`You don't have build rights in '${cur.world}'.`);
+          if (!canBuild(u, cur.world, "26")) return fail(`You don't have build rights in '${worldLabel(cur.world, "26")}'.`);
           return ok(stripColor(await rcon(`lift remove ${id}`, 5000, "26")).trim());
         }
         if (action !== "create") return fail("action: list | call | create | remove");
         const mv = worldArg(a);
-        if (!canBuild(u, mv, "26") || !knownWorld(mv, "26")) return fail(`You don't have build rights in '${mv}' on the 26 server.`);
+        if (!canBuild(u, mv, "26") || !knownWorld(mv, "26")) return fail(`You don't have build rights in '${worldLabel(mv, "26")}' on the 26 server.`);
         if (cur && cur.world !== mv) return fail(`'${id}' already exists in another world.`);
         const from = v3(a, "car_from"), to = v3(a, "car_to");
         if (!Array.isArray(a?.stops) || a.stops.length < 2 || a.stops.length > 32) return fail("stops: 2 to 32 of {y, name, shaft_door, keep_door}.");
@@ -1006,7 +1006,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const mv = worldArg(a);
         const srv = await resolveServer(u, a, mv);
         if (!SERVERS[srv].modern) return fail("Sign text can only be written on the 26 server.");
-        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${mv}' on the ${serverLabel(srv)} server.`);
+        if (!canBuild(u, mv, srv)) return fail(`You don't have build rights in '${worldLabel(mv, srv)}' on the ${serverLabel(srv)} server.`);
         const [x, y, z] = v3(a, "pos");
         const DYES = new Set(["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"]);
         const color = String(a?.color ?? "black").toLowerCase();
@@ -1030,10 +1030,10 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (!forced) await run(`forceload add ${x} ${z}`);
         try {
           const test = stripColor(await rcon(`execute in ${dim} if block ${at} #minecraft:all_signs`, 10000, srv)).trim();
-          if (!/passed/i.test(test)) return fail(`There's no sign at ${at} in '${mv}' (${test || "test failed"}). Place one with \`build\` first.`);
+          if (!/passed/i.test(test)) return fail(`There's no sign at ${at} in '${worldLabel(mv, srv)}' (${test || "test failed"}). Place one with \`build\` first.`);
           const out = await run(`data merge block ${at} {${parts.join(",")}}`);
           if (!/^Modified block data/i.test(out)) return fail(out || "Couldn't write the sign.");
-          return ok(`Wrote the sign at ${at} in '${mv}' (chunk ${cx},${cz}).`);
+          return ok(`Wrote the sign at ${at} in '${worldLabel(mv, srv)}' (chunk ${cx},${cz}).`);
         } finally {
           if (!forced) await run(`forceload remove ${x} ${z}`);
         }

@@ -122,7 +122,7 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
       const shared = sharesForWorld(w.id).length;
       return `<div class="world">
         <div class="row" style="justify-content:space-between;margin:0;gap:.5rem">
-          <span>${edBadge(w.server)} <b>${esc(w.name)}</b> <code>${esc(w.mv_world_name)}</code> <span class="hint">owner: ${esc(o?.username || "?")} · ${shared} shared</span></span>
+          <span>${edBadge(w.server)} <b title="ID ${esc(w.mv_world_name)}">${esc(w.name)}</b> <span class="hint">owner: ${esc(o?.username || "?")} · ${shared} shared</span></span>
           <span class="row" style="margin:0;gap:.4rem">
             ${opts && w.mv_world_name !== "world"
               ? `<form method="post" action="/worlds/${w.id}/reassign" class="row" style="margin:0" onsubmit="return confirm('Reassign ${jsq(w.name)} to the selected user? The current owner becomes a shared build member, and you can then delete them if needed.')">

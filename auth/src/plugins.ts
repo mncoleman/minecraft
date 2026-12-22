@@ -5,6 +5,7 @@
 // The MCP `plugins` tool returns the same data, so every player's Claude knows
 // what is available to build with.
 
+import { worldLabel } from "./worlds.ts";
 import type { Hono, Context } from "hono";
 import { currentSession } from "./session.ts";
 import { shell, esc, pageHead, panel, tiles } from "./layout.ts";
@@ -174,7 +175,7 @@ async function pluginsPage(m: { username: string; admin: boolean }): Promise<str
     if (quiet.length) parts.push(panel("Admin tools and behind the scenes", `<div class="pl-chips">${quiet.join("")}</div><p class="hint" style="margin-top:.5rem">Hover a name for what it does.</p>`));
   }
   if (lifts) {
-    const rows = lifts.map((l) => `<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.world)}</td><td>${l.stops.length}</td><td>${esc(l.at)}${l.moving ? " (moving)" : ""}</td></tr>`).join("");
+    const rows = lifts.map((l) => `<tr><td><b>${esc(l.name)}</b></td><td>${esc(worldLabel(l.world, "26"))}</td><td>${l.stops.length}</td><td>${esc(l.at)}${l.moving ? " (moving)" : ""}</td></tr>`).join("");
     parts.splice(1, 0, panel("Lifts", rows
       ? `<table><thead><tr><th>Lift</th><th>World</th><th>Stops</th><th>Car is at</th></tr></thead><tbody>${rows}</tbody></table>
 <p class="hint" style="margin-top:.6rem">Ask your Claude to add a lift to something you built: it builds the shaft and iron doors, then registers it with its <code>lift</code> tool.</p>`

@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import { currentSession } from "./session.ts";
 import { getPresence } from "./presence.ts";
 import { enabledServers, serverLabel, multiServer, WORLD_EXPLAINER, type ServerId } from "./servers.ts";
-import { listAllWorlds, listWorldsOwnedBy, isLobby, getLocation } from "./worlds.ts";
+import { listAllWorlds, listWorldsOwnedBy, isLobby, getLocation, worldLabel } from "./worlds.ts";
 import { db } from "./db.ts";
 import { visibleOnlineUsernames } from "./friends.ts";
 import { config } from "./config.ts";
@@ -217,7 +217,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
   const qa = (href: string, ic: string, label: string) => `<a class="pill" href="${href}">${icon(ic)} ${label}</a>`;
   const startRow = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:0 0 1rem">
     <div class="card"><div class="hint">Continue where you left off</div>${last
-      ? `<div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${esc(last.world)} <span class="hint" style="font-weight:400">${Math.round(last.x)}, ${Math.round(last.y)}, ${Math.round(last.z)}</span></div>
+      ? `<div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${esc(worldLabel(last.world, last.server as any))} <span class="hint" style="font-weight:400">${Math.round(last.x)}, ${Math.round(last.y)}, ${Math.round(last.z)}</span></div>
          <a href="/map/${esc(last.server)}/${encodeURIComponent(last.world)}">Open on the map →</a> · <a href="/worlds">Worlds</a>`
       : `<div style="margin:.3rem 0">Nothing yet. Hit Play and your last spot shows up here.</div>`}</div>
     <div class="card"><div class="hint">Your feedback</div><div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${replies ? `${replies} new repl${replies === 1 ? "y" : "ies"}` : "No new replies"}</div>

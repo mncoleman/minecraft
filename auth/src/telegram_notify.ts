@@ -9,6 +9,7 @@
 // other chat is ignored. State (the on/off toggle + the getUpdates offset)
 // lives in the settings kv table so it survives redeploys.
 
+import { worldLabel } from "./worlds.ts";
 import { db, getSetting, setSetting } from "./db.ts";
 import { getPresence, type OnlinePlayer } from "./presence.ts";
 
@@ -86,7 +87,7 @@ export const tgEsc = esc;
 function onlineList(players: OnlinePlayer[]): string {
   if (!players.length) return "No one is online right now.";
   return `Online now (${players.length}):\n` +
-    players.map((p) => `• <b>${esc(p.name)}</b> [${p.server === "26" ? "26" : "1.8"}]${p.world ? ` — ${esc(p.world)}` : ""}`).join("\n");
+    players.map((p) => `• <b>${esc(p.name)}</b> [${p.server === "26" ? "26" : "1.8"}]${p.world ? ` — ${esc(worldLabel(p.world, p.server))}` : ""}`).join("\n");
 }
 
 async function statusText(): Promise<string> {
@@ -180,7 +181,7 @@ async function pollPresence(): Promise<void> {
       const joins = players.filter((p) => !prev!.has(key(p)) && !IGNORE.has(p.name.toLowerCase()) && p.name.toLowerCase() !== ownerName);
       for (const p of joins) {
         await send(
-          `<b>${esc(p.name)}</b> joined Minecraft ${p.server === "26" ? "26" : "1.8"}${p.world ? ` (world: ${esc(p.world)})` : ""}\n\n${onlineList(players)}`,
+          `<b>${esc(p.name)}</b> joined Minecraft ${p.server === "26" ? "26" : "1.8"}${p.world ? ` (world: ${esc(worldLabel(p.world, p.server))})` : ""}\n\n${onlineList(players)}`,
         );
       }
     }

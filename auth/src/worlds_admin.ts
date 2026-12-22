@@ -132,9 +132,9 @@ function peopleView(
     const isMe = r.u.id === me.sub;
     const seenAt = Math.max(r.loc?.updated_at ?? 0, r.pl?.at ?? 0);
     const status = r.live
-      ? `<div class="ppl-st"><span class="dot on"></span><b style="color:var(--text)">Online</b></div><div class="ppl-sub">${edBadge(r.live.server)} ${esc(r.live.world)}</div>`
+      ? `<div class="ppl-st"><span class="dot on"></span><b style="color:var(--text)">Online</b></div><div class="ppl-sub">${edBadge(r.live.server)} ${esc(worldLabel(r.live.world, r.live.server))}</div>`
       : seenAt
-        ? `<div class="ppl-st">Seen ${agoText(seenAt)}</div>${r.loc ? `<div class="ppl-sub" title="${esc(`${r.loc.world} (${r.loc.x}, ${r.loc.y}, ${r.loc.z})`)}">${edBadge(r.loc.server)} ${esc(r.loc.world)}</div>` : ""}`
+        ? `<div class="ppl-st">Seen ${agoText(seenAt)}</div>${r.loc ? `<div class="ppl-sub" title="${esc(`${worldLabel(r.loc.world, r.loc.server)} (${r.loc.x}, ${r.loc.y}, ${r.loc.z})`)}">${edBadge(r.loc.server)} ${esc(r.loc.world)}</div>` : ""}`
         : `<div class="ppl-st hint">Hasn't played yet</div>`;
     const worlds = r.worlds.length
       ? `<div class="ppl-chips">${r.worlds.map((w) => `<a class="pill" href="/worlds/${w.id}/console" title="${esc(w.mv_world_name)}">${esc(w.name)}</a>`).join("")}</div><button type="button" class="ppl-more" hidden>+more</button>`
@@ -817,8 +817,8 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
     const live = on && typeof on.x === "number" ? { world: on.world, x: on.x, y: on.y as number, z: on.z as number } : null;
     const loc = live || getLocation(mem.username, w.server);
     const where = on
-      ? (live ? `online · ${esc(live.world)} (${live.x}, ${live.y}, ${live.z})` : "online")
-      : loc ? `last seen · ${esc(loc.world)} (${loc.x}, ${loc.y}, ${loc.z})`
+      ? (live ? `online · ${esc(worldLabel(live.world, w.server))} (${live.x}, ${live.y}, ${live.z})` : "online")
+      : loc ? `last seen · ${esc(worldLabel(loc.world, w.server))} (${loc.x}, ${loc.y}, ${loc.z})`
       : "never seen";
     return `<div class="row" style="justify-content:space-between;margin:0;padding:.35rem 0;border-top:1px solid var(--line);flex-wrap:nowrap">
       <span style="min-width:0"><span class="dot${on ? " on" : ""}"></span><b>${esc(mem.username)}</b><div class="hint" style="font-size:.8rem">${where}</div></span>
@@ -858,7 +858,7 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
         const disp = r.target_user_id ? "→ " + (userById(r.target_user_id)?.username ?? "unknown") : (r.label || "");
         return `
         <div class="row" style="justify-content:space-between;margin:.3rem 0">
-          <span>${disp ? "<b>" + esc(disp) + "</b> " : ""}<span class="hint">${esc(r.world)} (${r.x}, ${r.y}, ${r.z})</span></span>
+          <span>${disp ? "<b>" + esc(disp) + "</b> " : ""}<span class="hint">${esc(worldLabel(r.world, w.server))} (${r.x}, ${r.y}, ${r.z})</span></span>
           <form method="post" action="/worlds/${w.id}/run" style="margin:0">${locFields(r.world, r.x, r.y, r.z, disp)}<button class="btn-ghost">Go again →</button></form>
         </div>`; }).join("") : '<p class="hint">No teleports yet — use the controls above.</p>'}
     </div>`;
@@ -871,7 +871,7 @@ function consolePage(w: World, meCtx: { sub: string; username: string; admin: bo
         <span>X<input name="x" type="number" value="${s.x}" style="width:72px"></span>
         <span>Y<input name="y" type="number" value="${s.y}" style="width:72px"></span>
         <span>Z<input name="z" type="number" value="${s.z}" style="width:72px"></span>
-        <span class="hint">${esc(s.world)}</span>
+        <span class="hint">${esc(worldLabel(s.world, w.server))}</span>
         <button class="btn-ghost" type="submit">Update</button>
       </form>
       <div class="row" style="margin:.4rem 0 0;gap:.4rem">
@@ -1397,7 +1397,7 @@ export function mountWorlds(app: Hono): void {
     // A teleport may only land you in a world you could enter yourself (registered
     // worlds via canAccess; unregistered ones like world_nether stay open).
     const mayEnter = (mv: string) => { const t = getWorldByMv(mv, srv); return !t || canAccess(t, m); };
-    const noEntry = (mv: string) => back("err=" + encodeURIComponent(`You don't have access to ${mv}.`));
+    const noEntry = (mv: string) => back("err=" + encodeURIComponent(`You don't have access to ${worldLabel(mv, srv)}.`));
 
     let command = "";
     let dest: { world: string; x: number; y: number; z: number; label: string; targetUserId?: string | null } | null = null;
