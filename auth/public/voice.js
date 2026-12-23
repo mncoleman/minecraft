@@ -474,7 +474,10 @@
       }
       binding = null; render(); return;
     }
-    if (!joined || e.repeat || !document.pointerLockElement) return;
+    if (e.repeat || !document.pointerLockElement) return;
+    // C cloaks the Quinjet. The game keeps that key to itself, so it goes by way of the panel.
+    if (e.code === "KeyC" && !e.ctrlKey && !e.metaKey && location.pathname.indexOf("/26") === 0) fetch("/voice/key", { method: "POST", credentials: "same-origin" }).catch(function () {});
+    if (!joined) return;
     if (ptt) { if (e.code === keys.talk) hold(true); }
     else if (e.code === keys.mute) toggleMute();
   }, true);

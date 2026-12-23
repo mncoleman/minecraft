@@ -386,9 +386,9 @@ public final class Items {
             edit(base(Material.SHIELD, "comet_shield", named("Captain America's Shield", 0x6F9BE8), ItemRarity.EPIC,
                 List.of("Right-click: block.", "Left-click the air: throw it. It bounces off", "walls and between foes, and comes back.", "Works from your off hand too."), null),
                 m -> { m.setItemModel(art("comet_shield")); m.setUnbreakable(true); }));
-        def("grapple", Domain.HEROES, "Swing to walls and reel in mobs.", () ->
+        def("grapple", Domain.HEROES, "Pulls you to walls and past them, and reels in mobs.", () ->
             edit(base(Material.PAPER, "grapple", named("Web Shooter", 0xE0454B), ItemRarity.RARE,
-                List.of("Right-click a wall: swing to it.", "Right-click a mob: reel it in."), null),
+                List.of("Right-click a wall: it pulls you there and flings you past.", "Sneak: let go early.", "Right-click a mob: reel it in."), null),
                 m -> { m.setItemModel(art("grapple")); m.setMaxStackSize(1); }));
         Material[] metal = {Material.NETHERITE_HELMET, Material.NETHERITE_CHESTPLATE, Material.NETHERITE_LEGGINGS, Material.NETHERITE_BOOTS};
         String[] part = {"Mask", "Chest", "Legs", "Boots"};
@@ -397,7 +397,7 @@ public final class Items {
             edit(base(Material.PAPER, "falcon_uzi", named("Uzi", 0xC23B45), ItemRarity.RARE, List.of("Part of the Falcon suit. Hold right-click to fire.", "F puts them away."), null),
                 m -> { m.setItemModel(art("falcon_uzi")); m.setMaxStackSize(1); }));
         def("jet_remover", Domain.HEROES, "destroys a jet: point and click", () ->
-            edit(base(Material.PAPER, "jet_remover", named("Quinjet Remover", 0xE2483C), ItemRarity.UNCOMMON, List.of("Point at a jet and click: it is gone for good.", "Works from 100 blocks, through walls.", "Not while someone is aboard."), null),
+            edit(base(Material.PAPER, "jet_remover", named("Quinjet Remover", 0xE2483C), ItemRarity.UNCOMMON, List.of("Point at a jet and click: destroyed permanently.", "Works from 100 blocks, through walls.", "Not while someone is aboard."), null),
                 m -> { m.setItemModel(art("jet_remover")); m.setMaxStackSize(1); }));
         def("size_control", Domain.HEROES, "the Ant-Man suit's size control: in the empty hand while the suit is on", () ->
             edit(base(Material.PAPER, "size_control", named("Size Control", 0xB3262E), ItemRarity.RARE, List.of("Part of the Ant-Man suit.", "Left-click: tiny. Right-click: giant. Again: normal.", "F puts it away."), null),
@@ -405,6 +405,26 @@ public final class Items {
         def("storm_charge", Domain.HEROES, "the Thor suit's lightning: in the empty hand while sneaking", () ->
             edit(base(Material.PAPER, "storm_charge", named("Lightning", 0x9FD4FF), ItemRarity.RARE, List.of("Part of the Thor suit.", "Left-click: lightning where you look.", "Right-click: kill every mob within 10 blocks."), null),
                 m -> { m.setItemModel(art("storm_charge")); m.setMaxStackSize(1); }));
+        // the film weapons: models from the downloaded SWRP pack (models/sw_import.py)
+        String[][] sabers = {{"vader", "Darth Vader's Lightsaber"}, {"luke", "Luke's Lightsaber"}, {"kenobi", "Obi-Wan's Lightsaber"}, {"skywalker", "Anakin's Lightsaber"}, {"windu", "Mace Windu's Lightsaber"},
+            {"yoda", "Yoda's Lightsaber"}, {"maul", "Darth Maul's Lightsaber"}, {"dooku", "Count Dooku's Lightsaber"}, {"ren", "Kylo Ren's Lightsaber"}, {"ahsoka", "Ahsoka's Lightsaber"},
+            {"quigon", "Qui-Gon's Lightsaber"}, {"rey", "Rey's Lightsaber"}, {"sidious", "Darth Sidious's Lightsaber"}};
+        for (String[] s : sabers) {
+            String id = "sw_saber_" + s[0]; boolean dark = List.of("vader", "maul", "dooku", "ren", "sidious").contains(s[0]);
+            List<String> lore = new java.util.ArrayList<>(List.of("Sneak + left-click: push. Sneak + right-click: pull.", "F: lift what you look at. F again: throw it.", "Sneak: send blaster bolts back."));
+            if (dark) lore.add("Sneak + F: lightning.");
+            def(id, Domain.HEROES, "a lightsaber with the Force" + (dark ? " and lightning" : ""), () ->
+                edit(base(Material.NETHERITE_SWORD, id, named(s[1], dark ? 0xE0433C : 0x7FC4FF), ItemRarity.EPIC, lore, null),
+                    m -> { m.setItemModel(art(id)); m.setUnbreakable(true); }));
+        }
+        String[][] ships = {{"ship_xwing", "X-Wing", "Four lasers and wings that open: F."}, {"ship_tie", "TIE Fighter", "Quick, with green lasers."}, {"ship_tie_interceptor", "TIE Interceptor", "The fastest, and the most fragile."}};
+        for (String[] s : ships) def(s[0], Domain.HEROES, "unpacks into a starfighter you fly", () ->
+            edit(base(Material.PAPER, s[0], named(s[1], 0x8FD8F0), ItemRarity.EPIC, List.of("Right-click open ground to unpack it.", "Right-click it to fly. Left-click: lasers.", s[2], "It can be shot down."), null),
+                m -> { m.setItemModel(art(s[0])); m.setMaxStackSize(1); }));
+        String[][] guns = {{"sw_e11", "E-11 Blaster", "Stormtrooper rifle: hold right-click for rapid fire."}, {"sw_a280", "A280 Blaster Rifle", "Rebel rifle: hold right-click to fire."}, {"sw_pistol", "Han Solo's Blaster", "Heavy pistol: right-click to fire."}};
+        for (String[] g : guns) def(g[0], Domain.HEROES, g[2], () ->
+            edit(base(Material.PAPER, g[0], named(g[1], 0xE0584A), ItemRarity.RARE, List.of(g[2], "Unlimited ammo."), null),
+                m -> { m.setItemModel(art(g[0])); m.setMaxStackSize(1); }));
         for (Suit suit : Suit.values()) {
             def(suit.caseId(), Domain.HEROES, suit.title + " suit: " + suit.power, () ->
                 edit(base(Material.PAPER, suit.caseId(), named(suit.title + " Suit", suit.rgb), ItemRarity.EPIC,

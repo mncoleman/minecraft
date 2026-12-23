@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(MY, "models"))
 from render import scene
 os.makedirs(OUT, exist_ok=True)
 SIZE = 256
+T = "assets/minecraft/textures/"
 
 
 def epk(want):
@@ -51,7 +52,9 @@ def model(images, boxes):
 
 def item_model(name):
     m = json.load(open(os.path.join(PACK, "models/item", name + ".json"))); keys = [k for k in m["textures"] if k != "particle"]
-    ims = [Image.open(os.path.join(PACK, "textures", m["textures"][k].split(":")[1] + ".png")).convert("RGBA") for k in keys]; boxes = []
+    game = {k: T + m["textures"][k].split(":")[1] + ".png" for k in keys if m["textures"][k].startswith("minecraft:")}; raw = epk(set(game.values())) if game else {}
+    ims = [Image.open(io.BytesIO(raw[game[k]]) if k in game else os.path.join(PACK, "textures", m["textures"][k].split(":")[1] + ".png")).convert("RGBA") for k in keys]; boxes = []
+    ims = [i.crop((0, 0, i.width, min(i.width, i.height))) for i in ims]
     for e in m["elements"]:
         fs = {}
         for f, v in e["faces"].items():
@@ -62,13 +65,13 @@ def item_model(name):
 
 def figure(path, wings=None):
     """A player wearing the skin, facing north."""
-    skin = Image.open(path).convert("RGBA"); old = skin.height == 32; ims, boxes = [skin], []
+    skin = Image.open(path).convert("RGBA"); old = skin.height * 2 == skin.width; k = skin.width / 64; ims, boxes = [skin], []
     def box(a, size, u, v, grow=0.0, mirror=False):
         w, h, d = size
         uv = {"east": (u, v + d, u + d, v + d + h), "north": (u + d, v + d, u + d + w, v + d + h), "west": (u + d + w, v + d, u + 2 * d + w, v + d + h), "south": (u + 2 * d + w, v + d, u + 2 * d + 2 * w, v + d + h),
               "up": (u + d + w, v + d, u + d, v), "down": (u + d + 2 * w, v, u + d + w, v + d)}
         if mirror: uv["east"], uv["west"] = uv["west"], uv["east"]; uv = {f: (x1, y0, x0, y1) for f, (x0, y0, x1, y1) in uv.items()}
-        boxes.append(([c - grow for c in a], [c + s + grow for c, s in zip(a, size)], {f: (0, list(q)) for f, q in uv.items()}, [0, 0, 0], [0, 0, 0]))
+        boxes.append(([c - grow for c in a], [c + s + grow for c, s in zip(a, size)], {f: (0, [c * k for c in q]) for f, q in uv.items()}, [0, 0, 0], [0, 0, 0]))
     A, L = (4, 12, 4), (4, 12, 4)
     box((-4, 24, -4), (8, 8, 8), 0, 0); box((-4, 12, -2), (8, 12, 4), 16, 16)
     box((4, 12, -2), A, 40, 16); box((0, 0, -2), L, 0, 16)
@@ -88,11 +91,14 @@ for n in ("stormmaul",): shot(item_model(n), 40, 18, n)
 shot(item_model("comet_shield"), 155, 8, "comet_shield")
 load = lambda n: json.load(open(os.path.join(MY, "models", n + ".bbmodel")))
 shot(load("kestrel"), 145, 24, "kestrel"); shot(load("shadewing"), 145, 18, "shadewing_egg"); shot(load("emberwing"), 145, 18, "emberwing_egg")
-for n in ("skywright", "vanguard", "tempest", "gecko", "duskfox", "falcon", "antman"):
+for n in ("skywright", "vanguard", "tempest", "gecko", "duskfox", "falcon", "antman", "vader", "palpatine", "jedi", "stormtrooper", "hansolo", "chewbacca", "xwing_pilot", "tie_pilot"):
     p = os.path.join(MY, "models/skins", n + ".png")
     if os.path.exists(p): shot(figure(p, os.path.join(PACK, "textures/entity/equipment/wings/falcon.png") if n == "falcon" else None), 155, 10, "suit_" + n)
 
-T = "assets/minecraft/textures/"
+# Star Wars gear and ships: made from other people's work that is not in the repository, so drawn only where it exists
+for n in sorted(f[:-5] for f in os.listdir(os.path.join(PACK, "models/item")) if f.startswith(("sw_", "ship_"))):
+    if n != "ship_xwing_open": shot(item_model(n), *((325, 22) if n.startswith("ship_") else (90, 0) if "saber" in n else (110, 12)), n)
+
 FLAT = {"metal_vial_case": "bundle", "coin": "iron_nugget", "lerasium_bead": "gold_nugget", "sting": "iron_sword", "anduril": "netherite_sword", "glamdring": "diamond_sword", "mithril_shirt": "chainmail_chestplate",
         "phial": "experience_bottle", "palantir": "heart_of_the_sea", "one_ring": "gold_nugget", "lembas": "bread", "dwarven_pickaxe": "diamond_pickaxe", "elven_bow": "bow", "blockships": "oak_boat", "windfarer": "elytra"}
 paths = {k: f"{T}item/{v}.png" for k, v in FLAT.items()} | {"athelas": T + "block/fern.png"}

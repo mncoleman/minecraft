@@ -211,11 +211,12 @@ SUITS = {"skywright": skywright(), "vanguard": vanguard(), "tempest": tempest(),
 def from_skin(path):
     """A suit made from a player skin (models/skins/<suit>.png): the armour sheet shares the skin's layout, so each
     face is copied at twice the size with the skin's raised second layer pressed onto it. Armour mirrors one arm and leg."""
-    skin = Image.open(path).convert("RGBA"); a, b = Suit(), Suit()
+    skin = Image.open(path).convert("RGBA"); a, b = Suit(), Suit(); k = skin.width // 64       # k = 2: a 128x128 skin
+    cut = lambda x, y, w, h: skin.crop((x * k, y * k, (x + w) * k, (y + h) * k))
     for part, faces in REG.items():
         for x, y, w, h in faces.values():
-            t = skin.crop((x, y, x + w, y + h)); ox, oy = (32, 0) if part == "head" else (0, 16)
-            if y + oy + h <= skin.height: t.alpha_composite(skin.crop((x + ox, y + oy, x + ox + w, y + oy + h)))
+            t = cut(x, y, w, h); ox, oy = (32, 0) if part == "head" else (0, 16)
+            if (y + oy + h) * k <= skin.height: t.alpha_composite(cut(x + ox, y + oy, w, h))
             t = t.resize((w * S, h * S), Image.NEAREST)
             for sheet in ((a,) if part in ("head", "arm") else (a, b)): sheet.img.paste(t, (x * S, y * S))
     for f in SIDES: a.clear("leg", f, 0, 0, 4, 7)                     # the boots stop below the knee
@@ -230,6 +231,9 @@ path = os.path.join(HERE, "skins", "falcon.png")                 # the skins are
 SUITS["falcon"] = from_skin(path) if os.path.exists(path) else vanguard()
 path = os.path.join(HERE, "skins", "antman.png")
 SUITS["antman"] = from_skin(path) if os.path.exists(path) else tempest()
+for n in ("vader", "palpatine", "jedi", "stormtrooper", "hansolo", "chewbacca", "xwing_pilot", "tie_pilot"):       # only from their skins: nothing is drawn here
+    path = os.path.join(HERE, "skins", n + ".png")
+    if os.path.exists(path): SUITS[n] = from_skin(path)
 
 
 def wings():

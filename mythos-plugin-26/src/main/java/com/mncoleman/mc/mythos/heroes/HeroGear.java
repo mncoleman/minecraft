@@ -94,7 +94,7 @@ public final class HeroGear implements Listener {
 
     private boolean aboardJet(Player p) { return plugin.dropships() != null && plugin.dropships().aboard(p) != null; }
 
-    private Suit worn(Player p) {
+    Suit worn(Player p) {
         PlayerInventory i = p.getInventory(); Items it = plugin.items();
         String head = it.idOf(i.getHelmet());
         return head == null ? null : Suit.worn(head, it.idOf(i.getChestplate()), it.idOf(i.getLeggings()), it.idOf(i.getBoots()));
@@ -110,7 +110,7 @@ public final class HeroGear implements Listener {
         return true;
     }
 
-    private static boolean foe(Entity e, Player p) {
+    static boolean foe(Entity e, Player p) {
         if (!(e instanceof LivingEntity le) || e.equals(p) || le.isDead() || e instanceof ArmorStand || e.isInvulnerable() || (MODELS && e instanceof kr.toxicity.model.api.nms.HitBox)) return false;
         if (e instanceof Player q && (q.getGameMode() == GameMode.CREATIVE || q.getGameMode() == GameMode.SPECTATOR)) return false;
         return !(e instanceof Tameable t && p.getUniqueId().equals(t.getOwnerUniqueId()));
@@ -128,6 +128,7 @@ public final class HeroGear implements Listener {
             return;
         }
         if (e.getHand() != EquipmentSlot.HAND) return;
+        if (e.getPlayer().isSneaking() && plugin.force() != null && plugin.force().has(e.getPlayer())) return;       // the Force took this click
         if (e.getAction() != Action.PHYSICAL && stormy(e.getPlayer()) && !aboardJet(e.getPlayer())) {
             e.setCancelled(true);
             if (e.getAction().isRightClick()) blast(e.getPlayer()); else lightning(e.getPlayer());
@@ -191,7 +192,7 @@ public final class HeroGear implements Listener {
 
     // ------------------------------------------------------------------ putting the hammer down
 
-    private boolean isDown(Player p) { return p.getPersistentDataContainer().has(downKey, PersistentDataType.BYTE_ARRAY); }
+    boolean isDown(Player p) { return p.getPersistentDataContainer().has(downKey, PersistentDataType.BYTE_ARRAY); }
 
     private void putDown(Player p) {
         if (isDown(p)) { p.sendActionBar(Component.text("You already have one standing. Call it back first.", NamedTextColor.GRAY)); return; }
@@ -672,28 +673,74 @@ public final class HeroGear implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ grapple launcher
+    // ------------------------------------------------------------------ web shooter
+
+    private static final double WEB_RANGE = 100, WEB_SPEED = 2.4;
+    /** Whose web is pulling them; a new web takes over from the old one. */
+    private final Map<UUID, Object> webbed = new HashMap<>();
 
     private void grapple(Player p) {
         Location eye = p.getEyeLocation();
-        var hit = p.getWorld().rayTrace(eye, eye.getDirection(), 45, FluidCollisionMode.NEVER, true, .4, en -> foe(en, p));
+        var hit = p.getWorld().rayTrace(eye, eye.getDirection(), WEB_RANGE, FluidCollisionMode.NEVER, true, .4, en -> foe(en, p));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FISHING_BOBBER_THROW, 1f, 1.5f);
         if (hit == null) return;
         Vector line = hit.getHitPosition().subtract(eye.toVector());
         double len = line.length();
         Vector dir = line.clone().normalize();
         var web = new Particle.DustOptions(Color.fromRGB(244, 247, 255), .7f);
-        for (double d = 1; d < len; d += .3) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, web);
+        for (double d = 1, step = Math.max(.3, len / 150); d < len; d += step) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, web);
         p.getWorld().spawnParticle(Particle.ITEM_COBWEB, eye.clone().add(line), 8, .15, .15, .15, .02);
         if (hit.getHitEntity() instanceof LivingEntity le) {              // hooked: held still and yanked towards you
             le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 4));
             le.damage(3, p);
-            le.setVelocity(dir.clone().multiply(-Math.min(1.4, len * .12)).setY(.35));
+            le.setVelocity(dir.clone().multiply(-Math.min(3.5, len * .12)).setY(Math.min(.9, .35 + len * .008)));
             return;
         }
-        p.setVelocity(p.getVelocity().multiply(.4).add(dir.multiply(Math.min(1.9, .7 + len * .045))).add(new Vector(0, .32, 0)));
-        safeFall.put(p.getUniqueId(), System.currentTimeMillis() + 8_000);
+        var face = hit.getHitBlockFace();
+        reel(p, eye.toVector().add(line).add(new Vector(0, face == org.bukkit.block.BlockFace.DOWN ? -2.2 : 1.5, 0)), dir, len);
     }
+
+    /** Pulls you all the way to the web, up any wall in between, and lets go with enough speed to carry you past it. Sneak lets go early. */
+    private void reel(Player p, Vector to, Vector dir, double len) {
+        UUID id = p.getUniqueId(); Object me = new Object(); var w = p.getWorld();
+        webbed.put(id, me);
+        new BukkitRunnable() {
+            int t = 0, still = 0; Vector last = p.getLocation().toVector();
+            @Override public void run() {
+                if (webbed.get(id) != me) { cancel(); return; }
+                if (!p.isOnline() || p.isDead() || p.getWorld() != w || p.isInsideVehicle() || p.isSneaking() && t > 4 || t++ > len / WEB_SPEED + 40) { webbed.remove(id); cancel(); return; }
+                safeFall.put(id, System.currentTimeMillis() + 10_000);
+                Vector at = p.getLocation().toVector(), left = to.clone().subtract(at);
+                still = t > 6 && at.distanceSquared(last) < .01 ? still + 1 : 0; last = at;
+                boolean there = left.length() < WEB_SPEED * 1.3 || left.dot(dir) <= 0 && left.getY() < 1;
+                if (there || still > 8) {
+                    webbed.remove(id); cancel();
+                    if (there) carry(p, flung(dir));
+                    return;
+                }
+                Vector go = left.clone().normalize().multiply(WEB_SPEED);
+                if (still > 1) go.setY(Math.max(go.getY(), 1.1));                 // a ledge or the wall itself is in the way: climb it
+                p.setVelocity(go);
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    /** Keeps up the forward push for a moment: a wall you rise along would eat it before you clear the top. */
+    private void carry(Player p, Vector v) {
+        UUID id = p.getUniqueId(); Object me = new Object(); webbed.put(id, me);
+        new BukkitRunnable() {
+            int t = 0;
+            @Override public void run() {
+                if (webbed.get(id) != me) { cancel(); return; }
+                if (!p.isOnline() || p.isDead() || p.isInsideVehicle() || p.isSneaking() && t > 0 || t++ > 11) { webbed.remove(id); cancel(); return; }
+                p.setVelocity(v);
+                v.setX(v.getX() * .95).setZ(v.getZ() * .95).setY((v.getY() - .08) * .98);
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    /** The speed you leave the web with: onwards the way you were going, and always up. */
+    static Vector flung(Vector dir) { return new Vector(dir.getX() * 1.9, Math.max(.95, Math.min(1.5, dir.getY() * 1.6)), dir.getZ() * 1.9); }
 
     // ------------------------------------------------------------------ suits
 
@@ -764,7 +811,12 @@ public final class HeroGear implements Listener {
             case GECKO -> { give(p, PotionEffectType.JUMP_BOOST, 2); give(p, PotionEffectType.SPEED, 0); }
             case DUSKFOX -> { give(p, PotionEffectType.SPEED, 1); give(p, PotionEffectType.STRENGTH, 0); p.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 300, 0, true, false, false)); }
             case FALCON -> { give(p, PotionEffectType.SPEED, 0); give(p, PotionEffectType.RESISTANCE, 0); }
-            case ANTMAN -> give(p, PotionEffectType.RESISTANCE, 0);
+            case ANTMAN, XWING_PILOT, TIE_PILOT -> give(p, PotionEffectType.RESISTANCE, 0);
+            case VADER, CHEWBACCA -> { give(p, PotionEffectType.STRENGTH, 1); give(p, PotionEffectType.RESISTANCE, 1); }
+            case PALPATINE -> give(p, PotionEffectType.RESISTANCE, 1);
+            case JEDI -> { give(p, PotionEffectType.SPEED, 1); give(p, PotionEffectType.JUMP_BOOST, 2); }
+            case STORMTROOPER -> give(p, PotionEffectType.RESISTANCE, 1);
+            case HANSOLO -> { give(p, PotionEffectType.SPEED, 1); give(p, PotionEffectType.JUMP_BOOST, 0); }
         }
     }
 
@@ -788,7 +840,7 @@ public final class HeroGear implements Listener {
     @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline() && !e.getPlayer().isDead()) { powers(e.getPlayer()); pack(e.getPlayer()); } }); }
     @EventHandler public void onJoin(PlayerJoinEvent e) { controls.add(e.getPlayer().getUniqueId()); holster(e.getPlayer()); giveBack(e.getPlayer()); flight(e.getPlayer(), false); powers(e.getPlayer()); pack(e.getPlayer()); }
     @EventHandler public void onWorld(PlayerChangedWorldEvent e) { powers(e.getPlayer()); }
-    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID gone = e.getPlayer().getUniqueId(); normal(e.getPlayer()); takeBack(e.getPlayer()); controls.remove(gone); handsFree.remove(gone); lastRight.remove(gone); holster(e.getPlayer()); giveBack(e.getPlayer()); hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID gone = e.getPlayer().getUniqueId(); webbed.remove(gone); normal(e.getPlayer()); takeBack(e.getPlayer()); controls.remove(gone); handsFree.remove(gone); lastRight.remove(gone); holster(e.getPlayer()); giveBack(e.getPlayer()); hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
 
     public void shutdown() {
         for (Player p : plugin.getServer().getOnlinePlayers()) { normal(p); takeBack(p); holster(p); giveBack(p); hide(p); flight(p, false); }
@@ -883,7 +935,7 @@ public final class HeroGear implements Listener {
         switch (e.getCause()) {
             case FALL -> {
                 Suit s = worn(p);
-                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || s == Suit.FALCON || s == Suit.ANTMAN || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
+                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || s == Suit.FALCON || s == Suit.ANTMAN || s != null && s.force || s == Suit.XWING_PILOT || s == Suit.TIE_PILOT || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
             }
             case FLY_INTO_WALL -> { if (worn(p) == Suit.FALCON) e.setCancelled(true); }
             case SUFFOCATION -> { if (size.containsKey(p.getUniqueId())) e.setCancelled(true); }              // a giant head in a tree

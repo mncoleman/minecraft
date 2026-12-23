@@ -52,7 +52,7 @@ const GUN_GROUPS: Array<[string, string]> = [
   ["LAZER", "Energy weapons"],
 ];
 // The Star Wars tab takes these from QualityArmory: the sabers, the laser guns and their ammo.
-const SW = { sabers: "Lightsabers", blasters: "Blasters", cells: "Blaster ammo" } as const;
+const SW = { outfits: "Outfits", ships: "Starfighters", sabers: "Lightsabers", blasters: "Blasters", cells: "Blaster ammo" } as const;
 const OTHER_GROUPS = ["Ammo", "Grenades & gear", "Armor"];
 
 /** Top-level `key: value` scalars from a QualityArmory yml (enough for listing). */
@@ -134,11 +134,11 @@ const MYTHOS: Item[] = [
   { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: G.dragons, tags: ["Rideable", "Fire"],
     stat: "Your own red fire dragon.\n- `Right-click` the ground: hatch it\n- `Right-click` the dragon: ride\n- Look around: steer\n- `Jump`: climb\n- `Left-click`: breathe fire\n- `Sneak` on the ground: get off" },
   ...([
-    ["kestrel", "Quinjet", "Your own jet, with room for eight friends in the bay.\n- `Right-click` open ground: unpack it\n- `Right-click` the nose: fly it (friends can too)\n- `Right-click` the back: ride in the bay\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down, then back up\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: bail out in the air\n- `Left-click`: guns\n- `F`: homing missile\n- `Sneak` + `F`: cloak\n- `/jet hover`: hold still in the air\n- `/jet pack`: pack it up", ["Rideable", "Flies"]],
+    ["kestrel", "Quinjet", "Your own jet, with room for eight friends in the bay.\n- `Right-click` open ground: unpack it\n- `Right-click` the nose: fly it (friends can too)\n- `Right-click` the back: ride in the bay\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down, then back up\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: bail out in the air\n- `Left-click`: guns\n- `F`: homing missile\n- `C`: cloak (or `/jet cloak`)\n- `/jet hover`: hold still in the air\n- `/jet pack`: pack it up", ["Rideable", "Flies"]],
     ["jet_remover", "Quinjet Remover", "Destroys a parked Quinjet permanently.\n- Point at it and `click`, from up to 100 blocks away\n- Works through walls, so stuck jets are no problem\n- Won't work while someone is aboard\n- To keep your jet, use `/jet pack` instead", []],
     ["stormmaul", "Mjolnir", "- `Right-click`: throw it; it flies back to your hand\n- `Sneak` + `left-click`: lightning where you look\n- `Sneak` + `right-click`: blast that kills every mob within 10 blocks\n- `F`: launch yourself; hold `F` or `jump` to keep flying\n- `Sneak` + `F`: put it down where only you can lift it\n- `F` with empty hands: call it back from anywhere", []],
     ["comet_shield", "Captain America's Shield", "- `Right-click`: block\n- `Left-click` the air: throw it, from either hand\n- It bounces off walls and between foes, then returns", []],
-    ["grapple", "Web Shooter", "- `Right-click` a wall: swing to it\n- `Right-click` a mob: reel it in", []],
+    ["grapple", "Web Shooter", "- `Right-click` a wall up to 100 blocks away: it pulls you there and flings you past\n- `Sneak`: let go early\n- `Right-click` a mob: reel it in", []],
     ["suit_skywright", "Iron Man Suit", "- Double-tap `jump`: fly\n- `Left-click` with an empty hand: pulse bolt\n- Fireproof", ["Flies"]],
     ["suit_vanguard", "Captain America Suit", "- Faster and tougher\n- Jumps higher\n- Pairs with the shield", []],
     ["suit_tempest", "Thor Suit", "With an empty hand or Mjolnir:\n- `Sneak` + `left-click`: lightning where you look\n- `Sneak` + `right-click`: blast that kills every mob within 10 blocks\n- Stronger and tougher\n- Lightning never hurts you", []],
@@ -147,12 +147,41 @@ const MYTHOS: Item[] = [
     ["suit_falcon", "Falcon Suit", "- Hold `jump`: jetpack\n- Tap `jump` in the air: open the wings\n- Hold `jump` while gliding: speed up\n- `F`: take out two uzis, or put them away\n- Hold `right-click`: rapid fire, unlimited ammo\n- No fall damage", ["Flies"]],
     ["suit_antman", "Ant-Man Suit", "Use an empty hand:\n- `Left-click`: shrink to the size of a coin\n- `Right-click`: grow 20 blocks tall\n- Same click again: normal size\n- `F`: put the size control away, or take it out\n- No fall damage", []],
   ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" || id === "jet_remover" ? G.aircraft : G.gadgets, tags, stat: d })),
+  ...([
+    ["suit_vader", "Darth Vader Suit", "With an empty hand or a lightsaber:\n- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Very strong and tough\n- No fall damage", ["The Force"], SW.outfits],
+    ["suit_palpatine", "Emperor Palpatine Suit", "With an empty hand or a lightsaber:\n- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Tougher\n- No fall damage", ["The Force"], SW.outfits],
+    ["suit_jedi", "Jedi Suit", "With an empty hand or a lightsaber:\n- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Fast, and jumps high\n- No fall damage", ["The Force"], SW.outfits],
+    ["suit_stormtrooper", "Stormtrooper Suit", "- Much tougher\n- Pairs with the E-11", [], SW.outfits],
+    ["suit_hansolo", "Han Solo Suit", "- Quick on your feet\n- Pairs with his blaster", [], SW.outfits],
+    ["suit_chewbacca", "Chewbacca Suit", "- Very strong and tough", [], SW.outfits],
+    ["suit_xwing_pilot", "X-Wing Pilot Suit", "- Tougher\n- No fall damage", [], SW.outfits],
+    ["suit_tie_pilot", "TIE Pilot Suit", "- Tougher\n- No fall damage", [], SW.outfits],
+    ["ship_xwing", "X-Wing", "- `Right-click` open ground: unpack it\n- `Right-click` it: climb in\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: eject in the air\n- `Left-click`: lasers\n- `F`: open or close the wings\n- `Sneak` + punch: pack it up, which also repairs it", ["Rideable", "Flies"], SW.ships],
+    ["ship_tie", "TIE Fighter", "- `Right-click` open ground: unpack it\n- `Right-click` it: climb in\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: eject in the air\n- `Left-click`: lasers\n- `Sneak` + punch: pack it up, which also repairs it", ["Rideable", "Flies"], SW.ships],
+    ["ship_tie_interceptor", "TIE Interceptor", "The fastest, and the easiest to shoot down.\n- `Right-click` open ground: unpack it\n- `Right-click` it: climb in\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: eject in the air\n- `Left-click`: lasers\n- `Sneak` + punch: pack it up, which also repairs it", ["Rideable", "Flies"], SW.ships],
+    ["sw_saber_vader", "Darth Vader's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_luke", "Luke's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_kenobi", "Obi-Wan's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_skywalker", "Anakin's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_windu", "Mace Windu's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_yoda", "Yoda's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_maul", "Darth Maul's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_dooku", "Count Dooku's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_ren", "Kylo Ren's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_ahsoka", "Ahsoka's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_quigon", "Qui-Gon's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_rey", "Rey's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_saber_sidious", "Darth Sidious's Lightsaber", "- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- `Sneak` + `F`: lightning\n- Hold `sneak`: send laser bolts back", ["The Force"], SW.sabers],
+    ["sw_e11", "E-11 Blaster", "The Stormtrooper rifle.\n- Hold `right-click`: rapid fire\n- Unlimited ammo", [], SW.blasters],
+    ["sw_a280", "A280 Blaster Rifle", "The Rebel rifle.\n- Hold `right-click`: fire\n- Unlimited ammo", [], SW.blasters],
+    ["sw_pistol", "Han Solo's Blaster", "A heavy pistol.\n- `Right-click`: fire\n- Unlimited ammo", [], SW.blasters],
+  ] as Array<[string, string, string, string[], string]>).map(([id, l, d, tags, group]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group, tags, stat: d })),
 ];
 // ── item names ───────────────────────────────────────────────────────────────
 // Declared in one file, plugins/Mythos/names.yml on the 26 server (`id: "Name"`).
 // The plugin writes it with every item it has; Admin > Item names edits it.
 const NAMES_FILE = () => `${SERVERS["26"].gamedataDir}/plugins/Mythos/names.yml`;
-const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox|falcon|antman)_(helmet|chestplate|leggings|boots)$/;
+const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox|falcon|antman|vader|palpatine|jedi|stormtrooper|hansolo|chewbacca|xwing_pilot|tie_pilot)_(helmet|chestplate|leggings|boots)$/;
 const NAME_MAX = 40;
 
 async function itemNames(): Promise<Record<string, string>> {
@@ -211,7 +240,7 @@ const maxAmount = (k: Kind, name = "") => (k === "mythos" ? mythosMax(name) : k 
 // Pictures: guns and gear come with the client; the rest are auth/public/items/<id>.png,
 // drawn by scripts/make_item_images.py. RENDERED ones are 3D pictures, the others pixel art.
 const ITEM_PICS = new URL("../public/items/", import.meta.url).pathname;
-const RENDERED = /^(suit_\w+|stormmaul|comet_shield|kestrel|\w+_egg)$/;
+const RENDERED = /^(suit_\w+|sw_\w+|ship_\w+|stormmaul|comet_shield|kestrel|\w+_egg)$/;
 /** The id shown on a card: the item's name as `/mythos give` takes it (Items.slug in the plugin). */
 const friendlyId = (it: Item) => it.kind === "mythos"
   ? it.label.normalize("NFD").replace(/[\p{M}'\u2019]/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") : it.name;
@@ -225,7 +254,7 @@ const LOOK: Record<string, { rgb: string; tile: string; art: string[] }> = {
   marvel: { rgb: "226,54,54", tile: "mythos:comet_shield", art: ["mythos:suit_skywright", "mythos:suit_vanguard", "mythos:suit_tempest", "mythos:suit_gecko", "mythos:suit_duskfox", "mythos:suit_antman", "mythos:suit_falcon"] },
   mistborn: { rgb: "150,170,196", tile: "mythos:vial_steel", art: ["mythos:vial_iron", "mythos:vial_copper", "mythos:vial_gold", "mythos:vial_atium", "mythos:metal_vial_case"] },
   "middle-earth": { rgb: "214,170,70", tile: "mythos:one_ring", art: ["mythos:sting", "mythos:mithril_shirt", "mythos:one_ring", "mythos:palantir", "mythos:elven_bow"] },
-  "star-wars": { rgb: "86,150,255", tile: "LightSaberBlue", art: ["LightSaberBlue", "LightSaberGreen", "LightSaberPurple", "LightSaberRed", "blaster"] },
+  "star-wars": { rgb: "86,150,255", tile: "mythos:suit_vader", art: ["mythos:ship_xwing", "mythos:suit_vader", "mythos:suit_jedi", "mythos:suit_stormtrooper", "mythos:suit_chewbacca", "mythos:ship_tie"] },
   dragons: { rgb: "232,104,42", tile: "mythos:emberwing_egg", art: ["mythos:shadewing_egg", "mythos:emberwing_egg"] },
   guns: { rgb: "122,162,92", tile: "ak47", art: ["deagle", "m16", "awp", "minigun"] },
   gear: { rgb: "72,160,190", tile: "medkit", art: ["grenade", "medkit", "assaulthelmet", "556"] },
@@ -388,9 +417,11 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
 <li>Only want the look? Use a <a href="/skins">skin</a> instead.</li>
 <li>Accept the server pack when you join so you can see all of this.</li></ul>`;
   const starWarsHelp = `<ul class="pk-steps">
-<li><b>Lightsabers</b> are melee weapons: <code>left-click</code> to swing.</li>
-<li><b>Blasters</b> need ammo: give yourself some from <b>Blaster ammo</b> below.</li>
-<li><code>Left-click</code>: shoot. <code>Right-click</code> or <code>F</code>: reload</li></ul>`;
+<li><b>The Force</b> works while you hold a named lightsaber, or wear a Jedi or dark lord suit with an empty hand. The dark side adds lightning.</li>
+<li><b>Suits</b> come in a case: <code>right-click</code> it to put the whole suit on.</li>
+<li><b>Starfighters</b> and Quinjets can be shot down, crashed and blown up.</li>
+<li>The plain colored lightsabers only swing. The older <b>Blaster</b> and <b>Lazer Rifle</b> use <code>left-click</code> and need blaster ammo.</li>
+<li>Accept the server pack when you join so you can see all of this.</li></ul>`;
   const dragonHelp = `<ul class="pk-steps">
 <li><code>Right-click</code> the ground with an egg to hatch your dragon, then <code>right-click</code> it to ride.</li>
 <li>Accept the server pack when you join so you can see it.</li></ul>`;

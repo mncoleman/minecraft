@@ -12,6 +12,7 @@ import type { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import { currentSession } from "./session.ts";
 import { presenceFresh } from "./presence.ts";
+import { rcon } from "./rcon.ts";
 
 type Peer = { id: string; name: string; muted: boolean; send: (o: unknown) => void; close: () => void };
 const peers = new Map<string, Peer>(); // connection id -> peer
@@ -79,10 +80,25 @@ function startPositions() {
   }, 250);
 }
 
+const keyReady = new Map<string, number>();
+
 export function mountVoice(app: Hono): void {
   app.get("/voice/voice.js", async (c) => {
     const f = Bun.file(new URL("../public/voice.js", import.meta.url).pathname);
     return new Response(f, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
+  });
+
+  // Keys the game never sends to the server (C cloaks the Quinjet). The plugin ignores it unless you're flying one.
+  app.post("/voice/key", async (c) => {
+    const s = await currentSession(c);
+    if (!s) return c.text("unauthorized", 401);
+    if (URL.parse(c.req.header("origin") || "")?.host !== c.req.header("host")) return c.text("bad origin", 403);
+    if (!/^\w{3,16}$/.test(s.username)) return c.text("bad name", 400);
+    const now = Date.now();
+    if (now < (keyReady.get(s.username) || 0)) return c.body(null, 204);
+    keyReady.set(s.username, now + 300);
+    try { await rcon(`mythos key ${s.username} c`, 3000, "26"); } catch { return c.text("game offline", 503); }
+    return c.body(null, 204);
   });
 
   app.get("/voice/ws", async (c, next) => {

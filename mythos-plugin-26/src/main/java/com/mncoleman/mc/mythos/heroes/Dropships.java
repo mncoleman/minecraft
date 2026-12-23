@@ -93,7 +93,7 @@ public final class Dropships implements Listener {
     private boolean owns(Player p, Sniffer jet) { return p.getUniqueId().toString().equals(jet.getPersistentDataContainer().get(jetKey, PersistentDataType.STRING)); }
 
     /** The jet behind an entity: itself, or one of its BetterModel hitboxes. */
-    private Sniffer jetOf(Entity e) {
+    public Sniffer jetOf(Entity e) {
         if (e instanceof Sniffer s) return isJet(s) ? s : null;
         return e instanceof HitBox hb && plugin.getServer().getEntity(hb.source().uuid()) instanceof Sniffer s && isJet(s) ? s : null;
     }
@@ -178,7 +178,7 @@ public final class Dropships implements Listener {
         p.sendMessage(Component.text(name(), NamedTextColor.AQUA).append(Component.text(": right-click it to fly. Friends right-click the nose to fly it, or further back to sit in the bay (" + SEATS + " seats).", NamedTextColor.GRAY)));
         p.sendMessage(Component.text("W flies where you look, S slows and backs up, jump climbs, sneak descends, sprint is full speed. Left-click fires the guns, F fires a homing missile.", NamedTextColor.GRAY));
         p.sendMessage(Component.text("Sneak on the ground to get out; double-tap sneak to bail out in the air. The ramp opens when you land: /jet ramp, or sneak + right-click from outside, works it by hand. "
-            + "Sneak + punch (or /jet pack) packs it up. Sneak + F (or /jet cloak) hides it, /jet hover parks it in the air. Open the ramp in flight and double-tap sneak to jump out of the back; a chute opens near the ground.", NamedTextColor.GRAY));
+            + "Sneak + punch (or /jet pack) packs it up. C (or /jet cloak) hides it, /jet hover parks it in the air. Open the ramp in flight and double-tap sneak to jump out of the back; a chute opens near the ground.", NamedTextColor.GRAY));
     }
 
     private boolean pack(Player p, Sniffer jet) {
@@ -232,6 +232,32 @@ public final class Dropships implements Listener {
         at.getWorld().spawnParticle(Particle.LARGE_SMOKE, at, 80, 3, 1, 3, .05);
         at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 1f);
         bar(p, name() + " destroyed.", NamedTextColor.AQUA);
+    }
+
+    // ------------------------------------------------------------------ damage
+
+    private static final double HULL = 200;
+
+    /** Our own hull points: the sniffer inside stays invulnerable, so nothing else can hurt it. Packing it up repairs it. */
+    public void hurt(Sniffer jet, double by) {
+        if (!jet.isValid()) return;
+        var pdc = jet.getPersistentDataContainer(); NamespacedKey key = new NamespacedKey(plugin, "kestrel_hull");
+        double left = pdc.getOrDefault(key, PersistentDataType.DOUBLE, HULL) - by;
+        pdc.set(key, PersistentDataType.DOUBLE, left);
+        Location at = jet.getLocation().add(0, 2, 0);
+        if (left > 0) {
+            at.getWorld().playSound(at, Sound.ENTITY_IRON_GOLEM_HURT, 1.2f, .6f);
+            at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 25, 2, .8, 2, .2);
+            for (Player p : riders(jet).values()) bar(p, "Hit! Hull " + Math.max(1, Math.round(left / HULL * 100)) + "%", NamedTextColor.RED);
+            return;
+        }
+        for (Player p : riders(jet).values()) { leave(p, jet); bar(p, "Your " + name() + " was shot down!", NamedTextColor.RED); }
+        close(jet);
+        jet.remove();
+        at.getWorld().spawnParticle(Particle.EXPLOSION, at, 16, 3.5, 1.2, 3.5, 0);
+        at.getWorld().spawnParticle(Particle.FLAME, at, 140, 2.5, 1, 2.5, .15);
+        at.getWorld().spawnParticle(Particle.LARGE_SMOKE, at, 100, 3, 1, 3, .06);
+        at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 4f, .8f);
     }
 
     private void close(Sniffer jet) {
@@ -540,11 +566,7 @@ public final class Dropships implements Listener {
         Player p = e.getPlayer();
         if (p.getVehicle() == null || !isPilot(p)) return;
         e.setCancelled(true);
-        if (p.isSneaking() || p.getCurrentInput().isSneak()) {
-            Flight f = flights.get(aboard(p).getUniqueId());
-            cloak(aboard(p), f == null || !f.cloak);
-            return;
-        }
+        if (p.isSneaking() || p.getCurrentInput().isSneak()) { cloakKey(p); return; }      // for games other than the browser one, which has C
         long now = System.currentTimeMillis(), ready = missileReady.getOrDefault(p.getUniqueId(), 0L);
         if (now < ready) { bar(p, "Missile loading: " + ((ready - now) / 1000 + 1) + " s", NamedTextColor.GRAY); return; }
         missileReady.put(p.getUniqueId(), now + 3000);
@@ -554,6 +576,8 @@ public final class Dropships implements Listener {
 
     /** Something the jet's weapons may hit: alive, not aboard, not a model's hitbox, not the pilot's own pet. */
     private boolean target(Entity e, Player pilot, Sniffer jet) {
+        Entity v = plugin.vehicleOf(e);
+        if (v != null) return !v.equals(jet);
         if (!(e instanceof LivingEntity le) || e instanceof HitBox || isJet(e) || le.isDead() || e instanceof org.bukkit.entity.ArmorStand) return false;
         if (e instanceof Player q && (q.equals(pilot) || jet.equals(aboard(q)) || q.getGameMode() == org.bukkit.GameMode.CREATIVE || q.getGameMode() == org.bukkit.GameMode.SPECTATOR)) return false;
         return !(e instanceof Tameable tm && pilot.getUniqueId().equals(tm.getOwnerUniqueId()));
@@ -585,6 +609,7 @@ public final class Dropships implements Listener {
         if (hit == null) return;
         Location at = hit.getHitPosition().toLocation(from.getWorld());
         at.getWorld().spawnParticle(Particle.CRIT, at, 6, .1, .1, .1, .1);
+        if (hit.getHitEntity() != null && plugin.hurtVehicle(hit.getHitEntity(), 3)) return;
         if (hit.getHitEntity() instanceof LivingEntity le) { le.setNoDamageTicks(0); le.damage(3, p); }
     }
 
@@ -592,14 +617,15 @@ public final class Dropships implements Listener {
     private void missile(Player p, Sniffer jet) {
         Location from = muzzle(jet, 0, .2);
         Vector look = p.getEyeLocation().getDirection();
-        LivingEntity prey = null; double best = Math.cos(Math.toRadians(14));
+        Entity prey = null; double best = Math.cos(Math.toRadians(14));
         for (Entity en : p.getNearbyEntities(80, 80, 80)) {
             if (!target(en, p, jet)) continue;
             Vector to = en.getBoundingBox().getCenter().subtract(p.getEyeLocation().toVector());
             double dot = to.clone().normalize().dot(look);
-            if (dot > best && to.length() < 80 && p.hasLineOfSight(en)) { best = dot; prey = (LivingEntity) en; }
+            if (dot > best && to.length() < 80 && p.hasLineOfSight(en)) { best = dot; prey = en; }
         }
-        LivingEntity locked = prey;
+        Entity locked = prey, lockedShip = prey == null ? null : plugin.vehicleOf(prey);
+        String lockedName = lockedShip instanceof Sniffer ? name() : lockedShip != null ? "fighter" : prey == null ? "" : prey.getName();
         Vector v = aim(p, jet, 120).toVector().subtract(from.toVector()).normalize();
         from.setDirection(v);
         ItemDisplay body = from.getWorld().spawn(from, ItemDisplay.class, d -> {
@@ -608,7 +634,7 @@ public final class Dropships implements Listener {
             d.setItemStack(it); d.setPersistent(false); d.setTeleportDuration(1);
         });
         from.getWorld().playSound(from, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 2f, .6f);
-        bar(p, locked == null ? "Missile away" : "Missile away: locked on " + locked.getName(), NamedTextColor.GOLD);
+        bar(p, locked == null ? "Missile away" : "Missile away: locked on " + lockedName, NamedTextColor.GOLD);
         new BukkitRunnable() {
             final Vector dir = v; int age;
             @Override public void run() {
@@ -634,17 +660,23 @@ public final class Dropships implements Listener {
         at.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, at, 1);
         at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 3f, 1f);
         double reach = 5;
+        Set<Entity> vehicles = new HashSet<>();
         for (Entity en : at.getWorld().getNearbyEntities(at, reach, reach, reach)) {
             if (!target(en, p, jet) || (en instanceof Tameable tm && tm.isTamed())) continue;
             Vector away = en.getBoundingBox().getCenter().subtract(at.toVector());
             double d = away.length();
             if (d > reach) continue;
+            Entity v = plugin.vehicleOf(en);
+            if (v != null) { if (vehicles.add(v)) plugin.hurtVehicle(v, 45); continue; }
             ((LivingEntity) en).damage(24 * (1 - d / (reach * 1.4)), p);
             if (d > .1) en.setVelocity(en.getVelocity().add(away.multiply(.7 / d).setY(.35)));
         }
     }
 
     // ------------------------------------------------------------------ /jet
+
+    /** C in the browser client: the game never sends that key, so the page passes it on through the panel. */
+    public void cloakKey(Player p) { if (p.getVehicle() != null && isPilot(p)) command(p, "cloak"); }
 
     public void command(Player p, String sub) {
         Sniffer jet = aboard(p);

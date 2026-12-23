@@ -104,4 +104,25 @@ class HeroesTest {
             for (int i = 0; i < 4; i++) assertTrue(Files.exists(a.resolve("items/" + s.piece(i) + ".json")), s.piece(i));
         }
     }
+
+    @Test void theForceReachesAheadAndCarriesGently() {
+        var look = new org.bukkit.util.Vector(0, 0, 1);
+        assertTrue(Force.inCone(look, new org.bukkit.util.Vector(1, 0, 8), 12));
+        assertFalse(Force.inCone(look, new org.bukkit.util.Vector(0, 0, -5), 12));
+        assertFalse(Force.inCone(look, new org.bukkit.util.Vector(0, 0, 13), 12));
+        assertEquals(0, Force.carry(look, look).length(), 1e-9);
+        assertEquals(1.3, Force.carry(look, new org.bukkit.util.Vector(0, 40, 0)).length(), 1e-9);
+    }
+
+    @Test void fightersTurnTheShortWayRound() {
+        assertEquals(176, Fighters.toward(170, -170, 6), 1e-3);
+        assertEquals(-176, Fighters.toward(-170, 170, 6), 1e-3);
+        assertEquals(12, Fighters.toward(10, 12, 6), 1e-3);
+    }
+
+    @Test void theWebFlingsYouOnAndUp() {
+        var v = HeroGear.flung(new org.bukkit.util.Vector(1, 0, 0));
+        assertTrue(v.getX() > 1.5 && v.getY() > .9);
+        assertTrue(HeroGear.flung(new org.bukkit.util.Vector(0, -1, 0)).getY() > .9);
+    }
 }

@@ -45,6 +45,8 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     private com.mncoleman.mc.mythos.beasts.Dragons dragons;
     private com.mncoleman.mc.mythos.heroes.Dropships dropships;
     private com.mncoleman.mc.mythos.heroes.HeroGear heroes;
+    private com.mncoleman.mc.mythos.heroes.Force force;
+    private com.mncoleman.mc.mythos.heroes.Fighters fighters;
 
     public Settings settings() { return settings; }
     public Items items() { return items; }
@@ -56,6 +58,21 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     public AutoDrills drills() { return drills; }
     /** Null when BetterModel isn't installed. */
     public com.mncoleman.mc.mythos.heroes.Dropships dropships() { return dropships; }
+    public com.mncoleman.mc.mythos.heroes.HeroGear heroes() { return heroes; }
+    public com.mncoleman.mc.mythos.heroes.Force force() { return force; }
+    public com.mncoleman.mc.mythos.heroes.Fighters fighters() { return fighters; }
+    /** The Quinjet or starfighter an entity belongs to, or null. */
+    public org.bukkit.entity.Entity vehicleOf(org.bukkit.entity.Entity e) {
+        var ship = fighters == null ? null : fighters.shipOf(e);
+        return ship != null || dropships == null ? ship : dropships.jetOf(e);
+    }
+    /** Weapons on vehicles; false if this isn't one. */
+    public boolean hurtVehicle(org.bukkit.entity.Entity e, double by) {
+        var v = vehicleOf(e);
+        if (v == null) return false;
+        if (v instanceof org.bukkit.entity.Sniffer jet) dropships.hurt(jet, by); else fighters.hurt(v, by);
+        return true;
+    }
 
     /** Null when all is well. */
     private String loadNames() {
@@ -121,6 +138,12 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         heroes = new com.mncoleman.mc.mythos.heroes.HeroGear(this);
         pm.registerEvents(heroes, this);
         getServer().getScheduler().runTaskTimer(this, () -> heroes.tick(), 20L, 2L);
+        force = new com.mncoleman.mc.mythos.heroes.Force(this);
+        pm.registerEvents(force, this);
+        getServer().getScheduler().runTaskTimer(this, () -> force.tick(), 20L, 1L);
+        fighters = new com.mncoleman.mc.mythos.heroes.Fighters(this);
+        pm.registerEvents(fighters, this);
+        getServer().getScheduler().runTaskTimer(this, () -> fighters.tick(), 20L, 1L);
         PluginCommand sc = getCommand("hammer");
         if (sc != null) sc.setExecutor((s, c, l, a) -> { if (s instanceof Player p) heroes.summon(p); else s.sendMessage("Players only."); return true; });
         drills.scanLoaded();
@@ -153,6 +176,8 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         if (dragons != null) dragons.shutdown();
         if (dropships != null) dropships.shutdown();
         if (heroes != null) heroes.shutdown();
+        if (force != null) force.shutdown();
+        if (fighters != null) fighters.shutdown();
         if (lifts != null) lifts.parkAll();
         if (recipes != null) recipes.unregisterAll();
     }
@@ -215,6 +240,10 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
                 if (a.length < 2 || items.resolve(a[1]) == null) {
                     s.sendMessage(Component.text("Usage: /mythos give <item> [player] [amount]. Items: " + String.join(", ", items.typed()), NamedTextColor.RED));
                 } else Commands.give(this, s, items.resolve(a[1]), a.length >= 3 ? a[2] : null, a.length >= 4 ? a[3] : "1");
+            }
+            case "key" -> {                                                       // /mythos key <player> c, from the panel
+                Player who = a.length >= 3 ? getServer().getPlayerExact(a[1]) : null;
+                if (who != null && dropships != null && a[2].equals("c")) dropships.cloakKey(who);
             }
             case "drill" -> drillCommand(s, a);
             case "dragon" -> {

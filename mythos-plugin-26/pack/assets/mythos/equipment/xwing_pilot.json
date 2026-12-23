@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "mythos:xwing_pilot"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "mythos:xwing_pilot"
+   }
+  ]
+ }
+}

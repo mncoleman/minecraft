@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "mythos:chewbacca"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "mythos:chewbacca"
+   }
+  ]
+ }
+}
