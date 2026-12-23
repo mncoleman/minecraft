@@ -389,7 +389,7 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
   areas.push(
     { id: "pk-area-marvel", view: "marvel", short: "Marvel", title: "Marvel", groups: GENRES.marvel.filter(count), help: marvelHelp },
     { id: "pk-area-mistborn", view: "mistborn", short: "Mistborn", title: "Mistborn", groups: GENRES.mistborn.filter(count), help: mistbornHelp },
-    { id: "pk-area-middleearth", view: "middle-earth", short: "Middle-earth", title: "Middle-earth", groups: GENRES.middleearth.filter(count), help: lotrHelp },
+    { id: "pk-area-middleearth", view: "middle-earth", short: "LOTR", title: "LOTR", groups: GENRES.middleearth.filter(count), help: lotrHelp },
     { id: "pk-area-dragons", view: "dragons", short: "Dragons", title: "Dragons", groups: GENRES.dragons.filter(count), help: dragonHelp },
     { id: "pk-area-guns", view: "guns", short: "Guns", title: "Guns", groups: gunGroups, help: qaHelp },
     { id: "pk-area-gear", view: "gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
@@ -409,7 +409,7 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
   const title = cur?.title ?? "Vehicles";
   const hero = `<header class="pk-hero" data-v="${view}"><div><h2>${title}</h2></div><div class="pk-art" aria-hidden="true">${look.art.map(pic).join("")}</div></header>`;
   const nav = cur ? `<nav class="pk-nav" aria-label="${cur.short} sections">
-<input id="pk-q" type="search" placeholder="Search ${cur.short.toLowerCase()}…" autocomplete="off"/>
+<input id="pk-q" type="search" placeholder="Search ${(cur.short === "LOTR" ? cur.short : cur.short.toLowerCase())}…" autocomplete="off"/>
 <div class="pk-rows"><div class="pk-row"><span class="pk-here">${cur.short}</span>${cur.groups.map(chip).join("")}</div></div>
 </nav>` : "";
   const areaHtml = cur ? `<div class="pk-areablock" id="${cur.id}">

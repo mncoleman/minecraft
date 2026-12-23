@@ -53,11 +53,11 @@ document.querySelectorAll(".sk-fig").forEach(function(cv){
 <li>Join again: other players see your new skin.</li>
 </ol>
 <p class="hint" style="margin:.5rem 0 0">The skin dropdown on that screen doesn't open in the current 26 client, so uploading is the way to change skins for now. Your choice is saved in your browser.</p>`;
-  const body = css + pageHead({ eyebrow: "You", title: "Skins", sub: "Pick a skin, download it, and add it in the game. Marvel and Middle-earth characters and every built-in skin." }) + profileTabs("skin")
+  const body = css + pageHead({ eyebrow: "You", title: "Skins", sub: "Pick a skin, download it, and add it in the game. Marvel and LOTR characters and every built-in skin." }) + profileTabs("skin")
     + panel("How to change your skin", how)
     + (mv.length ? panel("Marvel", `<div class="sk-grid">${mv.map(card).join("")}</div>
 <p class="hint" style="margin:.6rem 0 0">A skin only changes how you look. The suits with powers are armor: get them under <a href="/packs?view=marvel">Items, Marvel</a>.</p>`) : "")
-    + panel("Middle-earth", `<div class="sk-grid">${me.map(card).join("")}</div>`)
+    + panel("LOTR", `<div class="sk-grid">${me.map(card).join("")}</div>`)
     + panel("Built-in skins", `<div class="sk-grid">${presets.map(card).join("")}</div>`)
     + js;
   return shell({ title: "Skins", active: "skins", username: m.username, admin: m.admin, body });
