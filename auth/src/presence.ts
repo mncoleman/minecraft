@@ -1,5 +1,6 @@
 import { db } from "./db.ts";
-import { teleportTo, upsertLocation } from "./worlds.ts";
+import { teleportTo, upsertLocation, worldLabel } from "./worlds.ts";
+import { serverStats } from "./stats.ts";
 import { SERVERS, enabledServers, type ServerId } from "./servers.ts";
 
 const TOKEN = process.env.MC_PRESENCE_TOKEN || "";
@@ -64,6 +65,30 @@ export async function getPresence(opts: PresenceOpts = {}): Promise<OnlinePlayer
 export async function serverOfPlayer(username: string, opts: PresenceOpts = {}): Promise<OnlinePlayer | null> {
   const lc = username.toLowerCase();
   return (await getPresence(opts)).find((p) => p.name.toLowerCase() === lc) ?? null;
+}
+
+export interface Person { name: string; online: boolean; srv: ServerId | null; world: string | null; worldName: string | null; x: number | null; y: number | null; z: number | null; seen: number | null }
+/** Every player: where they are now, or where and when they were last seen. Online first, then most recent. */
+export async function peopleNow(): Promise<Person[]> {
+  const on = new Set(enabledServers());
+  const live = new Map((await getPresence({ stale: true })).map((p) => [p.name.toLowerCase(), p]));
+  const last = new Map<string, any>();
+  for (const l of db.query("SELECT * FROM player_locations ORDER BY updated_at DESC").all() as any[])
+    if (on.has(l.server) && !last.has(l.username.toLowerCase())) last.set(l.username.toLowerCase(), l);
+  const played = new Map<string, number>();
+  for (const s of on) for (const st of serverStats(s)) played.set(st.name.toLowerCase(), Math.max(played.get(st.name.toLowerCase()) ?? 0, st.updated));
+  const users = (db.query("SELECT username FROM users").all() as Array<{ username: string }>).map((u) => u.username);
+  // Someone in the game without a panel account (Java or Bedrock) still shows while online.
+  for (const p of live.values()) if (!users.some((u) => u.toLowerCase() === p.name.toLowerCase())) users.push(p.name);
+  return users.map((name): Person => {
+    const k = name.toLowerCase(), p = live.get(k), l = last.get(k);
+    const at = p && typeof p.x === "number" ? { srv: p.server, world: p.world, x: p.x, y: p.y!, z: p.z! }
+      : p ? { srv: p.server, world: p.world, x: null, y: null, z: null }
+      : l ? { srv: l.server as ServerId, world: l.world as string, x: l.x as number, y: l.y as number, z: l.z as number } : null;
+    const r = (n: number | null | undefined) => (n == null ? null : Math.floor(n));
+    return { name, online: !!p, srv: at?.srv ?? null, world: at?.world ?? null, worldName: at ? worldLabel(at.world, at.srv) : null,
+      x: r(at?.x), y: r(at?.y), z: r(at?.z), seen: p ? Math.floor(Date.now() / 1000) : Math.max(l?.updated_at ?? 0, played.get(k) ?? 0) || null };
+  }).sort((a, b) => Number(b.online) - Number(a.online) || (b.seen ?? 0) - (a.seen ?? 0) || a.name.localeCompare(b.name));
 }
 
 /** Poll loop: record each online player's location so the command center can

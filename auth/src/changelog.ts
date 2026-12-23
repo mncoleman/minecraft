@@ -1,12 +1,10 @@
 import type { Hono } from "hono";
 import { currentSession } from "./session.ts";
-import { getPresence } from "./presence.ts";
-import { enabledServers, serverLabel, multiServer, WORLD_EXPLAINER, type ServerId } from "./servers.ts";
-import { listAllWorlds, listWorldsOwnedBy, isLobby, getLocation, worldLabel } from "./worlds.ts";
+import { peopleNow } from "./presence.ts";
+import { planets, mapAssetV } from "./map.ts";
+import { enabledServers, multiServer, WORLD_EXPLAINER } from "./servers.ts";
 import { db } from "./db.ts";
-import { visibleOnlineUsernames } from "./friends.ts";
-import { config } from "./config.ts";
-import { shell, esc, icon, pageHead, tiles, panel, edBadge, type Tile } from "./layout.ts";
+import { shell, esc, icon } from "./layout.ts";
 
 // ── What's new feed ───────────────────────────────────────────────────────────
 // One entry per release, newest first, in plain English for players. The Home
@@ -20,6 +18,17 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    date: "2026-12-22",
+    title: "Your worlds are planets now",
+    items: [
+      "Home is a 3D space with every world as a planet. Drag to look around, scroll or pinch to zoom, or find a world by name. The frame button shows them all again.",
+      "Point at a planet and press Hop in to go there. If the game isn't open yet, it opens and drops you in that world.",
+      "Click a planet to fly into its map.",
+      "Home lists everyone, with where they are or where they were last seen. Press Join to go to them.",
+      "Maps show where people are, live. Point at someone's dot and press Join.",
+    ],
+  },
   {
     date: "2026-12-07",
     title: "People, Stats, and a tidier Worlds tab",
@@ -170,103 +179,143 @@ function feedHtml(): string {
       b.textContent=o?"Show less":"See older updates (${older})";if(!o)f.scrollTop=0;});})();</script>` : ""}`;
 }
 
-const SRV_NOTE: Record<ServerId, string> = { "18": "Classic 1.8 · Paper 1.12.2", "26": "Modern Minecraft 26 · Paper 26.3" };
-
-// ── Home (/) ──────────────────────────────────────────────────────────────────
-// The Play page, server-rendered through shell() (it used to be the static
-// clients/index.html). Game clients under /wasm, /js and /26 are untouched.
+// ── Home (/): every world is a planet ─────────────────────────────────────────
+// Space in the middle (each world a planet drawn from its own map, map.ts
+// planets()), the usual nav on the left, everyone on the right. Clicking a
+// planet flies into it and lands on that world's map.
 async function homePage(me: { sub: string; username: string; admin: boolean }): Promise<string> {
-  const servers = enabledServers();
-  const on = new Set(servers);
-  const onlineAll = await getPresence({ stale: true });
-  const onCount = (s: ServerId) => onlineAll.filter((p) => p.server === s).length;
-  const worlds = listAllWorlds().filter((w) => w.status === "active" && on.has(w.server));
-  const worldsOn = (s: ServerId) => worlds.filter((w) => w.server === s).length;
-  const mine = listWorldsOwnedBy(me.sub).filter((w) => w.status === "active" && on.has(w.server) && !isLobby(w.mv_world_name));
-  const vis = me.admin ? null : visibleOnlineUsernames(me.sub);
-  const meLc = me.username.toLowerCase();
-  const friendsOn = onlineAll.filter((p) => p.name.toLowerCase() !== meLc && (!vis || vis.has(p.name.toLowerCase())));
-  const here = onlineAll.find((p) => p.name.toLowerCase() === meLc)?.server ?? null;
-  const host = config.publicBaseUrl.replace(/^https?:\/\//, "");
-  const has26 = on.has("26");
-  const multi = multiServer();
-  const srvName = (s: ServerId) => (multi ? `Minecraft ${serverLabel(s)}` : "Minecraft");
-
-  const launch = (s: ServerId) => {
-    const n = onCount(s);
-    const play = s === "18"
-      ? `<a class="launch" id="play-primary" href="js/" target="_blank" rel="noopener" title="Shortcut: Y (opens the game in a new tab)">${icon("play")} Play ${has26 ? "1.8" : ""}</a>
-         <p class="hint" id="alt-line" style="margin:.6rem 0 0;text-align:center"></p>`
-      : `<a class="launch l26" id="play-26" href="/26" target="_blank" rel="noopener" title="Opens Minecraft in a new tab">${icon("play")} Play${multi ? " 26" : ""}</a>
-         <p class="hint" style="margin:.6rem 0 0;text-align:center">Opens in your browser.</p>`;
-    return `<section class="srv srv-${s}">
-      <div class="srv-h"><div><div class="name">${icon("server")} ${srvName(s)}</div><div class="ver">${multi ? SRV_NOTE[s] : "Runs in your browser"}</div></div>
-        <span class="chip${n ? " live" : ""}">${n ? '<span class="dot on"></span>' : ""}${n} online</span></div>
-      <div class="srv-b">${play}
-        <div class="sect">Server address <span style="text-transform:none;letter-spacing:0">(only if it ever asks)</span></div>
-        <code data-copy title="Click to copy">${esc(s === "26" && config.play26WsUrl ? config.play26WsUrl : `wss://${host}/${s === "26" ? "26" : ""}`)}</code>
-        ${here === s ? `<p class="hint" style="margin:.7rem 0 0"><span class="dot on"></span>You're on this server right now.</p>` : ""}
-      </div></section>`;
-  };
-
-  // Continue where you left off: your last known spot (newest across servers).
-  const last = servers.map((s) => getLocation(me.username, s)).filter(Boolean)
-    .sort((a, b) => b!.updated_at - a!.updated_at)[0] ?? null;
+  const servers = enabledServers(), has18 = servers.includes("18"), has26 = servers.includes("26"), multi = multiServer();
+  const people = await peopleNow();
+  const list = planets();
   const replies = (db.query(`SELECT COUNT(*) AS n FROM feedback_replies r JOIN feedback f ON f.id = r.feedback_id
     WHERE f.user_id = ? AND r.created_at > ?`).get(me.sub, Math.floor(Date.now() / 1000) - 14 * 86400) as { n: number }).n;
-  const qa = (href: string, ic: string, label: string) => `<a class="pill" href="${href}">${icon(ic)} ${label}</a>`;
-  const startRow = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:0 0 1rem">
-    <div class="card"><div class="hint">Continue where you left off</div>${last
-      ? `<div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${esc(worldLabel(last.world, last.server as any))} <span class="hint" style="font-weight:400">${Math.round(last.x)}, ${Math.round(last.y)}, ${Math.round(last.z)}</span></div>
-         <a href="/map/${esc(last.server)}/${encodeURIComponent(last.world)}">Open on the map →</a> · <a href="/worlds">Worlds</a>`
-      : `<div style="margin:.3rem 0">Nothing yet. Hit Play and your last spot shows up here.</div>`}</div>
-    <div class="card"><div class="hint">Your feedback</div><div style="font-size:1.1rem;font-weight:700;margin:.3rem 0">${replies ? `${replies} new repl${replies === 1 ? "y" : "ies"}` : "No new replies"}</div>
-      <a href="/feedback">${replies ? "Read them →" : "Send feedback →"}</a></div>
-    <div class="card"><div class="hint">Quick actions</div><div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.45rem">
-      ${qa("/ai", "sparkles", "AI builder")}${qa("/packs", "activity", "Get an item")}${qa("/command", "terminal", "Time &amp; weather")}${qa("/worlds#create", "globe", "New world")}${qa("/skins", "user", "Change skin")}</div></div>
-  </div>`;
-
-  const body = `
-    ${pageHead({
-      title: "Home",
-      sub: multi ? "Pick a server and click Play. The game opens in a new tab." : "Click Play to open the game in a new tab.",
-      actions: `<a class="pill" href="/worlds">${icon("globe")} Worlds</a><a class="pill" href="/ai">${icon("sparkles")} AI</a>`,
-    })}
-    ${tiles([
-      // One online tile: everyone in the game (you included), names of the others underneath.
-      { k: "Online now", v: onlineAll.length, f: friendsOn.length
-          ? friendsOn.slice(0, 3).map((p) => esc(p.name)).join(", ") + (friendsOn.length > 3 ? "…" : "")
-          : onlineAll.length ? "only you" : "", tone: servers[0], icon: "activity", href: "/worlds?view=people" },
-      { k: "Worlds", v: servers.reduce((a, s) => a + worldsOn(s), 0), f: multi ? servers.map((s) => `${worldsOn(s)} on ${serverLabel(s)}`).join(" · ") : "", icon: "globe", href: "/worlds" },
-      { k: "Your worlds", v: mine.length, f: mine.length ? mine.slice(0, 3).map((w) => esc(w.name)).join(", ") : "Create one", tone: "acc", icon: "user", href: mine.length ? "/worlds" : "/worlds#create" },
-    ])}
-    ${startRow}
-    <div class="cols-3">
-      <div>
-        <div class="split" style="margin-top:0">${servers.map(launch).join("")}</div>
-        ${panel(`${icon("book")} How it works`, `<ol style="margin:0;padding-left:1.2rem;line-height:1.75">
-          <li>Click <b>Play</b>: the game opens in a new tab and connects you automatically (no menus).${multi ? " Each server has its own worlds." : ""}</li>
-          <li><b>What's a world?</b> ${WORLD_EXPLAINER}</li>
-          <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
-          <li>Use <a href="/worlds">Worlds</a> to <b>Hop in</b> to a world or <b>Join</b> anyone who's online.</li>
-          <li>Want help building? Connect an AI (<a href="/ai">Claude or ChatGPT</a>) to build castles, cart lines and more.</li>
-        </ol><p class="hint" style="margin:.7rem 0 0">New here? Read the <a href="/help">guide →</a></p>`)}
-      </div>
-      <div>${panel(`${icon("megaphone")} What's new`, feedHtml(), `<span class="hint" style="font-size:.78rem">${CHANGELOG.length} updates</span>`)}</div>
+  const boot = JSON.stringify({ me: me.username, planets: list, people, multi }).replace(/</g, "\\u003c");
+  const body = `<style>${HOME_CSS}</style>
+<div class="uni" id="uni">
+  <section class="sky" id="sky" aria-label="Worlds">
+    <canvas id="space" aria-hidden="true"></canvas>
+    <div class="orbs" id="orbs">${list.map((p, i) => `<a class="orb" data-i="${i}" href="/map/${p.srv}/${encodeURIComponent(p.mv)}"><span class="orb-n">${esc(p.name)}</span><span class="orb-c"></span><span class="orb-s"></span></a>`).join("")}<button type="button" class="hopbtn uni-hop" id="hop" hidden>Hop in</button></div>
+    <div class="uni-play">
+      ${has26 ? `<a class="playbtn" id="play-26" href="/26" target="_blank" rel="noopener" title="Opens the game in a new tab. Shortcut: Y">${icon("play")} Play${multi ? " 26" : ""}</a>` : ""}
+      ${has18 ? `<a class="playbtn${has26 ? " alt" : ""}" id="play-primary" href="js/" target="_blank" rel="noopener" title="Opens the game in a new tab">${icon("play")} Play${has26 ? " 1.8" : ""}</a>` : ""}
     </div>
-    <script>(function(){
-      // 1.8 client choice: the WASM build is fastest where JSPI exists; iOS/Safari get the JS build.
-      var ua=navigator.userAgent,isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),
-          isSafari=/^((?!chrome|android|crios|fxios).)*safari/i.test(ua),
-          hasJSPI=(typeof WebAssembly!=="undefined")&&("Suspending" in WebAssembly),useWasm=hasJSPI&&!isIOS&&!isSafari;
-      var p=document.getElementById("play-primary"),alt=document.getElementById("alt-line");if(!p)return;
-      if(useWasm){p.href="wasm/";p.insertAdjacentHTML("beforeend",' <span class="rec">fastest</span>');
-        alt.innerHTML='On an iPhone, iPad, or Safari? <a href="js/" target="_blank" rel="noopener">Play here instead →</a>';}
-      else{p.href="js/";alt.innerHTML='On a computer with Chrome or Firefox? <a href="wasm/" target="_blank" rel="noopener">Play the faster version →</a>';}
-    })();</script>`;
-  // On Home, Y launches the 1.8 game instead of navigating to Home.
-  return shell({ title: "Home", active: "play", username: me.username, admin: me.admin, body, keys: { y: "#play-primary" } });
+    <div class="uni-find" role="search">${icon("search")}<input id="f-q" type="text" placeholder="Find a world" aria-label="Find a world" role="combobox" aria-expanded="false" aria-controls="f-l" aria-autocomplete="list" autocomplete="off" spellcheck="false"/><ul id="f-l" role="listbox" aria-label="Worlds" hidden></ul></div>
+    <div class="uni-view"><button type="button" id="v-fit" title="Show all worlds" aria-label="Show all worlds">${icon("fit")}</button><button type="button" id="v-in" title="Zoom in" aria-label="Zoom in">${icon("plus")}</button><button type="button" id="v-out" title="Zoom out" aria-label="Zoom out">${icon("minus")}</button></div>
+    <div class="uni-tools">
+      <button type="button" class="pill" data-draw="d-new" aria-expanded="false">${icon("megaphone")} What's new</button>
+      <button type="button" class="pill" data-draw="d-how" aria-expanded="false">${icon("book")} How it works</button>
+      <a class="pill" href="/worlds#create">${icon("plus")} New world</a>
+      ${replies ? `<a class="pill" href="/feedback">${icon("message")} ${replies} repl${replies === 1 ? "y" : "ies"} to your feedback</a>` : ""}
+    </div>
+    <div class="uni-draw" id="d-new" hidden><h3>What's new</h3>${feedHtml()}</div>
+    <div class="uni-draw" id="d-how" hidden><h3>How it works</h3><ol>
+      <li><b>Play</b> opens the game in a new tab and connects you by itself.</li>
+      <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
+      <li>Each planet is a world. ${WORLD_EXPLAINER}</li>
+      <li>Drag to look around, scroll or pinch to zoom. The frame button brings every world back into view.</li>
+      <li>Point at a planet and press <b>Hop in</b> to go there, or <b>Join</b> beside a person to go to them. If the game isn't open yet, it opens and drops you there.</li>
+      <li>Click a planet to open its map and see who is there. Click a person to go to where they are.</li>
+      <li>A grey-rimmed planet hasn't been mapped yet, so its ground is worked out from the world's seed.</li>
+    </ol><p class="hint">New here? <a href="/help">Read the guide</a></p></div>
+  </section>
+  <aside class="crew" id="crew" aria-label="People">
+    <button type="button" class="crew-h" id="crew-h" aria-expanded="true" aria-controls="crew-l"><span>People</span><span class="crew-n" id="crew-n"></span></button>
+    <div class="crew-l" id="crew-l"></div>
+    <a class="crew-f" href="/worlds?view=people">All players and time played</a>
+  </aside>
+</div>
+<script>window.UNI=${boot}</script><script src="/map/assets/universe.js?v=${mapAssetV()}"></script>
+${has18 ? `<script>(function(){
+  // 1.8 client choice: the WASM build is fastest where JSPI exists; iOS/Safari get the JS build.
+  var ua=navigator.userAgent,ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),saf=/^((?!chrome|android|crios|fxios).)*safari/i.test(ua);
+  if(typeof WebAssembly!=="undefined"&&("Suspending" in WebAssembly)&&!ios&&!saf)document.getElementById("play-primary").href="wasm/";
+})();</script>` : ""}`;
+  // On Home, Y launches the game instead of navigating to Home.
+  return shell({ title: "Home", active: "play", username: me.username, admin: me.admin, full: true, body, keys: { y: has26 ? "#play-26" : "#play-primary" } });
 }
+const HOME_CSS = `
+.uni{height:100%;display:grid;grid-template-columns:minmax(0,1fr) var(--side);background:#05070b}
+.sky{position:relative;overflow:hidden;min-width:0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}.sky.grab,.sky.grab .orb{cursor:grabbing}
+.orbs{position:absolute;inset:0;z-index:1;isolation:isolate;pointer-events:none}.orb{pointer-events:auto}
+.sky canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.orb{position:absolute;left:0;top:0;display:block;border-radius:50%;color:var(--text);outline:0;-webkit-tap-highlight-color:transparent}
+.orb-n,.orb-s{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center;text-shadow:0 1px 0 #000,0 0 8px #05070b,0 0 3px #05070b}
+.orb-n{bottom:calc(100% + 7px);font-weight:700;font-size:.95rem;letter-spacing:-.005em;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.orb-s{top:calc(100% + 7px);font-size:.78rem;color:#a9b2bf;opacity:0;transition:opacity .15s}
+.orb.live .orb-s,.orb.hov .orb-s,.orb:focus-visible .orb-s{opacity:1}
+.orb.live .orb-s{color:#8fe6b2}
+.orb-n{transition:opacity .15s}.orb-n.off,.orb-s.off,.orb.away,.orb.dim .orb-n,.orb.dim .orb-s{opacity:0!important}.orb.away{pointer-events:none}
+.orb.hov .orb-n,.orb.hov .orb-s,.orb:focus-visible .orb-n{opacity:1!important}
+.orb.focus .orb-s{opacity:1}.orb.focus .orb-s::after{content:"Click to open the map";display:block;color:var(--muted)}
+.hopbtn{height:28px;min-height:0;margin:0;padding:0 .8rem;border:0;border-radius:8px;background:var(--accent);color:#06140c;font-weight:750;font-size:.8rem;line-height:28px;white-space:nowrap;cursor:pointer}
+.hopbtn:hover{background:#62e096;color:#06140c}.hopbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}.hopbtn:disabled{opacity:.6}
+.uni-hop{position:absolute;left:0;top:0;z-index:1002;pointer-events:auto;box-shadow:0 2px 12px rgba(0,0,0,.55)}.uni-hop[hidden],.sky.grab .uni-hop,.uni.fly .uni-hop{display:none}
+.orb-c{position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent;transition:border-color .15s}
+.orb.hov .orb-c{border-color:rgba(230,233,238,.55)}
+.orb:focus-visible .orb-c{border-color:var(--accent)}
+.orb.lit .orb-c{border-color:var(--accent)}
+.orb.hov,.orb:focus-visible{z-index:1001!important}
+.uni.nogl .orb{background:#1a2029 center/cover;image-rendering:pixelated;box-shadow:inset -14px -14px 30px rgba(0,0,0,.65)}
+.uni-play{position:absolute;top:20px;left:50%;transform:translateX(-50%);display:flex;gap:.6rem;z-index:4}
+.playbtn{display:flex;align-items:center;justify-content:center;gap:.55rem;min-width:176px;height:52px;border-radius:12px;background:var(--accent);color:#06140c;font-weight:800;font-size:1.12rem;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
+.playbtn .ic{fill:currentColor}
+.playbtn:hover{background:#62e096;color:#06140c}.playbtn:active{transform:translateY(1px)}
+.playbtn:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.playbtn.alt{background:#1a2029;color:var(--text);min-width:120px}
+.uni-find{position:absolute;top:20px;left:16px;z-index:5;width:min(230px,calc(50% - 116px));cursor:auto}
+.uni-find>.ic{position:absolute;left:12px;top:12px;width:16px;height:16px;color:var(--dim);pointer-events:none}
+.uni-find input{width:100%;height:40px;margin:0;padding:0 .7rem 0 2.2rem;border-radius:10px;border:1px solid var(--line2);background:rgba(17,21,27,.9);color:var(--text);font-size:.92rem}
+.uni-find ul{position:absolute;top:46px;left:0;width:max(100%,250px);max-height:min(340px,50vh);overflow:auto;margin:0;padding:.35rem;list-style:none;background:#11151b;border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.uni-find li{display:flex;justify-content:space-between;gap:.8rem;margin:0;padding:.5rem .6rem;border-radius:8px;font-size:.9rem;cursor:pointer}
+.uni-find li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}.uni-find li span{flex:none;font-size:.8rem;color:var(--dim)}
+.uni-find li:hover,.uni-find li[aria-selected="true"]{background:var(--panel2)}.uni-find li.none{color:var(--muted);cursor:default;background:none}
+.uni-view{position:absolute;right:16px;bottom:16px;z-index:4;display:flex;flex-direction:column;gap:.4rem}
+.uni-view button{display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;margin:0;border-radius:10px;border:1px solid var(--line2);background:rgba(17,21,27,.9);color:var(--text)}
+.uni-view button:hover{background:var(--line2)}.uni-view button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.uni-view .ic{width:18px;height:18px;margin:0}
+.uni-tools{position:absolute;left:16px;bottom:16px;display:flex;gap:.45rem;flex-wrap:wrap;z-index:4;max-width:calc(100% - 90px)}
+.uni-tools .pill{min-height:36px;padding:0 .75rem;background:rgba(17,21,27,.9)}
+.uni-tools .pill[aria-expanded="true"]{border-color:var(--accent-b);color:#fff}
+.uni-draw{position:absolute;left:16px;bottom:62px;z-index:5;width:min(400px,calc(100% - 32px));max-height:min(520px,calc(100% - 150px));overflow:auto;background:#11151b;border:1px solid var(--line2);border-radius:12px;padding:1rem 1.1rem;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.uni-draw ol{margin:0;padding-left:1.15rem;font-size:.9rem}.uni-draw li{margin:.35rem 0}
+.uni.fly .orbs,.uni.fly .orb,.uni.fly .uni-find,.uni.fly .uni-view,.uni.fly .uni-play,.uni.fly .uni-tools,.uni.fly .uni-draw{opacity:0;pointer-events:none}
+.orbs,.uni-play,.uni-tools,.uni-find,.uni-view{transition:opacity .25s}
+.crew{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:linear-gradient(180deg,#0f1318,#0b0e12);z-index:6}
+.crew-h{display:flex;align-items:center;justify-content:space-between;width:100%;height:68px;padding:0 1.3rem;border:0;background:none;border-radius:0;font-size:1.02rem;font-weight:800;letter-spacing:-.02em;text-align:left;cursor:default}
+.crew-n{font-size:.82rem;font-weight:600;letter-spacing:0;color:var(--muted)}
+.crew-l{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding:0 .75rem}
+.crew-g{font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding:.8rem .6rem .3rem}.crew-g:first-child{padding-top:.2rem}
+.per{display:flex;align-items:center;gap:.6rem;padding:.48rem .6rem;margin-bottom:.15rem;border-radius:8px;border:1px solid transparent;color:#aeb6c2;min-width:0}
+
+.per-r{position:relative}.per-j{position:absolute;right:.5rem;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none}
+.per-r:hover .per-j,.per-r:focus-within .per-j{opacity:1;pointer-events:auto}
+.per-r.can:hover .per-t,.per-r.can:focus-within .per-t{padding-right:54px}.per-r.can:hover em,.per-r.can:focus-within em{display:none}
+@media (hover:hover){.per-r.can:hover .per-b i,.per-r.can:focus-within .per-b i{display:none}}
+.per-r:hover a.per,a.per:focus-visible{background:var(--panel2);color:var(--text);outline:0}
+.per-t{min-width:0;flex:1}.per-a,.per-b{display:flex;align-items:baseline;gap:.35rem;min-width:0}
+.per-a b{font-size:.9rem;font-weight:600;line-height:1.35;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.per i,.per em{font-style:normal;flex:none;white-space:nowrap;color:var(--dim)}.per-a i{font-size:.75rem}.per em{margin-left:auto;font-size:.72rem}
+.per-b{font-size:.76rem;line-height:1.4;color:var(--muted)}.per-b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.per-b i{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+@media (hover:none){.per-j{opacity:1;pointer-events:auto}.per-r.can .per-t{padding-right:60px}.hopbtn.per-j{height:34px;line-height:34px}}
+.per em.on{color:var(--accent);font-weight:650}
+.crew-f{display:flex;align-items:center;margin:0 .75rem;padding:0 .6rem;height:60px;border-top:1px solid var(--line);font-size:.84rem}
+@media (max-width:900px){
+  .uni{position:relative;display:block}.sky{height:calc(100% - 57px)}
+  .crew{position:absolute;left:0;right:0;bottom:0;border-left:0;border-top:1px solid var(--line)}
+  .crew-h{cursor:pointer;padding:0 1rem;height:56px}
+  .crew.shut .crew-l,.crew.shut .crew-f{display:none}
+  .crew-l{max-height:44dvh}
+  .orb-n{font-size:.8rem;max-width:104px;bottom:calc(100% + 4px)}.orb-s{font-size:.72rem;top:calc(100% + 3px)}
+  .uni-find{top:auto;bottom:54px;left:10px;width:min(230px,calc(100% - 70px))}.uni-find input{font-size:16px}.uni-find ul{top:auto;bottom:46px}
+  .uni-view{right:10px;bottom:54px}#v-in,#v-out{display:none}
+  .uni-play{top:12px}.playbtn{height:46px;min-width:150px}
+  .uni-tools{left:10px;right:0;bottom:10px;max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.35rem}.uni-tools .pill{flex:none;padding:0 .55rem;font-size:.8rem}.uni-draw{left:10px;bottom:54px;width:calc(100% - 20px)}
+}
+.mp-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:95;max-width:min(92vw,520px);padding:.6rem .9rem;border-radius:10px;background:#13291d;border:1px solid var(--accent-d);color:#cdeede;font-size:.9rem;display:none}
+.mp-toast.show{display:block}
+.mp-toast.err{background:#2c151b;border-color:#6b2c39;color:#ffb3c0}
+@media (prefers-reduced-motion:reduce){.orbs,.uni-play,.uni-tools{transition:none}}
+`;
 
 export function mountChangelog(app: Hono): void {
   app.get("/", async (c) => {

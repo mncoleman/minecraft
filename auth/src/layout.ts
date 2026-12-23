@@ -31,6 +31,7 @@ const ICONS: Record<string, string> = {
   megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  back: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
   home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -40,6 +41,8 @@ const ICONS: Record<string, string> = {
   play: '<polygon points="6 3 20 12 6 21 6 3"/>',
   server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
@@ -82,7 +85,7 @@ export const SHARED_CSS = `
 *{box-sizing:border-box}
 /* Reserve the scrollbar's space so switching between short and long pages doesn't shift the layout. */
 html{scrollbar-gutter:stable}
-body.full{scrollbar-gutter:auto}
+html:has(body.full){scrollbar-gutter:auto}
 body{margin:0;font:15px/1.55 ui-sans-serif,system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);min-height:100vh}
 a{color:var(--link);text-decoration:none}
 .codeblock{position:relative;margin:.2rem 0 .6rem}
@@ -300,6 +303,12 @@ body.full{overflow:hidden;height:100vh;height:100dvh}
 body.full .app{height:100vh;height:100dvh;min-height:0}
 body.full .main{position:relative;overflow:hidden;min-height:0}
 body.full .wrap.full{max-width:none;margin:0;padding:0;height:100%}
+body.full.bare .app{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+/* a person's square head: their initial on their own colour (Home, map) */
+.av{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:5px;font:800 .82rem/1 var(--mono);color:#0a0c10;box-shadow:inset 0 -4px 0 rgba(0,0,0,.16)}
+.av.off{filter:saturate(.35) brightness(.62)}
+/* moving between Home and a world's map fades instead of flashing */
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}::view-transition-old(root),::view-transition-new(root){animation-duration:.38s}}
 /* ── tablets: narrower sidebar, stacked columns ─────────────────────────── */
 @media (max-width:1100px){
   .cols,.cols-3{grid-template-columns:minmax(0,1fr)}
@@ -445,6 +454,7 @@ interface ShellOpts {
   err?: string | null;
   wide?: boolean; // use the wider container (dense admin tables)
   full?: boolean; // full-screen app view (the Map): the content fills the screen and the page never scrolls
+  bare?: boolean; // no sidebar: a world's map, reached from Home and left with its Back button
   /** Extra single-key shortcuts for this page (override the nav map). */
   keys?: Record<string, string>;
 }
@@ -556,9 +566,9 @@ export function shell(o: ShellOpts): string {
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"/><link rel="apple-touch-icon" href="/email-logo.png"/>
-<title>${esc(o.title)} · Minecraft</title><link rel="stylesheet" href="${PANEL_CSS_PATH}"/></head><body${o.full ? ' class="full"' : ""}>
+<title>${esc(o.title)} · Minecraft</title><link rel="stylesheet" href="${PANEL_CSS_PATH}"/></head><body${o.full ? ` class="full${o.bare ? " bare" : ""}"` : ""}>
 <div class="app">
-<nav class="nav" aria-label="Panel">
+${o.bare ? "" : `<nav class="nav" aria-label="Panel">
   <a class="brand" href="/">${icon("pickaxe")}<span>Minecraft<small>Command center</small></span></a>
   <button type="button" class="jump-btn" id="jump-open" aria-haspopup="dialog">${icon("search")}<span>Search or jump to…</span><kbd>⌘K</kbd></button>
   <div class="tabs">
@@ -579,7 +589,7 @@ export function shell(o: ShellOpts): string {
     ${o.admin ? tab("admin", "/admin", "Admin", "shield", "A") : ""}
   </div>
   <div class="acct"><span><b>${esc(o.username)}</b>${o.admin ? ' <span class="badge badge-admin">admin</span>' : ""}</span><form method="post" action="/logout" style="margin:0;display:inline"><button class="tab-btn" type="submit">Log out</button></form></div>
-</nav>
+</nav>`}
 <main class="main"><div class="wrap${o.full ? " full" : o.wide ? " wide" : ""}">
   ${o.msg ? `<div class="flash">${esc(o.msg)}</div>` : ""}
   ${o.err ? `<div class="flash flash-err">${esc(o.err)}</div>` : ""}

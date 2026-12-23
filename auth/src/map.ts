@@ -16,17 +16,19 @@
 // plans served to everyone else (slice.py writes a _pub copy), and their
 // components are left out of the redstone layer.
 import type { Hono, Context } from "hono";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, unlinkSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { db, type User } from "./db.ts";
 import { config } from "./config.ts";
 import { currentSession, rateLimited } from "./session.ts";
 import { SERVERS, isEnabled, parseServer, serverLabel, multiServer, type ServerId } from "./servers.ts";
-import { getWorldByMv, listAllWorlds, isLobby, listSavedLocations, worldDir, type World } from "./worlds.ts";
-import { shell, esc, pageHead, edBadge } from "./layout.ts";
+import { getWorldByMv, listAllWorlds, isLobby, listSavedLocations, worldDir, fetchWorldSeed, type World } from "./worlds.ts";
+import { shell, esc, icon, pageHead, edBadge } from "./layout.ts";
 import { plugin } from "./buildapi.ts";
 import { rcon } from "./rcon.ts";
+import { peopleNow } from "./presence.ts";
 
 const now = () => Math.floor(Date.now() / 1000);
 const OWNER_EMAIL = (config.adminEmails[0] || "").toLowerCase();
@@ -719,11 +721,204 @@ export async function mapTool(u: User, srv: ServerId, mv: string, a: any): Promi
   throw new Error("action must be list, add, update or remove.");
 }
 
+// ── planets (the Home page) ──────────────────────────────────────────────────
+// Each world is a planet. Its surface is the world's own map tiles; wherever
+// nobody has explored yet, the ground comes from the world's seed: the same five
+// climate noises the 1.18+ generator uses (continents, erosion, ridges,
+// temperature, humidity), so oceans and mountains are where the game puts them.
+// It colours climate, not exact biomes, and knows nothing about builds.
+const M64 = (1n << 64n) - 1n;
+const rotl = (x: bigint, k: bigint) => ((x << k) | (x >> (64n - k))) & M64;
+class Xoro {
+  constructor(public lo: bigint, public hi: bigint) {}
+  static fromSeed(seed: bigint): Xoro {
+    const mix = (x: bigint) => { x = ((x ^ (x >> 30n)) * 0xbf58476d1ce4e5b9n) & M64; x = ((x ^ (x >> 27n)) * 0x94d049bb133111ebn) & M64; return x ^ (x >> 31n); };
+    const l = (seed & M64) ^ 0x6a09e667f3bcc909n;
+    return new Xoro(mix(l), mix((l + 0x9e3779b97f4a7c15n) & M64));
+  }
+  next(): bigint {
+    const l = this.lo; let h = this.hi;
+    const n = (rotl((l + h) & M64, 17n) + l) & M64;
+    h ^= l;
+    this.lo = rotl(l, 49n) ^ h ^ ((h << 21n) & M64); this.hi = rotl(h, 28n);
+    return n;
+  }
+  double(): number { return Number(this.next() >> 11n) * 1.1102230246251565e-16; }
+  int(bound: number): number {
+    const b = BigInt(bound), lim = ((1n << 32n) - b) % b;
+    let m = (this.next() & 0xffffffffn) * b;
+    while ((m & 0xffffffffn) < lim) m = (this.next() & 0xffffffffn) * b;
+    return Number(m >> 32n);
+  }
+  /** The generator's positional fork: a child stream per name. */
+  fork(): (name: string) => Xoro {
+    const lo = this.next(), hi = this.next();
+    return (name) => { const d = createHash("md5").update(name).digest(); return new Xoro(lo ^ d.readBigUInt64BE(0), hi ^ d.readBigUInt64BE(8)); };
+  }
+}
+type Noise = (x: number, y: number, z: number) => number;
+function perlin(r: Xoro): Noise {
+  const xo = r.double() * 256, yo = r.double() * 256, zo = r.double() * 256;
+  const p = new Uint8Array(256); for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 0; i < 256; i++) { const j = i + r.int(256 - i), t = p[i]; p[i] = p[j]; p[j] = t; }
+  const g = (h: number, x: number, y: number, z: number) => {
+    switch (h & 15) {
+      case 0: return x + y; case 1: return -x + y; case 2: return x - y; case 3: return -x - y;
+      case 4: return x + z; case 5: return -x + z; case 6: return x - z; case 7: return -x - z;
+      case 8: return y + z; case 9: return -y + z; case 10: return y - z; case 11: return -y - z;
+      case 12: return x + y; case 13: return -y + z; case 14: return -x + y; default: return -y - z;
+    }
+  };
+  const f = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), mix = (t: number, a: number, b: number) => a + t * (b - a);
+  return (x, y, z) => {
+    x += xo; y += yo; z += zo;
+    const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); x -= X; y -= Y; z -= Z;
+    const u = f(x), v = f(y), w = f(z);
+    const a = p[X & 255] + Y, b = p[(X + 1) & 255] + Y;
+    const aa = p[a & 255] + Z, ab = p[(a + 1) & 255] + Z, ba = p[b & 255] + Z, bb = p[(b + 1) & 255] + Z;
+    return mix(w,
+      mix(v, mix(u, g(p[aa & 255], x, y, z), g(p[ba & 255], x - 1, y, z)), mix(u, g(p[ab & 255], x, y - 1, z), g(p[bb & 255], x - 1, y - 1, z))),
+      mix(v, mix(u, g(p[(aa + 1) & 255], x, y, z - 1), g(p[(ba + 1) & 255], x - 1, y, z - 1)), mix(u, g(p[(ab + 1) & 255], x, y - 1, z - 1), g(p[(bb + 1) & 255], x - 1, y - 1, z - 1))));
+  };
+}
+function normalNoise(r: Xoro, first: number, amps: number[]): Noise {
+  const octaves = () => {
+    const at = r.fork(), n = amps.length, out: Array<[Noise, number, number]> = [];
+    amps.forEach((a, i) => { if (a) out.push([perlin(at("octave_" + (first + i))), 2 ** (first + i), (a * 2 ** (n - 1 - i)) / (2 ** n - 1)]); });
+    return out;
+  };
+  const a = octaves(), b = octaves();
+  const used = amps.map((x, i) => (x ? i : -1)).filter((i) => i >= 0), span = used[used.length - 1] - used[0];
+  const k = (1 / 6) / (0.1 * (1 + 1 / (span + 1))), S = 1.0181268882175227;
+  return (x, y, z) => {
+    let v = 0;
+    for (const [n, f, w] of a) v += w * n(x * f, y * f, z * f);
+    for (const [n, f, w] of b) v += w * n(x * S * f, y * S * f, z * S * f);
+    return v * k;
+  };
+}
+/** The game's reading of a typed seed: a number, else Java's String.hashCode. */
+function seedNumber(s: string): bigint {
+  if (/^[+-]?\d{1,20}$/.test(s.trim())) return BigInt.asIntN(64, BigInt(s.trim().replace(/^\+/, "")));
+  let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return BigInt(h);
+}
+/** Climate at a block position, as the 1.18+ generator samples it. */
+export function seedClimate(seed: string): (x: number, z: number) => { c: number; e: number; w: number; t: number; h: number } {
+  const at = Xoro.fromSeed(seedNumber(seed)).fork();
+  const mk = (n: string, first: number, amps: number[]) => normalNoise(at("minecraft:" + n), first, amps);
+  const off = mk("offset", -3, [1, 1, 1, 0]), T = mk("temperature", -10, [1.5, 0, 1, 0, 0, 0]), H = mk("vegetation", -8, [1, 1, 0, 0, 0, 0]);
+  const C = mk("continentalness", -9, [1, 1, 2, 2, 2, 1, 1, 1, 1]), E = mk("erosion", -9, [1, 1, 0, 1, 1]), W = mk("ridge", -7, [1, 2, 1, 0, 0, 0]);
+  return (bx, bz) => {
+    const x = bx / 4, z = bz / 4, sx = x + off(x, 0, z) * 4, sz = z + off(z, x, 0) * 4;
+    return { c: C(sx, 0, sz), e: E(sx, 0, sz), w: W(sx, 0, sz), t: T(sx, 0, sz), h: H(sx, 0, sz) };
+  };
+}
+/** A w×h RGB picture of a seed's ground, `step` blocks per pixel, in the map's colours. */
+export function seedPicture(seed: string, x0: number, z0: number, step: number, w: number, h: number, at = seedClimate(seed)): Uint8Array {
+  const rise = 0.02 * Math.min(1, Math.max(0.15, step / 32)), out = new Uint8Array(w * h * 3), prev = new Float32Array(w);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = at(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step), pv = 1 - Math.abs(3 * Math.abs(k.w) - 2);
+    const cold = k.t < -0.45; let col: number[], land = true;
+    if (k.c < -1.05) col = [130, 112, 128];
+    else if (k.c < -0.19) { land = false; col = cold ? [150, 160, 235] : k.c < -0.455 ? [42, 44, 176] : [56, 56, 224]; }
+    else if (k.c < -0.11 && k.e > -0.375) col = cold ? [224, 224, 224] : [217, 205, 143];
+    else if (pv < -0.85 && k.e > -0.78) { land = false; col = cold ? [150, 160, 235] : [56, 56, 224]; }
+    else if (k.e < -0.375 && pv > 0.2 && k.c > 0.03) col = pv > 0.56 && k.t < 0.2 ? [232, 236, 238] : [112, 112, 112];
+    else if (cold) col = k.h > 0.1 ? [120, 150, 130] : [224, 224, 224];
+    else if (k.e > 0.55 && k.t < 0.55 && k.c > -0.11) col = [72, 98, 44];
+    else if (k.t < -0.15) col = k.h > -0.1 ? [44, 104, 52] : [104, 146, 62];
+    else if (k.t < 0.2) col = k.h < -0.1 ? [112, 157, 49] : k.h < 0.3 ? [40, 124, 30] : [18, 88, 14];
+    else if (k.t < 0.55) col = k.h < -0.1 ? [158, 150, 66] : k.h < 0.3 ? [84, 146, 40] : [24, 128, 10];
+    else col = k.h < 0.1 ? [222, 208, 148] : [188, 102, 50];
+    // Like an in-game map: lighter where the ground rises from the block to the north, darker where it falls.
+    const hgt = land ? k.c * 1.5 + (1 - k.e) * (pv + 1) * 0.5 : -2, d = j ? hgt - prev[i] : 0;
+    prev[i] = hgt;
+    const s = !land ? 1 : d > rise ? 1.1 : d < -rise ? 0.86 : 1, o = (j * w + i) * 3;
+    for (let q = 0; q < 3; q++) out[o + q] = Math.min(255, col[q] * s);
+  }
+  return out;
+}
+/** Smallest possible PNG writer (8-bit RGB). */
+export function pngRgb(rgb: Uint8Array, w: number, h: number): Uint8Array {
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let j = 0; j < h; j++) raw.set(rgb.subarray(j * w * 3, (j + 1) * w * 3), j * (w * 3 + 1) + 1);
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]), b = Buffer.alloc(body.length + 8);
+    b.writeUInt32BE(data.length, 0); body.copy(b, 4); b.writeUInt32BE(Bun.hash.crc32(body) >>> 0, body.length + 4); return b;
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", new Uint8Array(0))]);
+}
+
+const GLOBE_PX = 512;
+/** The square of world a planet shows, and how much of it has been explored. */
+const viewCache = new Map<string, { at: number; v: { x0: number; z0: number; side: number; regions: number; tiles: Array<[string, number, number, number]> } }>();
+function globeView(srv: ServerId, mv: string) {
+  const key = `${srv}/${mv}`, hit = viewCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const man = manifest(srv, mv), t = Object.keys(man?.tiles ?? {});
+  const base = t.filter((k) => k.startsWith("0/")).map((k) => k.split("/").slice(1).map(Number));
+  // Centre on the middle of what's explored; the outer tenth (one long trip) doesn't count.
+  const mid = (i: number) => { const a = base.map((b) => b[i]).sort((p, q) => p - q); return a.length ? a[a.length >> 1] * 512 + 256 : 0; };
+  const cx = mid(0), cz = mid(1);
+  const reach = base.map((b) => Math.max(Math.abs(b[0] * 512 + 256 - cx), Math.abs(b[1] * 512 + 256 - cz)) + 256).sort((p, q) => p - q);
+  const side = Math.min(16384, Math.max(4096, Math.ceil(((reach[Math.floor(reach.length * 0.9)] ?? 0) * 2.6) / 1024) * 1024));
+  const x0 = cx - side / 2, z0 = cz - side / 2;
+  let lv = 0; while (lv > (man?.min_zoom ?? 0) && side / (512 * 2 ** -lv) > 4) lv--;
+  const span = 512 * 2 ** -lv;
+  const tiles = t.filter((k) => k.startsWith(lv + "/")).map((k) => { const [, x, y] = k.split("/").map(Number); return [`/map/tiles/${srv}/${mv}/${lv}/${x}_${y}.png?v=${man!.tiles[k]}`, x * span, y * span, span] as [string, number, number, number]; })
+    .filter(([, x, z]) => x < x0 + side && x + span > x0 && z < z0 + side && z + span > z0).slice(0, 64);
+  const v = { x0, z0, side, regions: base.length, tiles };
+  viewCache.set(key, { at: Date.now(), v });
+  return v;
+}
+/** Every world as a planet, for the Home page. */
+export function planets() {
+  const owner = new Map((db.query("SELECT id, username FROM users").all() as Array<{ id: string; username: string }>).map((u) => [u.id, u.username]));
+  return listAllWorlds().filter((w) => w.status === "active" && isEnabled(w.server)).map((w) => {
+    const g = globeView(w.server, w.mv_world_name), lobby = isLobby(w.mv_world_name);
+    return {
+      srv: w.server, mv: w.mv_world_name, name: lobby ? "Lobby" : w.name, owner: lobby ? null : owner.get(w.owner_user_id) ?? null,
+      ...g, ground: `/map/globe/${w.server}/${w.mv_world_name}?v=${g.x0}_${g.z0}_${g.side}_2`,
+    };
+  });
+}
+const seedMemo = new Map<string, string>();
+async function worldSeed(w: World): Promise<string | null> {
+  const k = `${w.server}/${w.mv_world_name}`;
+  const s = w.seed || seedMemo.get(k) || await fetchWorldSeed(w.mv_world_name, w.server).catch(() => null);
+  if (s) seedMemo.set(k, s);
+  return s;
+}
+// One at a time, so opening Home can't tie up the panel; then kept on disk.
+let globeLine: Promise<unknown> = Promise.resolve();
+function globePng(w: World): Promise<{ png: Uint8Array; keep: boolean }> {
+  const run = async () => {
+    const seed = await worldSeed(w), g = globeView(w.server, w.mv_world_name);
+    const file = `${MAP_DIR}/globes/${w.server}_${w.mv_world_name}_${Bun.hash(`2|${seed}|${g.x0}|${g.z0}|${g.side}`).toString(36)}.png`;
+    if (existsSync(file)) return { png: new Uint8Array(readFileSync(file)), keep: true };
+    // No seed yet (server down): use the world's name, but don't keep the result.
+    // Drawn a few rows at a time (each strip starts one row early, for its shading), so the panel keeps answering in between.
+    const at = seedClimate(seed ?? w.mv_world_name), step = g.side / GLOBE_PX, rgb = new Uint8Array(GLOBE_PX * GLOBE_PX * 3), ROWS = 8;
+    for (let j = 0; j < GLOBE_PX; j += ROWS) {
+      rgb.set(seedPicture("", g.x0, g.z0 + (j - 1) * step, step, GLOBE_PX, ROWS + 1, at).subarray(GLOBE_PX * 3), j * GLOBE_PX * 3);
+      await new Promise((ok) => setTimeout(ok, 1));
+    }
+    const png = pngRgb(rgb, GLOBE_PX, GLOBE_PX);
+    if (seed) try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, png); } catch { /* read-only: draw it again next time */ }
+    return { png, keep: !!seed };
+  };
+  const p = globeLine.then(run); globeLine = p.catch(() => {});
+  return p;
+}
+
 // ── pages + JSON API ─────────────────────────────────────────────────────────
 // Map assets: Leaflet (vendored from node_modules) + the map client.
 const LEAFLET_DIR = new URL("../node_modules/leaflet/dist/", import.meta.url).pathname;
 const PUB_DIR = new URL("../public/", import.meta.url).pathname;
 const MAP_ASSETS = [LEAFLET_DIR + "leaflet.js", LEAFLET_DIR + "leaflet.css", PUB_DIR + "map.js", PUB_DIR + "map.css"];
+export const mapAssetV = (): string => ASSET_V;
 // Content hash of the four files, so a restart with unchanged assets keeps the
 // browser's cached copies, and the URLs can be cached as immutable.
 const ASSET_V = (() => {
@@ -763,7 +958,7 @@ function sameOrigin(c: Context): boolean {
 function mapShell(v: Viewer, title: string, boot: any, body: string): string {
   const head = `<link rel="stylesheet" href="/map/assets/leaflet.css?v=${ASSET_V}"/><link rel="stylesheet" href="/map/assets/map.css?v=${ASSET_V}"/>`;
   const scripts = `<script>window.MAP_BOOT=${JSON.stringify(boot).replace(/</g, "\\u003c")}</script><script src="/map/assets/leaflet.js?v=${ASSET_V}"></script><script src="/map/assets/map.js?v=${ASSET_V}"></script>`;
-  return shell({ title, active: "map", username: v.username, admin: v.admin, full: true, body: head + body + scripts });
+  return shell({ title, active: "map", username: v.username, admin: v.admin, full: true, bare: true, body: head + body + scripts });
 }
 /** A card that floats over the map; its header collapses it. */
 function mapCard(id: string, title: string, inner: string): string {
@@ -787,10 +982,24 @@ export function mountMap(app: Hono): void {
   app.get("/map/assets/leaflet.js", asset(LEAFLET_DIR + "leaflet.js", "text/javascript; charset=utf-8"));
   app.get("/map/assets/leaflet.css", asset(LEAFLET_DIR + "leaflet.css", "text/css; charset=utf-8"));
   app.get("/map/assets/map.js", asset(PUB_DIR + "map.js", "text/javascript; charset=utf-8"));
+  app.get("/map/assets/universe.js", asset(PUB_DIR + "map.js", "text/javascript; charset=utf-8")); // map.js runs its Home half when window.UNI is set
   app.get("/map/assets/map.css", asset(PUB_DIR + "map.css", "text/css; charset=utf-8"));
 
   // Must come before /map/:srv/:world, which would otherwise swallow it.
   app.get("/map/api/ack", (c) => c.json({ msg: c.req.query("msg") || null, err: c.req.query("err") || null }, 200, NO_STORE));
+
+  // Who is where: everyone online, and everyone else's last-known spot (Home's People panel and the map).
+  app.get("/map/api/people", async (c) => {
+    const v = await viewer(c); if (!v) return jsonErr(c, 401, "Sign in first.");
+    return c.json({ me: v.username, people: await peopleNow() }, 200, NO_STORE);
+  });
+  app.get("/map/globe/:srv/:world", async (c) => {
+    if (!(await currentSession(c))) return c.text("unauthorized", 401);
+    const ww = worldFromParams(c);
+    if (!ww) return c.text("not found", 404);
+    const g = await globePng(ww.w);
+    return new Response(g.png as any, { headers: { "Content-Type": "image/png", "Cache-Control": g.keep ? "private, max-age=86400" : "private, no-store" } });
+  });
 
   app.get("/map", async (c) => {
     const v = await viewer(c); if (!v) return c.redirect("/login");
@@ -810,7 +1019,7 @@ export function mountMap(app: Hono): void {
 <div class="mpf" id="mpf">
   <div class="mpf-map" id="mp-map" role="application" aria-label="Map of ${esc(w.name)}. Drag to pan, scroll or pinch to zoom."></div>
   <div class="mpf-top">
-    <div class="mpf-title"><span class="eyebrow">Map</span><b>${esc(w.name)}</b> ${edBadge(srv)}</div>
+    <a class="mpf-btn mpf-back" id="mp-back" href="/">${icon("back")} Back</a>
     <div class="mp-search" role="search"><input id="mp-search" type="search" placeholder="Search the map" aria-label="Search the map: a place, gate, lever, tower, or coordinates" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="mp-results" enterkeyhint="search"/><kbd aria-hidden="true">/</kbd><div id="mp-results" class="mp-results" role="listbox" hidden></div></div>
     ${worldSelect({ srv, mv })}
     <div class="mp-status" id="mp-status">Loading…</div>
@@ -823,8 +1032,10 @@ export function mountMap(app: Hono): void {
   <div class="mp-3dmsg" id="mp-3dmsg" role="status" aria-live="polite"></div>
   <button type="button" class="mpf-btn mp-clean-exit" id="mp-clean-exit" title="Bring back the panel's search, status and cards">Show panel</button>
   <div class="mpf-col mpf-left">
+    ${mapCard("people", "People", `<div id="mp-people"><p class="muted" style="margin:0">Loading…</p></div>`)}
     ${mapCard("help", "How to use", `<div class="mp-help">
-<p><b>Move</b> Drag to pan (one finger on a phone). Scroll or pinch to zoom. <span class="k">+</span> <span class="k">−</span> zoom and <span class="k">⤢</span> fits everything.</p>
+<p><b>Move</b> Drag to pan (one finger on a phone). Scroll or pinch to zoom. <span class="k">+</span> <span class="k">−</span> zoom and <span class="k"><svg style="vertical-align:-1px" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span> fits everything.</p>
+<p><b>People</b> A ringed dot is someone in this world right now; a grey one is where they were last seen. Click a name in the <i>People</i> card to go to them on the map. In 3D, only people who are online are drawn.</p>
 <p><b>3D and top-down</b> The <span class="k">3D</span> / <span class="k">Top-down</span> button switches view. In 3D, drag to move, right-drag or two fingers to turn and tilt. Its bar at the bottom left: <span class="k">☰</span> menu (marker sets on and off, settings, flat or free-flight views), view buttons, and your position. <span class="k">Clean view</span> hides this panel's cards and bars and puts BlueMap's own controls back in their usual place; <span class="k">Show panel</span> brings them back.</p>
 <p><b>Status</b> The box next to the world name says how far each view has rendered. In 3D it shows BlueMap's progress and time left, or why it isn't rendering (queued behind another world, or the renderer is stopped). Hover it for both views.</p>
 <p><b>Search</b> The box at the top (press <span class="k">/</span>) finds gates, levers, towers, areas and your places by name or kind: try <i>north gate lever</i> or just <i>lever</i>. Coordinates like <code>310 146</code> or <code>310 78 146</code> jump there.</p>
@@ -877,7 +1088,7 @@ export function mountMap(app: Hono): void {
   <div class="mpf-floors" role="tablist" aria-label="Floor" id="mp-floors"></div>
   <div class="mpf-col mpf-right">
     ${mapCard("help", "How to use", `<div class="mp-help">
-<p><b>Move</b> Drag to pan, scroll or pinch to zoom, <span class="k">⤢</span> fits the whole area.</p>
+<p><b>Move</b> Drag to pan, scroll or pinch to zoom, <span class="k"><svg style="vertical-align:-1px" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span> fits the whole area.</p>
 <p><b>Floors</b> The tabs along the top pick the level. The plan is cut at head height: darker blocks are walls, bright ones are floor.</p>
 <p><b>Layers</b> <i>On this floor</i> turns power lines, lights, levers and buttons, doors and pistons, traps and triggers, rails, room names and the block grid on and off.</p>
 <p><b>Trace power</b> Click a lever on the plan, or a row in the <i>Switchboard</i>. What it drives lights up and everything else fades. Counts show wire, lamps, pistons and doors.</p>

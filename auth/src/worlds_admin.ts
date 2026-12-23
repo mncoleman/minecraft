@@ -1214,9 +1214,11 @@ export function mountWorlds(app: Hono): void {
   app.post("/worlds/goto-player", async (c) => {
     const m = await me(c); if (!m) return c.redirect("/login");
     const form = await c.req.parseBody();
+    // The Map tab posts this over fetch and reads the answer as JSON.
+    const out = (q: string) => (form.from === "map" ? c.redirect("/map/api/ack" + q) : redirect(c, q));
     const target = userByUsername(String(form.target ?? "").trim());
     const srv = parseServer(String(form.server ?? ""));
-    if (!target || !srv || !isEnabled(srv)) return redirect(c, "?err=" + encodeURIComponent("Unknown player."));
+    if (!target || !srv || !isEnabled(srv)) return out("?err=" + encodeURIComponent("Unknown player."));
     const name = target.username;
     const all = await getPresence();
     const meOn = all.find((p) => p.server === srv && p.name.toLowerCase() === m.username.toLowerCase());
@@ -1225,13 +1227,13 @@ export function mountWorlds(app: Hono): void {
       ? { world: tOn.world, x: tOn.x, y: tOn.y as number, z: tOn.z as number }
       : getLocation(name, srv);
     const world = tOn?.world ?? loc?.world;
-    if (!world) return redirect(c, "?err=" + encodeURIComponent(`No known location for ${name} on ${serverLabel(srv)} yet.`));
+    if (!world) return out("?err=" + encodeURIComponent(`No known location for ${name} on ${serverLabel(srv)} yet.`));
     const tw = getWorldByMv(world, srv);
-    if (tw && !canAccess(tw, m)) return redirect(c, "?err=" + encodeURIComponent(`You don't have access to ${worldLabel(world, srv)}.`));
+    if (tw && !canAccess(tw, m)) return out("?err=" + encodeURIComponent(`You don't have access to ${worldLabel(world, srv)}.`));
     if (!meOn) {
       // Not in the game: queue the world; coordinates need you online.
       setPendingDestination(m.username, world, srv);
-      return redirect(c, "?msg=" + encodeURIComponent(`Queued: hit Play${multiServer() ? " " + serverLabel(srv) : ""} and you'll land in ${worldLabel(world, srv)}. Press Go again once you're in to jump to ${name}${tOn ? "" : "'s last spot"}.`));
+      return out("?msg=" + encodeURIComponent(`Queued: hit Play${multiServer() ? " " + serverLabel(srv) : ""} and you'll land in ${worldLabel(world, srv)}. Press Go again once you're in to jump to ${name}${tOn ? "" : "'s last spot"}.`));
     }
     try {
       if (tOn) {
@@ -1241,9 +1243,9 @@ export function mountWorlds(app: Hono): void {
         await rcon(tpCoordsCommand(m.username, world, loc!.x, loc!.y, loc!.z, srv), 5000, srv);
       }
       if (loc) recordTeleport(m.sub, srv, world, loc.x, loc.y, loc.z, "→ " + name, target.id);
-      return redirect(c, "?msg=" + encodeURIComponent(tOn ? `Sent you to ${name}. Switch to your game tab.` : `Sent you to ${name}'s last spot in ${worldLabel(world, srv)} (${loc!.x}, ${loc!.y}, ${loc!.z}). Switch to your game tab.`));
+      return out("?msg=" + encodeURIComponent(tOn ? `Sent you to ${name}. Switch to your game tab.` : `Sent you to ${name}'s last spot in ${worldLabel(world, srv)} (${loc!.x}, ${loc!.y}, ${loc!.z}). Switch to your game tab.`));
     } catch (e: any) {
-      return redirect(c, "?err=" + encodeURIComponent("Teleport failed: " + (e?.message || e)));
+      return out("?err=" + encodeURIComponent("Teleport failed: " + (e?.message || e)));
     }
   });
 
@@ -1311,16 +1313,18 @@ export function mountWorlds(app: Hono): void {
     const m = await me(c);
     if (!m) return c.redirect("/login");
     const form = await c.req.parseBody();
+    // Home posts this over fetch and reads the answer as JSON.
+    const out = (q: string) => (form.from === "map" ? c.redirect("/map/api/ack" + q) : redirect(c, q));
     const mv = sanitizeWorldName(String(form.mv ?? ""));
     const srv: ServerId = parseServer(form.server) ?? DEFAULT_SERVER;
-    if (!mv) return redirect(c, "?err=" + encodeURIComponent("No destination."));
-    if (!isEnabled(srv)) return redirect(c, "?err=" + encodeURIComponent("That server isn't available."));
+    if (!mv) return out("?err=" + encodeURIComponent("No destination."));
+    if (!isEnabled(srv)) return out("?err=" + encodeURIComponent("That server isn't available."));
     const w = getWorldByMv(mv, srv);
-    if (w && !canAccess(w, m)) return redirect(c, "?err=" + encodeURIComponent("You don't have access to that world."));
+    if (w && !canAccess(w, m)) return out("?err=" + encodeURIComponent("You don't have access to that world."));
     try {
-      return redirect(c, await hopOrQueue(m.username, mv, srv));
+      return out(await hopOrQueue(m.username, mv, srv));
     } catch (e: any) {
-      return redirect(c, "?err=" + encodeURIComponent("Join failed: " + (e?.message || e)));
+      return out("?err=" + encodeURIComponent("Join failed: " + (e?.message || e)));
     }
   });
 

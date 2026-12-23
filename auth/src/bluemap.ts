@@ -14,7 +14,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "
 import { currentSession } from "./session.ts";
 import { db } from "./db.ts";
 import { SERVERS, isEnabled, type ServerId } from "./servers.ts";
-import { getWorldByMv, dimensionKey } from "./worlds.ts";
+import { getWorldByMv, dimensionKey, offlineUuid } from "./worlds.ts";
+import { getPresenceFor } from "./presence.ts";
 import { rcon } from "./rcon.ts";
 import { plugin } from "./buildapi.ts";
 import { listFeatures, secretMasks, setFeatureListener, KINDS, SECRETS_PRIVATE, type Feature } from "./map.ts";
@@ -252,7 +253,15 @@ export function mountBlueMap(app: Hono): void {
     let rel = c.req.path.replace(/^\/map\/3d\/?/, "");
     if (rel === "") rel = "index.html";
     if (rel.includes("..") || rel.includes("//")) return c.text("bad request", 400);
-    if (/\/live\/players/.test(rel)) return c.text("not found", 404); // positions stay friends-only (panel rule)
+    // Live player markers: BlueMap's web app polls this file and draws each player.
+    // Answered from the panel's own presence (every player sees everyone since 2026-11-30).
+    const lp = /^maps\/([A-Za-z0-9_-]{1,32})\/live\/players\.json$/.exec(rel);
+    if (lp) {
+      const players = (await getPresenceFor("26", { stale: true })).filter((p) => typeof p.x === "number")
+        .map((p) => ({ uuid: offlineUuid(p.name), name: p.name, foreign: p.world !== lp[1], position: { x: p.x, y: p.y, z: p.z }, rotation: { pitch: 0, yaw: 0, roll: 0 } }));
+      return c.json({ players }, 200, { "Cache-Control": "private, no-store" });
+    }
+    if (/\/live\/players/.test(rel)) return c.text("not found", 404);
     const mm = SAFE_MAP.exec(rel);
     if (!(SAFE_STATIC.test(rel) || (mm && mappedWorlds().includes(mm[1])))) return c.text("not found", 404);
     const headers: Record<string, string> = {};
