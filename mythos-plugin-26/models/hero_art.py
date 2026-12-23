@@ -1,5 +1,5 @@
 """Draws the hero gear for the server pack, all our own designs: five suits (worn textures and
-suit-case icons), the Stormmaul (a silver block hammer), the Comet Shield (a round shield: a star on blue inside red, white and red rings), the grapple launcher, a missile and the Kestrel's icon.
+suit-case icons), the Stormmaul (a silver block hammer), the Comet Shield (a round shield: a star on blue inside red, white and red rings), the web shooter, a missile and the Kestrel's icon.
 
     python3 models/hero_art.py   -> pack/assets/mythos/... + models/hero_preview.png
 """
@@ -283,10 +283,31 @@ for n in SUITS:
     im.paste(crop(SUITS[n][0].img, "head", "front").resize((8, 8), Image.NEAREST), (4, 6), crop(SUITS[n][0].img, "head", "front").resize((8, 8), Image.NEAREST))
     flat(f"suit_{n}", im)
 
-im = Image.new("RGBA", (16, 16)); d = ImageDraw.Draw(im)       # a wooden stock with a coil and a three-pronged brass hook
-d.line([(2, 14), (9, 7)], fill=(110, 74, 46, 255), width=3); d.ellipse([3, 7, 8, 12], fill=(74, 82, 88, 255)); d.ellipse([5, 9, 6, 10], fill=(222, 196, 140, 255))
-d.line([(9, 7), (13, 3)], fill=(204, 164, 78, 255)); d.line([(10, 2), (13, 2)], fill=(236, 200, 110, 255)); d.line([(13, 2), (13, 6)], fill=(236, 200, 110, 255)); d.point([(14, 1), (9, 3), (12, 7)], fill=(236, 200, 110, 255))
-flat("grapple", im)
+
+def web_shooter():
+    """Spider-Man's web shooter: a red cuff with black webbing, silver cartridges and a nozzle, and a web going off."""
+    im = Image.new("RGBA", (32, 32)); d = ImageDraw.Draw(im)
+    out, red, lit, dark, web = (24, 14, 20, 255), (200, 28, 40, 255), (236, 70, 74, 255), (128, 14, 28, 255), (246, 249, 255, 255)
+    # the web: a strand out of the nozzle into a net
+    cx, cy = 24, 7
+    ends = [(cx + 7.6 * math.cos(a), cy + 7.6 * math.sin(a)) for a in (math.radians(k * 60 + 15) for k in range(6))]
+    for r in (.5, 1): d.polygon([(cx + (x - cx) * r, cy + (y - cy) * r) for x, y in ends], outline=web if r == 1 else (206, 216, 232, 255))
+    for x, y in ends: d.line([(cx, cy), (x, y)], fill=web)
+    d.line([(15, 16), (cx, cy)], fill=web)
+    # the cuff, seen a little from above
+    d.ellipse([1, 14, 21, 22], fill=out); d.rectangle([1, 18, 21, 27], fill=out); d.ellipse([1, 23, 21, 31], fill=out)
+    d.rectangle([2, 18, 20, 26], fill=red); d.ellipse([2, 23, 20, 30], fill=red); d.ellipse([2, 15, 20, 21], fill=lit); d.ellipse([4, 16, 18, 20], fill=(52, 10, 18, 255))
+    d.rectangle([2, 19, 3, 26], fill=dark); d.rectangle([19, 19, 20, 26], fill=dark)
+    for x in (5, 17): d.line([(x, 21), (x, 28)], fill=out)                       # webbing
+    d.arc([2, 19, 20, 25], 20, 160, fill=out)
+    # cartridges and the nozzle
+    d.rectangle([7, 18, 15, 28], fill=out)
+    for x in (8, 12): d.rectangle([x, 19, x + 2, 27], fill=(176, 186, 200, 255)); d.line([(x, 19), (x, 27)], fill=(238, 243, 250, 255)); d.line([(x, 24), (x + 2, 24)], fill=(92, 102, 118, 255))
+    d.polygon([(9, 19), (13, 19), (18, 14), (15, 11)], fill=out); d.polygon([(11, 18), (13, 18), (16, 14), (15, 13)], fill=(214, 222, 234, 255))
+    return im
+
+
+flat("grapple", web_shooter())
 im = Image.new("RGBA", (16, 16)); d = ImageDraw.Draw(im)
 d.polygon([(7, 1), (8, 1), (15, 12), (15, 14), (10, 12), (8, 14), (7, 14), (5, 12), (0, 14), (0, 12)], fill=(58, 62, 68, 255)); d.rectangle([6, 3, 9, 11], fill=(34, 36, 41, 255))
 d.rectangle([7, 4, 8, 5], fill=(112, 122, 130, 255)); d.point([(6, 12), (9, 12)], fill=(236, 140, 62, 255))
@@ -382,7 +403,8 @@ def shield(disp): return {"textures": {"front": "mythos:item/comet_shield_front"
 
 
 base = {"gui": {"rotation": [0, 180, 0], "scale": [.95, .95, .95]}, "ground": {"translation": [0, 2, 0], "scale": [.6, .6, .6]}, "fixed": {"rotation": [0, 180, 0], "scale": [1, 1, 1]}}
-carry = dict(base, thirdperson_righthand={"rotation": [0, 90, 0], "translation": [2.2, 2, 1], "scale": [1.05, 1.05, 1.05]}, thirdperson_lefthand={"rotation": [0, -90, 0], "translation": [2.2, 2, 1], "scale": [1.05, 1.05, 1.05]},
+# the game mirrors the left hand itself, so both hands take the same turn: the star faces out, the straps the arm
+carry = dict(base, thirdperson_righthand={"rotation": [0, -90, 0], "translation": [2.2, 2, 1], "scale": [1.05, 1.05, 1.05]}, thirdperson_lefthand={"rotation": [0, -90, 0], "translation": [2.2, 2, 1], "scale": [1.05, 1.05, 1.05]},
              firstperson_righthand={"rotation": [0, 12, 8], "translation": [2, 0, -1], "scale": [.6, .6, .6]}, firstperson_lefthand={"rotation": [0, -12, -8], "translation": [2, 0, -1], "scale": [.6, .6, .6]})
 block = dict(base, thirdperson_righthand={"rotation": [45, 0, 0], "translation": [2, 3, -1], "scale": [1.05, 1.05, 1.05]}, thirdperson_lefthand={"rotation": [45, 0, 0], "translation": [2, 3, -1], "scale": [1.05, 1.05, 1.05]},
              firstperson_righthand={"rotation": [0, 5, 0], "translation": [-4, 1, -2], "scale": [.7, .7, .7]}, firstperson_lefthand={"rotation": [0, -5, 0], "translation": [-4, 1, -2], "scale": [.7, .7, .7]})

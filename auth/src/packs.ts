@@ -113,33 +113,33 @@ const METALS: Array<[string, string]> = [
 const MYTHOS: Item[] = [
   ...METALS.map(([m, d]) => ({ name: `mythos:vial_${m}`, label: `${m[0].toUpperCase()}${m.slice(1)} vial`, kind: "mythos" as Kind, group: G.vials, tags: m === "atium" ? ["Rare"] : [], stat: d })),
   ...([
-    ["metal_vial_case", "Metal Vial Case", "Right-click to open the burn menu"],
+    ["metal_vial_case", "Metal Vial Case", "`Right-click` to open the burn menu"],
     ["coin", "Coin", "Throw it, then steelpush it"],
     ["lerasium_bead", "Lerasium Bead", "Eat it to become Mistborn"],
   ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: G.mistborn, tags: [], stat: d })),
   ...([
     ["sting", "Sting", "Glows blue when orcs are near"], ["anduril", "Andúril", "Flame of the West"], ["glamdring", "Glamdring", "Gandalf's sword"],
-    ["mithril_shirt", "Mithril Shirt", "Light, unbreakable, strong as diamond"], ["elven_cloak", "Elven Cloak", "Sneak while wearing it to vanish"],
-    ["phial", "Phial of Galadriel", "Right-click to toggle a light that follows you"], ["palantir", "Palantír", "Right-click to see where a player is"],
+    ["mithril_shirt", "Mithril Shirt", "Light, unbreakable, strong as diamond"], ["elven_cloak", "Elven Cloak", "`Sneak` while wearing it to vanish"],
+    ["phial", "Phial of Galadriel", "`Right-click` to toggle a light that follows you"], ["palantir", "Palantír", "`Right-click` to see where a player is"],
     ["one_ring", "The One Ring", "Offhand: invisible, ignored by monsters. It corrupts."], ["lembas", "Lembas", "One bite fills you"],
     ["miruvor", "Miruvor", "Regeneration"], ["dwarven_pickaxe", "Dwarven Pickaxe", "Haste while held"],
     ["elven_bow", "Elven Bow", "Power III, Infinity, unbreakable"], ["athelas", "Athelas", "Heals and cleanses"],
   ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: G.lotr, tags: [], stat: d })),
   { name: "mythos:shadewing_egg", label: "Shadewing Egg", kind: "mythos" as Kind, group: G.dragons, tags: ["Rideable"],
-    stat: "Hatch your own night dragon (right-click the ground). Right-click to ride, jump climbs, look steers, left-click shoots fireballs. Sneak on the ground to get off." },
+    stat: "Your own night dragon.\n- `Right-click` the ground: hatch it\n- `Right-click` the dragon: ride\n- Look around: steer\n- `Jump`: climb\n- `Left-click`: shoot fireballs\n- `Sneak` on the ground: get off" },
   { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: G.dragons, tags: ["Rideable", "Fire"],
-    stat: "Hatch your own red fire dragon. Rides like the Shadewing; left-click breathes fire. Sneak on the ground to get off." },
+    stat: "Your own red fire dragon.\n- `Right-click` the ground: hatch it\n- `Right-click` the dragon: ride\n- Look around: steer\n- `Jump`: climb\n- `Left-click`: breathe fire\n- `Sneak` on the ground: get off" },
   ...([
-    ["kestrel", "Quinjet", "Your own Quinjet: right-click open ground to unpack it, right-click it to fly. Friends can fly it from the nose, and eight can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
-    ["stormmaul", "Mjolnir", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only you can lift it, F with empty hands calls it back from anywhere.", []],
-    ["comet_shield", "Captain America's Shield", "Right-click blocks. Left-click the air to throw it (also from your off hand): it bounces off walls and between foes and returns.", []],
-    ["grapple", "Web Shooter", "Right-click a wall to swing to it, or a mob to reel it in.", []],
-    ["suit_skywright", "Iron Man Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
-    ["suit_vanguard", "Captain America Suit", "Faster, tougher, jumps higher. Pairs with the shield", []],
-    ["suit_tempest", "Thor Suit", "Stronger and tougher; lightning never hurts you", []],
-    ["suit_gecko", "Spider-Man Suit", "Climb walls, jump high, no fall damage", []],
-    ["suit_duskfox", "Black Panther Suit", "Very fast, strong, sees in the dark, no fall damage", []],
-    ["suit_falcon", "Falcon Suit", "Hold jump for the jetpack. Tap jump in the air to open the wings, then hold it to speed up. No fall damage", ["Flies"]],
+    ["kestrel", "Quinjet", "Your own jet, with room for eight friends in the bay.\n- `Right-click` open ground: unpack it\n- `Right-click` the nose: fly it (friends can too)\n- `Right-click` the back: ride in the bay\n- `Left-click`: guns\n- `F`: homing missile\n- `Sneak` + `F`: cloak\n- `/jet hover`: hold still in the air\n- `/jet pack`: pack it up", ["Rideable", "Flies"]],
+    ["stormmaul", "Mjolnir", "- `Right-click`: throw it; it flies back to your hand\n- `Sneak` + `right-click`: call lightning\n- `F`: launch yourself; hold `F` or `jump` to keep flying\n- `Sneak` + `F`: put it down where only you can lift it\n- `F` with empty hands: call it back from anywhere", []],
+    ["comet_shield", "Captain America's Shield", "- `Right-click`: block\n- `Left-click` the air: throw it, from either hand\n- It bounces off walls and between foes, then returns", []],
+    ["grapple", "Web Shooter", "- `Right-click` a wall: swing to it\n- `Right-click` a mob: reel it in", []],
+    ["suit_skywright", "Iron Man Suit", "- Double-tap `jump`: fly\n- `Left-click` with an empty hand: pulse bolt\n- Fireproof", ["Flies"]],
+    ["suit_vanguard", "Captain America Suit", "- Faster and tougher\n- Jumps higher\n- Pairs with the shield", []],
+    ["suit_tempest", "Thor Suit", "- Stronger and tougher\n- Lightning never hurts you", []],
+    ["suit_gecko", "Spider-Man Suit", "- Walk into a wall: climb it\n- Jumps high\n- No fall damage", []],
+    ["suit_duskfox", "Black Panther Suit", "- Very fast and strong\n- Sees in the dark\n- No fall damage", []],
+    ["suit_falcon", "Falcon Suit", "- Hold `jump`: jetpack\n- Tap `jump` in the air: open the wings\n- Hold `jump` while gliding: speed up\n- No fall damage", ["Flies"]],
   ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" ? G.aircraft : G.gadgets, tags, stat: d })),
 ];
 // ── item names ───────────────────────────────────────────────────────────────
@@ -222,14 +222,21 @@ const LOOK: Record<string, { rgb: string; tile: string; art: string[]; line: str
   vehicles: { rgb: "92,132,232", tile: "mythos:blockships", art: ["mythos:blockships", "mythos:windfarer"], line: "Ships, planes and airships you build from blocks." },
 };
 
+/** An item's text: lines starting with "- " become bullets, and `keys` inline code. */
+function how(text: string): string {
+  const line = (l: string) => esc(l).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const rows = text.split("\n"), bullets = rows.filter((l) => l.startsWith("- ")), plain = rows.filter((l) => !l.startsWith("- "));
+  return `<div class="pk-how">${plain.map((l) => `<p>${line(l)}</p>`).join("")}${bullets.length ? `<ul>${bullets.map((l) => `<li>${line(l.slice(2))}</li>`).join("")}</ul>` : ""}</div>`;
+}
+
 function itemCard(it: Item): string {
   const max = maxAmount(it.kind, it.name);
   const def = it.kind === "ammo" ? 64 : 1;
   const tags = it.tags.map((t) => `<span class="badge${t === "Full-auto" || t === "Suppressed" ? " badge-owner" : " badge-muted"}">${esc(t)}</span>`).join(" ");
-  return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group + " " + (it.stat ?? "")).toLowerCase())}">
+  return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group + " " + (it.stat ?? "").replace(/`|^- /gm, "")).toLowerCase())}">
   <div class="pk-pic">${pic(it.name)}</div>
   <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(it.name.replace(/^mythos:/, ""))}</code></div>
-  ${tags || it.stat ? `<div class="pk-meta">${tags}${it.stat ? ` <span class="hint">${esc(it.stat)}</span>` : ""}</div>` : ""}
+  ${tags ? `<div class="pk-meta">${tags}</div>` : ""}${it.stat ? how(it.stat) : ""}
   <form class="pk-give" data-item="${esc(it.name)}">
     <input type="number" name="amount" min="1" max="${max}" value="${def}" aria-label="Amount" />
     <button type="submit">Give</button>
@@ -265,6 +272,10 @@ const PAGE_CSS = `<style>
 .pk-hero{flex-direction:column;align-items:flex-start;gap:.3rem;padding:.9rem 1rem}.pk-hero h2{font-size:1.7rem}.pk-art{align-self:center;max-width:100%}.pk-art img{width:96px;height:96px;flex-basis:96px}.pk-art img.px{width:52px;height:52px;flex-basis:52px}.pk-hero[data-v=marvel] .pk-art img{margin-left:-30px}}
 .pk-top code{font-size:.72rem;color:var(--dim)}
 .pk-meta{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}
+.pk-how{color:#aeb6c2;font-size:.86rem;line-height:1.5}.pk-how p{margin:0 0 .25rem}
+.pk-how ul,.pk-steps{margin:0;padding-left:1.05rem}.pk-how li{margin:.18rem 0}.pk-how li::marker,.pk-steps li::marker{color:rgb(var(--g))}
+.pk-how code{font-size:.78rem;padding:.05rem .35rem;white-space:nowrap}
+.pk-steps li{margin:.3rem 0}
 .pk-give{display:flex;gap:.4rem;margin-top:auto}
 .pk-give input{width:4.5rem}
 .pk-give button{flex:1}
@@ -334,27 +345,42 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
     ? `<span class="badge">You're in the game: items go straight into your inventory</span>`
     : `<span class="badge badge-muted">Join ${theServer("26")} to give yourself items</span>`;
 
-  const qaHelp = `<p style="margin:.2rem 0">Pick an item below and press <b>Give</b>; it lands in your inventory in the game.
-In game: <b>left-click</b> to shoot, <b>right-click</b> or <b>F</b> to reload, and <b>sneak</b> to aim down the sights.
-Guns need matching ammo in your inventory. In-game, <code>/qa craft</code> opens the same list as a menu.</p>
-<p class="hint" style="margin:.4rem 0 0">Gun models and sounds come from a resource pack the server offers when you join: accept it.
-If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">qualityarmory.zip</a>.</p>`;
+  const qaHelp = `<ul class="pk-steps">
+<li>Press <b>Give</b> on a gun, and give yourself the ammo it takes (shown on its card).</li>
+<li><code>Left-click</code>: shoot</li>
+<li><code>Right-click</code> or <code>F</code>: reload</li>
+<li><code>Sneak</code>: aim down the sights</li>
+<li><code>/qa craft</code>: the same list as a menu in the game</li>
+<li>Accept the server pack when you join for the gun models and sounds. If you said no, rejoin, or download <a href="${esc(PACK_URL())}">qualityarmory.zip</a>.</li></ul>`;
 
   const vehicles = `<div class="grid">
 <div class="card pk-veh"><div class="pk-pic">${pic("mythos:blockships")}</div><div><b>BlockShips</b> <span class="hint">ships &amp; airships</span>
-<p style="margin:.4rem 0 0">Rideable ships with collision that stay where you park them. They come as ship kits: run <code>/blockships help</code> in game.</p></div></div>
+<p style="margin:.4rem 0 0">Rideable ships with collision that stay where you park them. </p><ul class="pk-steps" style="margin-top:.4rem"><li>They come as ship kits</li><li><code>/blockships help</code>: how to get and sail one</li></ul></div></div>
 <div class="card pk-veh"><div class="pk-pic">${pic("mythos:windfarer")}</div><div><b>Windfarer</b> <span class="hint">planes &amp; airships you build</span>
-<p style="margin:.4rem 0 0">Build your craft from blocks, put a <b>sign</b> on it with the craft type on the first line (e.g. <code>Airskiff</code> or <code>Airship</code>), then right-click the sign to pilot it. <code>/release</code> lets go.</p></div></div>
+<ul class="pk-steps"><li>Build your craft from blocks</li><li>Put a <b>sign</b> on it with the type on the first line, like <code>Airskiff</code> or <code>Airship</code></li><li><code>Right-click</code> the sign: pilot it</li><li><code>/release</code>: let go</li></ul></div></div>
 </div>`;
 
-  const mistbornHelp = `<p style="margin:.2rem 0"><b>Mistborn powers.</b> Press <b>Become Mistborn</b> (you need to be in the game), then give yourself some metal vials below.
-Drink a vial to fill that metal, then type <code>/burn</code> to pick a metal to burn (or right-click a <b>Metal Vial Case</b>). <code>/burn off</code> stops.
-Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/allomancy help</code> explains every metal and <code>/allomancy recipes</code> shows how to craft vials.</p>
-<button id="pk-mistborn" type="button">Become Mistborn</button>`;
-  const lotrHelp = `<p style="margin:.2rem 0">Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>`;
-  const marvelHelp = `<p style="margin:.2rem 0">A <b>suit</b> is armor with powers. It comes in a case: right-click it to put the whole suit on; the powers need all four pieces. To only change how you look, use a <a href="/skins">skin</a> instead.</p>
-<p style="margin:.4rem 0 0">The <b>${esc(mythos.find((i) => i.name === "mythos:kestrel")!.label)}</b> is a jet you fly with up to eight friends in the bay. Accept the server pack when you join so you can see all of this.</p>`;
-  const dragonHelp = `<p style="margin:.2rem 0">Right-click the ground with an egg to hatch your own dragon, then right-click it to ride. Accept the server pack when you join so you can see it.</p>`;
+  const mistbornHelp = `<ul class="pk-steps">
+<li>Join the game, press <b>Become Mistborn</b>, then give yourself some metal vials below.</li>
+<li>Drink a vial to fill up on that metal.</li>
+<li><code>/burn</code> or <code>right-click</code> a <b>Metal Vial Case</b>: pick a metal to burn</li>
+<li><code>/burn off</code>: stop</li>
+<li>Look at metal while burning: steel pushes, iron pulls</li>
+<li><code>/allomancy help</code>: what every metal does</li>
+<li><code>/allomancy recipes</code>: how to craft vials</li></ul>
+<button id="pk-mistborn" type="button" style="margin-top:.6rem">Become Mistborn</button>`;
+  const lotrHelp = `<ul class="pk-steps">
+<li>Give one to yourself and hover over it in the game to read what it does.</li>
+<li><code>/lotr list</code>: list them all</li></ul>`;
+  const marvelHelp = `<ul class="pk-steps">
+<li>A <b>suit</b> is armor with powers. It comes in a case: <code>right-click</code> it to put the whole suit on.</li>
+<li>The powers need all four pieces.</li>
+<li>Take it off, or put on another suit, and it packs back into its case.</li>
+<li>Only want the look? Use a <a href="/skins">skin</a> instead.</li>
+<li>Accept the server pack when you join so you can see all of this.</li></ul>`;
+  const dragonHelp = `<ul class="pk-steps">
+<li><code>Right-click</code> the ground with an egg to hatch your dragon, then <code>right-click</code> it to ride.</li>
+<li>Accept the server pack when you join so you can see it.</li></ul>`;
 
   areas.push(
     { id: "pk-area-marvel", view: "marvel", short: "Marvel", title: "Marvel", groups: GENRES.marvel.filter(count), help: marvelHelp },

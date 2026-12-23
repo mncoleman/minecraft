@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-23",
+    title: "Throw it for real",
+    items: [
+      "When you throw Mjolnir or Captain America's Shield, it leaves your hand until it flies back.",
+      "Take a suit off, or put on another one, and it packs back into its case.",
+      "The Web Shooter looks like one now, and shoots a white web.",
+      "Captain America's Shield now has its star facing out when you carry it.",
+      "The Items page lists what every item does as short steps.",
+    ],
+  },
+  {
     date: "2026-12-22",
     title: "Marvel suits, skins and a Falcon jetpack",
     items: [

@@ -49,9 +49,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Thunder Hammer, the Throwing Shield, the grapple launcher and the suits. A thrown hammer or shield is only a
- * picture in flight: the item itself never leaves the inventory (it is on cooldown until it is back), so
- * quitting, dying or a restart can't lose or copy it. Nothing here breaks blocks or lights fires.
+ * Thunder Hammer, the Throwing Shield, the web shooter and the suits. A thrown hammer or shield leaves the hand
+ * until it is back. What flies is only a picture: the item itself is kept on the player meanwhile, saved together
+ * with the inventory it left, so quitting, dying or a crash can't lose or copy it. Nothing here breaks blocks or
+ * lights fires.
  */
 public final class HeroGear implements Listener {
     public static final String HAMMER = "stormmaul", SHIELD = "comet_shield", GRAPPLE = "grapple";
@@ -67,6 +68,8 @@ public final class HeroGear implements Listener {
      * together with the inventory it left and it can't be lost or copied. What stands in the world is only a picture.
      */
     private final NamespacedKey downKey, downAtKey;
+    /** A hammer or shield in the air: the item itself, and the inventory slot it left. */
+    private final NamespacedKey awayKey, awaySlotKey;
     private final Map<UUID, ItemDisplay> standing = new HashMap<>();
     /** What people click on to lift a standing hammer: the owner by display, all of them by click box. */
     private final Map<UUID, org.bukkit.entity.Interaction> handles = new HashMap<>();
@@ -80,7 +83,7 @@ public final class HeroGear implements Listener {
     private final Set<ItemDisplay> flying = new HashSet<>();
     private final Map<UUID, Long> safeFall = new HashMap<>(), ready = new HashMap<>();
 
-    public HeroGear(MythosPlugin plugin) { this.plugin = plugin; this.flightKey = new NamespacedKey(plugin, "suit_flight"); this.downKey = new NamespacedKey(plugin, "hammer_down"); this.downAtKey = new NamespacedKey(plugin, "hammer_down_at"); }
+    public HeroGear(MythosPlugin plugin) { this.plugin = plugin; this.flightKey = new NamespacedKey(plugin, "suit_flight"); this.downKey = new NamespacedKey(plugin, "hammer_down"); this.downAtKey = new NamespacedKey(plugin, "hammer_down_at"); this.awayKey = new NamespacedKey(plugin, "thrown"); this.awaySlotKey = new NamespacedKey(plugin, "thrown_slot"); }
 
     private String held(Player p) { return plugin.items().idOf(p.getInventory().getItemInMainHand()); }
 
@@ -121,7 +124,7 @@ public final class HeroGear implements Listener {
         if (aboardJet(p)) return;
         if (id == null) {
             ItemStack arm = p.getInventory().getItemInOffHand();
-            if (a == Action.LEFT_CLICK_AIR && worn(p) != Suit.SKYWRIGHT && SHIELD.equals(plugin.items().idOf(arm))) { throwIt(p, arm, false); return; }
+            if (a == Action.LEFT_CLICK_AIR && worn(p) != Suit.SKYWRIGHT && SHIELD.equals(plugin.items().idOf(arm))) { throwIt(p, OFF_HAND, false); return; }
             if (a == Action.LEFT_CLICK_AIR && (e.getItem() == null || e.getItem().isEmpty()) && worn(p) == Suit.SKYWRIGHT && use(p, "pulse", 350)) pulse(p);
             return;
         }
@@ -129,8 +132,8 @@ public final class HeroGear implements Listener {
         Suit suit = Suit.ofCase(id);
         if (suit != null && right) { e.setCancelled(true); wear(p, suit, e.getItem()); return; }
         switch (id) {
-            case HAMMER -> { if (right) { e.setCancelled(true); if (p.isSneaking()) lightning(p); else throwIt(p, e.getItem(), true); } }
-            case SHIELD -> { if (a == Action.LEFT_CLICK_AIR) throwIt(p, e.getItem(), false); }        // right-click blocks, as a shield does
+            case HAMMER -> { if (right) { e.setCancelled(true); if (p.isSneaking()) lightning(p); else throwIt(p, p.getInventory().getHeldItemSlot(), true); } }
+            case SHIELD -> { if (a == Action.LEFT_CLICK_AIR) throwIt(p, p.getInventory().getHeldItemSlot(), false); }        // right-click blocks, as a shield does
             case GRAPPLE -> { if (right) { e.setCancelled(true); if (use(p, GRAPPLE, 450)) grapple(p); } }
             default -> { }
         }
@@ -265,11 +268,52 @@ public final class HeroGear implements Listener {
 
     // ------------------------------------------------------------------ throwing
 
-    private void throwIt(Player p, ItemStack item, boolean hammer) {
-        if (!thrown.add(p.getUniqueId())) return;
+    private static final int OFF_HAND = 40;
+
+    /** Takes one out of the slot and keeps it on the player until giveBack. */
+    private ItemStack takeOut(Player p, int slot) {
+        ItemStack item = p.getInventory().getItem(slot), one = item.asOne();
+        var pdc = p.getPersistentDataContainer();
+        pdc.set(awayKey, PersistentDataType.BYTE_ARRAY, one.serializeAsBytes());
+        pdc.set(awaySlotKey, PersistentDataType.INTEGER, slot);
+        p.getInventory().setItem(slot, item.getAmount() > 1 ? item.asQuantity(item.getAmount() - 1) : null);
+        return one;
+    }
+
+    /** What was thrown, taken off the player's record; null when nothing is away. */
+    private ItemStack away(Player p) {
+        var pdc = p.getPersistentDataContainer();
+        byte[] saved = pdc.get(awayKey, PersistentDataType.BYTE_ARRAY);
+        if (saved == null) return null;
+        pdc.remove(awayKey); pdc.remove(awaySlotKey);
+        ItemStack item = ItemStack.deserializeBytes(saved);
+        plugin.items().refresh(item);
+        return item;
+    }
+
+    /** Back into the slot it left. Whatever was put there meanwhile moves over, or drops at the feet when there is no room. */
+    private void giveBack(Player p) {
+        int slot = p.getPersistentDataContainer().getOrDefault(awaySlotKey, PersistentDataType.INTEGER, 0);
+        ItemStack item = away(p);
+        if (item == null) return;
+        PlayerInventory inv = p.getInventory();
+        ItemStack there = inv.getItem(slot);
+        inv.setItem(slot, item);
+        if (there != null && !there.isEmpty()) for (ItemStack left : inv.addItem(there).values()) p.getWorld().dropItem(p.getLocation(), left);
+    }
+
+    /** Dying with it in the air: it stays with you, or drops with the rest of your things. */
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
+    public void onDeath(org.bukkit.event.entity.PlayerDeathEvent e) {
+        if (e.getKeepInventory()) { giveBack(e.getEntity()); return; }
+        ItemStack item = away(e.getEntity());
+        if (item != null) e.getDrops().add(item);
+    }
+
+    private void throwIt(Player p, int slot, boolean hammer) {
+        if (p.getPersistentDataContainer().has(awayKey, PersistentDataType.BYTE_ARRAY) || !thrown.add(p.getUniqueId())) return;
         Location from = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(.8)).subtract(0, .3, 0);
-        ItemStack picture = item.asOne();
-        p.setCooldown(item, 100);
+        ItemStack picture = takeOut(p, slot);
         ItemDisplay body = from.getWorld().spawn(from, ItemDisplay.class, d -> { d.setItemStack(picture); d.setPersistent(false); d.setTeleportDuration(1); d.setInterpolationDuration(1); });
         flying.add(body);
         p.getWorld().playSound(from, hammer ? Sound.ITEM_TRIDENT_THROW : Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, hammer ? .7f : 1.4f);
@@ -335,7 +379,7 @@ public final class HeroGear implements Listener {
             }
             private void done() {
                 cancel(); body.remove(); flying.remove(body); thrown.remove(p.getUniqueId());
-                if (p.isOnline()) p.setCooldown(picture, 4);
+                if (p.isOnline()) { giveBack(p); p.setCooldown(picture, 4); }
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }
@@ -362,8 +406,9 @@ public final class HeroGear implements Listener {
         Vector line = hit.getHitPosition().subtract(eye.toVector());
         double len = line.length();
         Vector dir = line.clone().normalize();
-        var cable = new Particle.DustOptions(Color.fromRGB(196, 150, 80), .6f);
-        for (double d = 1; d < len; d += .7) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, cable);
+        var web = new Particle.DustOptions(Color.fromRGB(244, 247, 255), .5f);
+        for (double d = 1; d < len; d += .45) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, web);
+        p.getWorld().spawnParticle(Particle.ITEM_COBWEB, eye.clone().add(line), 8, .15, .15, .15, .02);
         if (hit.getHitEntity() instanceof LivingEntity le) {              // hooked: held still and yanked towards you
             le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 4));
             le.damage(3, p);
@@ -382,10 +427,12 @@ public final class HeroGear implements Listener {
         for (ItemStack old : inv.getArmorContents()) if (old != null && old.containsEnchantment(org.bukkit.enchantments.Enchantment.BINDING_CURSE)) {
             p.sendActionBar(Component.text("Something you wear won't come off.", NamedTextColor.RED)); return;
         }
+        Suit was = worn(p);
         box.subtract();
         ItemStack[] on = new ItemStack[4];                               // armour contents run feet to head
         for (int s = 0; s < 4; s++) on[3 - s] = plugin.items().create(suit.piece(s));
         ItemStack[] before = inv.getArmorContents();
+        if (was != null && java.util.Arrays.stream(before).allMatch(HeroGear::plain)) before = new ItemStack[]{plugin.items().create(was.caseId())};       // the suit you had on goes back in its case
         inv.setArmorContents(on);
         // never into the hand: the click that opened the case may still be held, and would put the old piece straight back on
         for (ItemStack old : before) {
@@ -399,6 +446,30 @@ public final class HeroGear implements Listener {
         p.sendMessage(Component.text(plugin.items().nameOf(suit.caseId()), TextColor.color(suit.rgb)).append(Component.text(": " + suit.power, NamedTextColor.GRAY)));
         powers(p);
     }
+
+    /** A piece as it came out of the case. One with enchantments stays a piece: the case would forget them. */
+    private static boolean plain(ItemStack it) { return it.getEnchantments().isEmpty(); }
+
+    /** A suit that was taken off goes back in its case once all four pieces are in the inventory. */
+    private void pack(Player p) {
+        PlayerInventory inv = p.getInventory();
+        for (Suit suit : Suit.values()) {
+            int[] at = {-1, -1, -1, -1};
+            for (int i = 0; i < 36; i++) {
+                String id = plugin.items().idOf(inv.getItem(i));
+                if (id != null) for (int s = 0; s < 4; s++) if (at[s] < 0 && suit.piece(s).equals(id) && plain(inv.getItem(i))) at[s] = i;
+            }
+            if (java.util.Arrays.stream(at).anyMatch(i -> i < 0)) continue;
+            for (int i : at) { ItemStack it = inv.getItem(i); inv.setItem(i, it.getAmount() > 1 ? it.asQuantity(it.getAmount() - 1) : null); }
+            // not into the hand if it can be helped: a click still held would open it again
+            int to = at[0] == inv.getHeldItemSlot() ? at[1] : at[0];
+            inv.setItem(to, plugin.items().create(suit.caseId()));
+            p.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, .8f, 1.1f);
+        }
+    }
+
+    /** The last piece may have been on the cursor when it came off. */
+    @EventHandler public void onClose(org.bukkit.event.inventory.InventoryCloseEvent e) { if (e.getPlayer() instanceof Player p) plugin.getServer().getScheduler().runTask(plugin, () -> { if (p.isOnline() && !p.isDead()) pack(p); }); }
 
     /** Once a second for everyone online. */
     public void second() { for (Player p : plugin.getServer().getOnlinePlayers()) {
@@ -437,13 +508,13 @@ public final class HeroGear implements Listener {
         }
     }
 
-    @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline()) powers(e.getPlayer()); }); }
-    @EventHandler public void onJoin(PlayerJoinEvent e) { flight(e.getPlayer(), false); powers(e.getPlayer()); }
+    @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline() && !e.getPlayer().isDead()) { powers(e.getPlayer()); pack(e.getPlayer()); } }); }
+    @EventHandler public void onJoin(PlayerJoinEvent e) { giveBack(e.getPlayer()); flight(e.getPlayer(), false); powers(e.getPlayer()); pack(e.getPlayer()); }
     @EventHandler public void onWorld(PlayerChangedWorldEvent e) { powers(e.getPlayer()); }
-    @EventHandler public void onQuit(PlayerQuitEvent e) { hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { giveBack(e.getPlayer()); hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
 
     public void shutdown() {
-        for (Player p : plugin.getServer().getOnlinePlayers()) { hide(p); flight(p, false); }
+        for (Player p : plugin.getServer().getOnlinePlayers()) { giveBack(p); hide(p); flight(p, false); }
         for (ItemDisplay d : flying) d.remove();
         flying.clear();
     }
