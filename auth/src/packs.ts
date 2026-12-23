@@ -51,6 +51,8 @@ const GUN_GROUPS: Array<[string, string]> = [
   ["FLAMER", "Flamethrower"],
   ["LAZER", "Energy weapons"],
 ];
+// The Star Wars tab takes these from QualityArmory: the sabers, the laser guns and their ammo.
+const SW = { sabers: "Lightsabers", blasters: "Blasters", cells: "Blaster ammo" } as const;
 const OTHER_GROUPS = ["Ammo", "Grenades & gear", "Armor"];
 
 /** Top-level `key: value` scalars from a QualityArmory yml (enough for listing). */
@@ -77,7 +79,7 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
     const label = cleanLabel(y.displayname || name) || name;
     if (kind === "gun") {
       const type = (y.weapontype || "").toUpperCase();
-      const group = GUN_GROUPS.find(([t]) => t === type)?.[1] ?? "Other guns";
+      const group = /^(blaster|lazerrifle)$/i.test(name) ? SW.blasters : GUN_GROUPS.find(([t]) => t === type)?.[1] ?? "Other guns";
       const tags: string[] = [];
       if (y.isAutomatic === "true") tags.push("Full-auto");
       if (/silenc|suppress/i.test(y.weaponsounds || "") || /silenc|suppress/i.test(name) || /(^|[^a-z])m4a1s$/i.test(name)) tags.push("Suppressed");
@@ -85,9 +87,11 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
       const stat = [y.damage && `${y.damage} dmg`, y.maxbullets && `${y.maxbullets} rounds`].filter(Boolean).join(" · ");
       items.push({ name, label, kind, group, tags, stat });
     } else if (kind === "ammo") {
+      // Fusion cells also feed energy guns on the Guns tab, so they are listed with the ammo too.
+      if (name === "fusion_cell") items.push({ name, label, kind, group: SW.cells, tags: [], stat: "" });
       items.push({ name, label, kind, group: "Ammo", tags: [], stat: y.maxItemStack ? `stack ${y.maxItemStack}` : "" });
     } else if (kind === "misc") {
-      items.push({ name, label, kind, group: "Grenades & gear", tags: y.MiscType ? [cleanLabel(y.MiscType).toLowerCase().replace(/_/g, " ")] : [], stat: "" });
+      items.push({ name, label, kind, group: /^lightsaber/i.test(name) ? SW.sabers : "Grenades & gear", tags: y.MiscType ? [cleanLabel(y.MiscType).toLowerCase().replace(/_/g, " ")] : [], stat: "" });
     } else {
       items.push({ name, label, kind, group: "Armor", tags: [], stat: "" });
     }
@@ -221,6 +225,7 @@ const LOOK: Record<string, { rgb: string; tile: string; art: string[] }> = {
   marvel: { rgb: "226,54,54", tile: "mythos:comet_shield", art: ["mythos:suit_skywright", "mythos:suit_vanguard", "mythos:suit_tempest", "mythos:suit_gecko", "mythos:suit_duskfox", "mythos:suit_antman", "mythos:suit_falcon"] },
   mistborn: { rgb: "150,170,196", tile: "mythos:vial_steel", art: ["mythos:vial_iron", "mythos:vial_copper", "mythos:vial_gold", "mythos:vial_atium", "mythos:metal_vial_case"] },
   "middle-earth": { rgb: "214,170,70", tile: "mythos:one_ring", art: ["mythos:sting", "mythos:mithril_shirt", "mythos:one_ring", "mythos:palantir", "mythos:elven_bow"] },
+  "star-wars": { rgb: "86,150,255", tile: "LightSaberBlue", art: ["LightSaberBlue", "LightSaberGreen", "LightSaberPurple", "LightSaberRed", "blaster"] },
   dragons: { rgb: "232,104,42", tile: "mythos:emberwing_egg", art: ["mythos:shadewing_egg", "mythos:emberwing_egg"] },
   guns: { rgb: "122,162,92", tile: "ak47", art: ["deagle", "m16", "awp", "minigun"] },
   gear: { rgb: "72,160,190", tile: "medkit", art: ["grenade", "medkit", "assaulthelmet", "556"] },
@@ -382,12 +387,17 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
 <li>Take it off, or put on another suit, and it packs back into its case.</li>
 <li>Only want the look? Use a <a href="/skins">skin</a> instead.</li>
 <li>Accept the server pack when you join so you can see all of this.</li></ul>`;
+  const starWarsHelp = `<ul class="pk-steps">
+<li><b>Lightsabers</b> are melee weapons: <code>left-click</code> to swing.</li>
+<li><b>Blasters</b> need ammo: give yourself some from <b>Blaster ammo</b> below.</li>
+<li><code>Left-click</code>: shoot. <code>Right-click</code> or <code>F</code>: reload</li></ul>`;
   const dragonHelp = `<ul class="pk-steps">
 <li><code>Right-click</code> the ground with an egg to hatch your dragon, then <code>right-click</code> it to ride.</li>
 <li>Accept the server pack when you join so you can see it.</li></ul>`;
 
   areas.push(
     { id: "pk-area-marvel", view: "marvel", short: "Marvel", title: "Marvel", groups: GENRES.marvel.filter(count), help: marvelHelp },
+    { id: "pk-area-starwars", view: "star-wars", short: "Star Wars", title: "Star Wars", groups: Object.values(SW).filter(count), help: starWarsHelp },
     { id: "pk-area-mistborn", view: "mistborn", short: "Mistborn", title: "Mistborn", groups: GENRES.mistborn.filter(count), help: mistbornHelp },
     { id: "pk-area-middleearth", view: "middle-earth", short: "LOTR", title: "LOTR", groups: GENRES.middleearth.filter(count), help: lotrHelp },
     { id: "pk-area-dragons", view: "dragons", short: "Dragons", title: "Dragons", groups: GENRES.dragons.filter(count), help: dragonHelp },
@@ -417,7 +427,7 @@ ${cur.help ? `<details class="card pk-help"${cur.id === "pk-area-marvel" || cur.
 ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-area-vehicles">${vehicles}</div>`;
 
   const body = PAGE_CSS +
-    pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Items", sub: `Marvel, fantasy, guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
+    pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Items", sub: `Marvel, Star Wars, fantasy, guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
     `<div class="pk" style="--g-rgb:${look.rgb}">` + tabs + hero + nav + areaHtml + `</div>` +
     (items.length || cur?.groups.length || view === "vehicles" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
     `<p id="pk-none" class="empty" style="display:none">Nothing matches that search.</p>` +

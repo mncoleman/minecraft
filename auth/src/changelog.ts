@@ -25,6 +25,7 @@ export const CHANGELOG: Release[] = [
       "When you throw Mjolnir or Captain America's Shield, it leaves your hand until it flies back.",
       "The Quinjet has a new shape: a rounded nose with an amber canopy, drooped wings, and two engine pods with fins. Its card now says how to fly it.",
       "New Quinjet Remover: point it at a parked jet and click to destroy it, even one that is stuck or far away.",
+      "Items has a new Star Wars tab with the lightsabers and laser guns. More is on the way.",
       "Your Claude can now use the same game commands as the server owner's: game rules, clearing mobs, messages, pets for friends, and commands on other players. The Lobby's Command Center is open to everyone too.",
       "Items show readable ids, like quinjet and web_shooter, and /mythos give takes them.",
       "Mjolnir and the Thor Suit have a super strike: sneak + left-click sends lightning where you look, and sneak + right-click kills every mob within 10 blocks. Pets, dragons and named mobs are safe.",
