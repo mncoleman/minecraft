@@ -27,24 +27,27 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
   "26": [
     {
       name: "Mythos", title: "Mythos", kind: "gameplay",
-      summary: "Our own plugin: Mistborn Allomancy, Lord of the Rings artefacts, the Auto-Drill, powered lifts and Shadewing dragons.",
+      summary: "Our own plugin: Mistborn Allomancy, Lord of the Rings artefacts, the Auto-Drill, powered lifts, dragons, and hero gear with a jet you can fly.",
       players: [
         "Allomancy: press Become Mistborn on the Packs page, drink metal vials, then /burn to pick a metal. Steel pushes and iron pulls on nearby metal.",
         "Lord of the Rings items (Packs page): Sting glows near monsters and names them, the Phial of Galadriel toggles a light that follows you, the Palantir shows another player, the One Ring hides you but corrupts, the Elven Cloak hides you while sneaking.",
         "Auto-Drill: a dispenser that mines generator stone on a redstone pulse into a chest behind it (craft it; /mythos help).",
         "Lifts: right-click either iron door at a landing to call the car. Standing in the car, right-click for the floor panel, jump to go up a floor, sneak to go down one.",
+        "Heroes (Packs page): the Kestrel jet carries a pilot and eight friends; the Stormmaul and Comet Shield can be thrown and come back; five suits have their own powers.",
       ],
       claude: [
         "`lift` tool: list lifts, call a car, or turn a shaft you built into a working lift (create / remove).",
         "`pet` tool with type `shadewing` or `emberwing`: a tamed, saddled dragon for the player, ready to ride.",
         "Players give themselves Mythos items on the Packs page.",
       ],
-      commands: ["/burn", "/allomancy help", "/lotr list", "/lift"],
+      commands: ["/burn", "/allomancy help", "/lotr list", "/lift", "/kestrel", "/stormmaul"],
       features: [
         { title: "Allomancy", text: "Become Mistborn on the Packs page, drink metal vials, then /burn a metal. Steel pushes and iron pulls on nearby metal." },
         { title: "Lord of the Rings", text: "Sting, the Phial (a light that follows you), the Palantir, the One Ring, the Elven Cloak and more, on the Packs page." },
         { title: "Auto-Drill", text: "A dispenser that mines generator stone on a redstone pulse into a chest behind it. Craft it; /mythos help." },
         { title: "Lifts", text: "Right-click a landing's iron door to call the car. In the car: right-click for the floor panel, jump up one, sneak down one." },
+        { title: "Kestrel jet", text: "Right-click open ground with the kit to unpack it, then right-click the jet to fly; friends right-click it to sit in the bay. W flies where you look, jump climbs, sneak descends, sprint is full speed. Left-click guns, F homing missile. Sneak on the ground to get out, double-tap sneak to bail out. /kestrel ramp, /kestrel pack." },
+        { title: "Hero gear", text: "Stormmaul: right-click throws, sneak + right-click lightning, F launches you, sneak + F puts it down, F with empty hands (or /stormmaul) calls it back. Comet Shield: right-click blocks, left-click the air throws it. Grapple Launcher: swing to walls. Suit cases: right-click to wear the whole suit." },
         { title: "Dragons", text: "Get a Shadewing or Emberwing Egg on the Packs page and right-click the ground to hatch your own dragon. Right-click it to ride; jump climbs, look to steer, left-click attacks (Shadewing fireballs, Emberwing fire breath), sneak on the ground to get off. Sneak + right-click to make it sit and stay; blow a goat horn (or /dragon beckon) to call it to you. Put a harness on it to carry a friend behind you. When you fight on foot it joins in with its fireballs or breath. Accept the server pack when you join so you can see it." },
       ],
     },

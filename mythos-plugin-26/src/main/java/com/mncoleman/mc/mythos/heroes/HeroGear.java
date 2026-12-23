@@ -1,0 +1,461 @@
+package com.mncoleman.mc.mythos.heroes;
+
+import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
+import com.mncoleman.mc.mythos.Items;
+import com.mncoleman.mc.mythos.MythosPlugin;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Tameable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Stormmaul, the Comet Shield, the grapple launcher and the suits. A thrown hammer or shield is only a
+ * picture in flight: the item itself never leaves the inventory (it is on cooldown until it is back), so
+ * quitting, dying or a restart can't lose or copy it. Nothing here breaks blocks or lights fires.
+ */
+public final class HeroGear implements Listener {
+    public static final String HAMMER = "stormmaul", SHIELD = "comet_shield", GRAPPLE = "grapple";
+
+    /** BetterModel is optional: without it its classes must not be touched. */
+    private static final boolean MODELS = org.bukkit.Bukkit.getServer() != null && org.bukkit.Bukkit.getPluginManager().getPlugin("BetterModel") != null;
+
+    private final MythosPlugin plugin;
+    /** Set on a player while their flight is ours to take back; saved with them, so it survives a crash. */
+    private final NamespacedKey flightKey;
+    /**
+     * A hammer that was put down: the item itself and where it stands. Both are kept on the player, so they are saved
+     * together with the inventory it left and it can't be lost or copied. What stands in the world is only a picture.
+     */
+    private final NamespacedKey downKey, downAtKey;
+    private final Map<UUID, ItemDisplay> standing = new HashMap<>();
+    private final Set<UUID> thrown = new HashSet<>();                       // a hammer or shield is in the air
+    private final Set<ItemDisplay> flying = new HashSet<>();
+    private final Map<UUID, Long> safeFall = new HashMap<>(), ready = new HashMap<>();
+
+    public HeroGear(MythosPlugin plugin) { this.plugin = plugin; this.flightKey = new NamespacedKey(plugin, "suit_flight"); this.downKey = new NamespacedKey(plugin, "hammer_down"); this.downAtKey = new NamespacedKey(plugin, "hammer_down_at"); }
+
+    private String held(Player p) { return plugin.items().idOf(p.getInventory().getItemInMainHand()); }
+
+    private boolean aboardJet(Player p) { return plugin.dropships() != null && plugin.dropships().aboard(p) != null; }
+
+    private Suit worn(Player p) {
+        PlayerInventory i = p.getInventory(); Items it = plugin.items();
+        String head = it.idOf(i.getHelmet());
+        return head == null ? null : Suit.worn(head, it.idOf(i.getChestplate()), it.idOf(i.getLeggings()), it.idOf(i.getBoots()));
+    }
+
+    /** One cooldown per player and use; true when it is ready (and starts it again). */
+    private boolean use(Player p, String what, long ms) {
+        UUID k = UUID.nameUUIDFromBytes((p.getUniqueId() + what).getBytes());
+        long now = System.currentTimeMillis();
+        if (now < ready.getOrDefault(k, 0L)) return false;
+        if (ready.size() > 500) ready.values().removeIf(t -> t < now);
+        ready.put(k, now + ms);
+        return true;
+    }
+
+    private static boolean foe(Entity e, Player p) {
+        if (!(e instanceof LivingEntity le) || e.equals(p) || le.isDead() || e instanceof ArmorStand || e.isInvulnerable() || (MODELS && e instanceof kr.toxicity.model.api.nms.HitBox)) return false;
+        if (e instanceof Player q && (q.getGameMode() == GameMode.CREATIVE || q.getGameMode() == GameMode.SPECTATOR)) return false;
+        return !(e instanceof Tameable t && p.getUniqueId().equals(t.getOwnerUniqueId()));
+    }
+
+    // ------------------------------------------------------------------ clicks
+
+    /** Not ignoreCancelled: a click on the air arrives already cancelled. */
+    @EventHandler(priority = EventPriority.NORMAL)
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        Player p = e.getPlayer();
+        Action a = e.getAction();
+        boolean right = a.isRightClick();
+        String id = plugin.items().idOf(e.getItem());
+        if (aboardJet(p)) return;
+        if (id == null) {
+            if (a == Action.LEFT_CLICK_AIR && (e.getItem() == null || e.getItem().isEmpty()) && worn(p) == Suit.SKYWRIGHT && use(p, "pulse", 350)) pulse(p);
+            return;
+        }
+        if (right && MythosPlugin.usesBlock(e)) return;
+        Suit suit = Suit.ofCase(id);
+        if (suit != null && right) { e.setCancelled(true); wear(p, suit, e.getItem()); return; }
+        switch (id) {
+            case HAMMER -> { if (right) { e.setCancelled(true); if (p.isSneaking()) lightning(p); else throwIt(p, e.getItem(), true); } }
+            case SHIELD -> { if (a == Action.LEFT_CLICK_AIR) throwIt(p, e.getItem(), false); }        // right-click blocks, as a shield does
+            case GRAPPLE -> { if (right) { e.setCancelled(true); if (use(p, GRAPPLE, 450)) grapple(p); } }
+            default -> { }
+        }
+    }
+
+    /** F with the hammer launches you, sneak + F puts it down, and F with empty hands calls it back. */
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.LOW)
+    public void onSwap(PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (aboardJet(p)) return;
+        PlayerInventory inv = p.getInventory();
+        if (inv.getItemInMainHand().isEmpty() && inv.getItemInOffHand().isEmpty() && isDown(p)) { e.setCancelled(true); summon(p); return; }
+        if (!HAMMER.equals(held(p))) return;
+        e.setCancelled(true);
+        if (thrown.contains(p.getUniqueId())) return;
+        if (p.isSneaking()) { putDown(p); return; }
+        if (!use(p, "launch", 900)) return;
+        p.setVelocity(p.getEyeLocation().getDirection().multiply(1.9).add(new Vector(0, .25, 0)));
+        safeFall.put(p.getUniqueId(), System.currentTimeMillis() + 12_000);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 1f, .8f);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 30, .4, .4, .4, .3);
+    }
+
+    // ------------------------------------------------------------------ putting the hammer down
+
+    private boolean isDown(Player p) { return p.getPersistentDataContainer().has(downKey, PersistentDataType.BYTE_ARRAY); }
+
+    private void putDown(Player p) {
+        if (isDown(p)) { p.sendActionBar(Component.text("You already have one standing. Call it back first.", NamedTextColor.GRAY)); return; }
+        double y = Math.toRadians(p.getYaw());
+        Location from = p.getLocation().add(0, 1, 0);
+        var wall = p.getWorld().rayTraceBlocks(from, new Vector(-Math.sin(y), 0, Math.cos(y)), 1.4, FluidCollisionMode.NEVER, true);
+        Location at = wall == null ? from.clone().add(-Math.sin(y) * 1.1, 0, Math.cos(y) * 1.1) : from.clone();
+        var floor = p.getWorld().rayTraceBlocks(at, new Vector(0, -1, 0), 4, FluidCollisionMode.NEVER, true);
+        if (floor == null) { p.sendActionBar(Component.text("There is nothing to stand it on.", NamedTextColor.GRAY)); return; }
+        at.setY(floor.getHitPosition().getY());
+        ItemStack item = p.getInventory().getItemInMainHand();
+        var pdc = p.getPersistentDataContainer();
+        pdc.set(downKey, PersistentDataType.BYTE_ARRAY, item.asOne().serializeAsBytes());
+        pdc.set(downAtKey, PersistentDataType.STRING, at.getWorld().getUID() + " " + at.getX() + " " + at.getY() + " " + at.getZ() + " " + p.getYaw());
+        item.subtract();
+        show(p);
+        at.getWorld().playSound(at, Sound.ITEM_MACE_SMASH_GROUND, 1f, .7f);
+        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 25, .4, .1, .4, .1);
+        p.sendMessage(Component.text("Stormmaul", TextColor.color(0xF4B046)).append(Component.text(" stays here. Press F with empty hands, or type /stormmaul, to call it back from anywhere.", NamedTextColor.GRAY)));
+    }
+
+    private Location downAt(Player p) {
+        String v = p.getPersistentDataContainer().get(downAtKey, PersistentDataType.STRING);
+        if (v == null) return null;
+        String[] a = v.split(" ");
+        var w = plugin.getServer().getWorld(UUID.fromString(a[0]));
+        return w == null ? null : new Location(w, Double.parseDouble(a[1]), Double.parseDouble(a[2]), Double.parseDouble(a[3]), Float.parseFloat(a[4]), 0);
+    }
+
+    /** Draws the standing hammer if its place is loaded and it isn't drawn yet. */
+    private void show(Player p) {
+        ItemDisplay old = standing.get(p.getUniqueId());
+        if (!isDown(p) || thrown.contains(p.getUniqueId()) || (old != null && old.isValid())) return;
+        Location at = downAt(p);
+        if (at == null || !at.isChunkLoaded()) return;
+        ItemStack item = ItemStack.deserializeBytes(p.getPersistentDataContainer().get(downKey, PersistentDataType.BYTE_ARRAY));
+        standing.put(p.getUniqueId(), at.getWorld().spawn(at.add(0, .7, 0), ItemDisplay.class, d -> {
+            d.setItemStack(item); d.setPersistent(false);
+            d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f((float) Math.PI, 1, 0, 0), new Vector3f(1), new AxisAngle4f()));     // head down, haft up
+        }));
+    }
+
+    private void hide(Player p) { ItemDisplay d = standing.remove(p.getUniqueId()); if (d != null) d.remove(); }
+
+    /** Flies the hammer back to the hand. It is only handed over, and forgotten as standing, when it arrives. */
+    public void summon(Player p) {
+        if (!isDown(p)) { p.sendActionBar(Component.text("You have no Stormmaul standing anywhere.", NamedTextColor.GRAY)); return; }
+        if (p.isDead() || thrown.contains(p.getUniqueId())) return;
+        ItemStack item = ItemStack.deserializeBytes(p.getPersistentDataContainer().get(downKey, PersistentDataType.BYTE_ARRAY));
+        thrown.add(p.getUniqueId());
+        Location at = downAt(p), eye = p.getEyeLocation();
+        hide(p);
+        // from where it stands if that is close, otherwise out of the sky
+        Location from = at != null && at.getWorld().equals(p.getWorld()) && at.distanceSquared(eye) < 48 * 48 ? at.add(0, .7, 0) : eye.clone().subtract(eye.getDirection().setY(0).multiply(12)).add(0, 26, 0);
+        ItemDisplay body = from.getWorld().spawn(from, ItemDisplay.class, d -> { d.setItemStack(item); d.setPersistent(false); d.setTeleportDuration(1); });
+        flying.add(body);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RETURN, 1f, .6f);
+        new BukkitRunnable() {
+            int age;
+            @Override public void run() {
+                if (!p.isOnline() || p.isDead()) { end(); return; }           // still standing: it can be called again
+                Vector home = p.getEyeLocation().subtract(0, .4, 0).toVector().subtract(body.getLocation().toVector());
+                if (++age > 80 || !body.isValid() || !p.getWorld().equals(body.getWorld()) || home.length() < 1.9) { end(); arrive(p, item); return; }
+                Location to = body.getLocation().add(home.normalize().multiply(1.8));
+                body.teleport(to);
+                body.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(age * .9f, 1, 0, 0), new Vector3f(1), new AxisAngle4f()));
+                to.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, to, 4, .1, .1, .1, .05);
+            }
+            private void end() { cancel(); body.remove(); flying.remove(body); thrown.remove(p.getUniqueId()); }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private void arrive(Player p, ItemStack item) {
+        PlayerInventory inv = p.getInventory();
+        if (inv.getItemInMainHand().isEmpty()) inv.setItemInMainHand(item);
+        else if (!inv.addItem(item).isEmpty()) { p.sendActionBar(Component.text("No room for it. Free a slot and call again.", NamedTextColor.RED)); return; }
+        p.getPersistentDataContainer().remove(downKey); p.getPersistentDataContainer().remove(downAtKey);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_GROUND, .8f, 1.3f);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1.2, 0), 25, .3, .3, .3, .2);
+    }
+
+    // ------------------------------------------------------------------ throwing
+
+    private void throwIt(Player p, ItemStack item, boolean hammer) {
+        if (!thrown.add(p.getUniqueId())) return;
+        Location from = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(.8)).subtract(0, .3, 0);
+        ItemStack picture = item.asOne();
+        p.setCooldown(item, 100);
+        ItemDisplay body = from.getWorld().spawn(from, ItemDisplay.class, d -> { d.setItemStack(picture); d.setPersistent(false); d.setTeleportDuration(1); d.setInterpolationDuration(1); });
+        flying.add(body);
+        p.getWorld().playSound(from, hammer ? Sound.ITEM_TRIDENT_THROW : Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, hammer ? .7f : 1.4f);
+        new BukkitRunnable() {
+            Vector dir = p.getEyeLocation().getDirection();
+            boolean back; int age, bounces; double far;
+            final Set<UUID> hit = new HashSet<>();
+            @Override public void run() {
+                if (!p.isOnline() || p.isDead() || !body.isValid() || !p.getWorld().equals(body.getWorld()) || ++age > 90) { done(); return; }
+                Location at = body.getLocation();
+                double step = 1.4;
+                if (back) {
+                    Vector home = p.getEyeLocation().subtract(0, .4, 0).toVector().subtract(at.toVector());
+                    if (home.length() < 1.6) { p.getWorld().playSound(p.getLocation(), hammer ? Sound.ITEM_TRIDENT_RETURN : Sound.ITEM_SHIELD_BLOCK, 1f, 1.1f); done(); return; }
+                    dir = home.normalize(); step = 1.7;
+                } else {
+                    var r = at.getWorld().rayTrace(at, dir, step, FluidCollisionMode.NEVER, true, .45, en -> foe(en, p) && !hit.contains(en.getUniqueId()));
+                    far += step;
+                    if (r != null) {
+                        at = r.getHitPosition().toLocation(at.getWorld());
+                        if (r.getHitEntity() instanceof LivingEntity le) {
+                            hit.add(le.getUniqueId());
+                            le.damage(hammer ? 14 : 9, p);
+                            le.setVelocity(le.getVelocity().add(dir.clone().multiply(hammer ? .9 : .6).setY(.3)));
+                            if (hammer) { at.getWorld().strikeLightningEffect(le.getLocation()); back = true; }
+                            else { ring(at); if (++bounces >= 5 || !next(at)) back = true; }
+                        } else if (hammer || ++bounces >= 5) { ring(at); back = true; }
+                        else {                                        // the shield glances off walls
+                            ring(at);
+                            var n = r.getHitBlockFace() == null ? new Vector(0, 1, 0) : r.getHitBlockFace().getDirection();
+                            dir.subtract(n.clone().multiply(2 * dir.dot(n)));
+                            at.add(n.multiply(.3));
+                            next(at);
+                        }
+                    } else at.add(dir.clone().multiply(step));
+                    if (far > (hammer ? 40 : 34)) back = true;
+                    if (r != null) step = 0;
+                }
+                if (back) at.add(dir.clone().multiply(Math.min(step, 1.7)));
+                at.setYaw((float) Math.toDegrees(Math.atan2(-dir.getX(), dir.getZ()))); at.setPitch(0);
+                body.teleport(at);
+                float turn = age * (hammer ? .9f : 1.1f);
+                body.setInterpolationDelay(0);
+                body.setTransformation(new Transformation(new Vector3f(), hammer ? new AxisAngle4f(turn, 1, 0, 0) : new AxisAngle4f((float) Math.PI / 2, 1, 0, 0), new Vector3f(.95f), hammer ? new AxisAngle4f() : new AxisAngle4f(turn, 0, 0, 1)));
+                if (hammer) at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 3, .1, .1, .1, .05);
+            }
+            /** Turns towards the nearest foe not hit yet that it can see; false when there is none. */
+            private boolean next(Location at) {
+                LivingEntity best = null; double d = 144;
+                for (Entity en : at.getWorld().getNearbyEntities(at, 12, 8, 12)) {
+                    if (!(en instanceof LivingEntity le) || !foe(en, p) || hit.contains(en.getUniqueId()) || en instanceof Player) continue;
+                    double q = le.getLocation().distanceSquared(at);
+                    if (q < d && le.hasLineOfSight(at)) { d = q; best = le; }
+                }
+                if (best == null) return false;
+                dir = best.getBoundingBox().getCenter().subtract(at.toVector()).normalize();
+                return true;
+            }
+            private void ring(Location at) {
+                at.getWorld().playSound(at, hammer ? Sound.ITEM_MACE_SMASH_GROUND : Sound.BLOCK_ANVIL_LAND, .7f, hammer ? 1.2f : 2f);
+                at.getWorld().spawnParticle(Particle.CRIT, at, 12, .1, .1, .1, .3);
+            }
+            private void done() {
+                cancel(); body.remove(); flying.remove(body); thrown.remove(p.getUniqueId());
+                if (p.isOnline()) p.setCooldown(picture, 4);
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    /** Sneak + right-click: lightning where you look. Our own damage, so no fires and nothing turned into a witch. */
+    private void lightning(Player p) {
+        if (thrown.contains(p.getUniqueId()) || !use(p, "lightning", 2500)) return;
+        var dir = p.getEyeLocation().getDirection();
+        var hit = p.getWorld().rayTrace(p.getEyeLocation(), dir, 48, FluidCollisionMode.NEVER, true, .6, en -> foe(en, p));
+        if (hit == null) { p.sendActionBar(Component.text("Look at something closer.", NamedTextColor.GRAY)); return; }
+        Location at = hit.getHitPosition().toLocation(p.getWorld());
+        at.getWorld().strikeLightningEffect(at);
+        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 60, 1.5, .5, 1.5, .4);
+        for (Entity en : at.getWorld().getNearbyEntities(at, 3.5, 3.5, 3.5)) if (foe(en, p)) ((LivingEntity) en).damage(12, p);
+    }
+
+    // ------------------------------------------------------------------ grapple launcher
+
+    private void grapple(Player p) {
+        Location eye = p.getEyeLocation();
+        var hit = p.getWorld().rayTrace(eye, eye.getDirection(), 45, FluidCollisionMode.NEVER, true, .4, en -> foe(en, p));
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FISHING_BOBBER_THROW, 1f, 1.5f);
+        if (hit == null) return;
+        Vector line = hit.getHitPosition().subtract(eye.toVector());
+        double len = line.length();
+        Vector dir = line.clone().normalize();
+        var cable = new Particle.DustOptions(Color.fromRGB(196, 150, 80), .6f);
+        for (double d = 1; d < len; d += .7) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, cable);
+        if (hit.getHitEntity() instanceof LivingEntity le) {              // hooked: held still and yanked towards you
+            le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 4));
+            le.damage(3, p);
+            le.setVelocity(dir.clone().multiply(-Math.min(1.4, len * .12)).setY(.35));
+            return;
+        }
+        p.setVelocity(p.getVelocity().multiply(.4).add(dir.multiply(Math.min(1.9, .7 + len * .045))).add(new Vector(0, .32, 0)));
+        safeFall.put(p.getUniqueId(), System.currentTimeMillis() + 8_000);
+    }
+
+    // ------------------------------------------------------------------ suits
+
+    /** The case dresses you: what you were wearing goes to your inventory (or your feet if it is full). */
+    private void wear(Player p, Suit suit, ItemStack box) {
+        PlayerInventory inv = p.getInventory();
+        for (ItemStack old : inv.getArmorContents()) if (old != null && old.containsEnchantment(org.bukkit.enchantments.Enchantment.BINDING_CURSE)) {
+            p.sendActionBar(Component.text("Something you wear won't come off.", NamedTextColor.RED)); return;
+        }
+        box.subtract();
+        ItemStack[] on = new ItemStack[4];                               // armour contents run feet to head
+        for (int s = 0; s < 4; s++) on[3 - s] = plugin.items().create(suit.piece(s));
+        ItemStack[] before = inv.getArmorContents();
+        inv.setArmorContents(on);
+        // never into the hand: the click that opened the case may still be held, and would put the old piece straight back on
+        for (ItemStack old : before) {
+            if (old == null || old.isEmpty()) continue;
+            int to = -1;
+            for (int i = 0; i < 36 && to < 0; i++) if (i != inv.getHeldItemSlot() && (inv.getItem(i) == null || inv.getItem(i).isEmpty())) to = i;
+            if (to >= 0) inv.setItem(to, old); else p.getWorld().dropItem(p.getLocation(), old);
+        }
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, .9f);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 40, .4, .8, .4, .1);
+        p.sendMessage(Component.text(suit.title, TextColor.color(suit.rgb)).append(Component.text(": " + suit.power, NamedTextColor.GRAY)));
+        powers(p);
+    }
+
+    /** Once a second for everyone online. */
+    public void second() { for (Player p : plugin.getServer().getOnlinePlayers()) {
+        try { powers(p); show(p); }                                       // one player's bad data must not stop the others
+        catch (RuntimeException ex) { plugin.getLogger().warning("Hero gear for " + p.getName() + ": " + ex); }
+    } }
+
+    private void powers(Player p) {
+        Suit s = worn(p);
+        flight(p, s == Suit.SKYWRIGHT);
+        if (s == null) return;
+        switch (s) {
+            case SKYWRIGHT -> give(p, PotionEffectType.FIRE_RESISTANCE, 0);
+            case VANGUARD -> { give(p, PotionEffectType.SPEED, 0); give(p, PotionEffectType.JUMP_BOOST, 0); give(p, PotionEffectType.RESISTANCE, 0); }
+            case TEMPEST -> { give(p, PotionEffectType.STRENGTH, 1); give(p, PotionEffectType.RESISTANCE, 0); }
+            case GECKO -> { give(p, PotionEffectType.JUMP_BOOST, 2); give(p, PotionEffectType.SPEED, 0); }
+            case DUSKFOX -> { give(p, PotionEffectType.SPEED, 1); give(p, PotionEffectType.STRENGTH, 0); p.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 300, 0, true, false, false)); }
+        }
+    }
+
+    private static void give(Player p, PotionEffectType t, int level) { p.addPotionEffect(new PotionEffect(t, 50, level, true, false, false)); }
+
+    /** Grants or takes back the Skywright's flight. Creative and spectator flight is never ours to touch. */
+    private void flight(Player p, boolean on) {
+        boolean free = p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR;
+        var pdc = p.getPersistentDataContainer();
+        boolean ours = pdc.has(flightKey, PersistentDataType.BYTE);
+        if (on && !free) {
+            if (!p.getAllowFlight()) { p.setAllowFlight(true); pdc.set(flightKey, PersistentDataType.BYTE, (byte) 1); }
+        } else if (ours) {
+            pdc.remove(flightKey);
+            if (free) return;
+            if (p.isFlying()) safeFall.put(p.getUniqueId(), System.currentTimeMillis() + 10_000);
+            p.setFlying(false); p.setAllowFlight(false);
+        }
+    }
+
+    @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline()) powers(e.getPlayer()); }); }
+    @EventHandler public void onJoin(PlayerJoinEvent e) { flight(e.getPlayer(), false); powers(e.getPlayer()); }
+    @EventHandler public void onWorld(PlayerChangedWorldEvent e) { powers(e.getPlayer()); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { hide(e.getPlayer()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
+
+    public void shutdown() {
+        for (Player p : plugin.getServer().getOnlinePlayers()) { hide(p); flight(p, false); }
+        for (ItemDisplay d : flying) d.remove();
+        flying.clear();
+    }
+
+    /** Every two ticks: boots flames for a flying Skywright, and the Gecko going up the wall he walks into. */
+    public void tick() {
+        for (Player p : plugin.getServer().getOnlinePlayers()) {
+            if (p.getVehicle() != null) continue;
+            if (p.isFlying() && worn(p) == Suit.SKYWRIGHT) {
+                p.getWorld().spawnParticle(Particle.SMALL_FLAME, p.getLocation(), 3, .12, 0, .12, .01);
+            } else if (!p.isFlying() && p.getCurrentInput().isForward() && worn(p) == Suit.GECKO) {
+                double y = Math.toRadians(p.getYaw());
+                Vector ahead = new Vector(-Math.sin(y), 0, Math.cos(y)).multiply(.55);
+                boolean low = !p.getLocation().add(ahead).add(0, .3, 0).getBlock().isPassable(), high = !p.getLocation().add(ahead).add(0, 1.3, 0).getBlock().isPassable();
+                if (low || high) p.setVelocity(p.getVelocity().setY(p.isSneaking() ? 0 : high ? .32 : .42));
+            }
+        }
+    }
+
+    private void pulse(Player p) {
+        Location eye = p.getEyeLocation(); Vector dir = eye.getDirection();
+        var hit = p.getWorld().rayTrace(eye, dir, 40, FluidCollisionMode.NEVER, true, .35, en -> foe(en, p));
+        double len = hit == null ? 40 : hit.getHitPosition().distance(eye.toVector());
+        var beam = new Particle.DustOptions(Color.fromRGB(255, 176, 90), .9f);
+        for (double d = 1.2; d < len; d += .8) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .25 * (1 - d / len), 0), 1, 0, 0, 0, 0, beam);
+        p.getWorld().playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, .35f, 2f);
+        if (hit == null) return;
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, hit.getHitPosition().toLocation(p.getWorld()), 14, .1, .1, .1, .2);
+        if (hit.getHitEntity() instanceof LivingEntity le) { le.damage(7, p); le.setVelocity(le.getVelocity().add(dir.multiply(.8).setY(.25))); }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onHurt(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player p)) return;
+        switch (e.getCause()) {
+            case FALL -> {
+                Suit s = worn(p);
+                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
+            }
+            case LIGHTNING -> { if (worn(p) == Suit.TEMPEST) e.setCancelled(true); }
+            default -> { }
+        }
+    }
+
+    /** What the panel and /heroes list. */
+    public static List<String> help() {
+        return List.of("Stormmaul: right-click throws it (it comes back), sneak + right-click calls lightning, F launches you, sneak + F puts it down, and F with empty hands calls it back.",
+            "Comet Shield: right-click blocks, left-click at the air throws it: it bounces between foes and returns.",
+            "Grapple Launcher: right-click a wall to swing to it, or a mob to reel it in.",
+            "Suit cases: right-click to put the whole suit on. Powers need all four pieces.");
+    }
+}

@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "mythos:skywright"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "mythos:skywright"
+   }
+  ]
+ }
+}

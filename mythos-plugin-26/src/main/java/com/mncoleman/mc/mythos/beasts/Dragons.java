@@ -247,7 +247,7 @@ public final class Dragons implements Listener {
     public void onSneak(org.bukkit.event.player.PlayerToggleSneakEvent e) {
         if (!e.isSneaking()) return;
         Player p = e.getPlayer();
-        if (p.getVehicle() == null) return;
+        if (p.getVehicle() == null || inJet(p)) return;
         Wolf back = pillionDragon(p);
         Wolf dragon = back;
         if (dragon == null) for (Entity en : p.getNearbyEntities(8, 8, 8)) {
@@ -275,12 +275,15 @@ public final class Dragons implements Listener {
 
     // ------------------------------------------------------------------ ridden attacks
 
+    /** Sitting in a Kestrel, not on a dragon that happens to be close by. */
+    private boolean inJet(Player p) { return plugin.dropships() != null && plugin.dropships().aboard(p) != null; }
+
     private final Map<UUID, Long> attackReady = new HashMap<>();
     private NamespacedKey shotKey;
 
     /** The dragon this player is riding (their own, within reach of the seat), or null. */
     private Wolf riddenBy(Player p) {
-        if (p.getVehicle() == null || pillionDragon(p) != null) return null;
+        if (p.getVehicle() == null || inJet(p) || pillionDragon(p) != null) return null;
         for (Entity en : p.getNearbyEntities(8, 8, 8)) {
             if (en instanceof Wolf w && isDragon(w) && p.getUniqueId().equals(w.getOwnerUniqueId())) return w;
         }

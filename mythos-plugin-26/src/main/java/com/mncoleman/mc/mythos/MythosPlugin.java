@@ -43,6 +43,8 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     private AutoDrills drills;
     private Lifts lifts;
     private com.mncoleman.mc.mythos.beasts.Dragons dragons;
+    private com.mncoleman.mc.mythos.heroes.Dropships dropships;
+    private com.mncoleman.mc.mythos.heroes.HeroGear heroes;
 
     public Settings settings() { return settings; }
     public Items items() { return items; }
@@ -52,6 +54,8 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     public BurnMenu burnMenu() { return burnMenu; }
     public LotrEngine lotr() { return lotr; }
     public AutoDrills drills() { return drills; }
+    /** Null when BetterModel isn't installed. */
+    public com.mncoleman.mc.mythos.heroes.Dropships dropships() { return dropships; }
 
     @Override
     public void onEnable() {
@@ -91,7 +95,24 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
                 });
                 dc.setTabCompleter((s, c, l, a) -> a.length == 1 ? Commands.filter(List.of("beckon", "sit", "stand", "help"), a[0]) : List.of());
             }
-        } else getLogger().warning("BetterModel isn't installed: no dragons.");
+            dropships = new com.mncoleman.mc.mythos.heroes.Dropships(this);
+            pm.registerEvents(dropships, this);
+            getServer().getScheduler().runTaskTimer(this, () -> dropships.tick(), 20L, 2L);
+        } else getLogger().warning("BetterModel isn't installed: no dragons, no Kestrel.");
+        PluginCommand qc = getCommand("kestrel");
+        if (qc != null) {
+            qc.setExecutor((s, c, l, a) -> {
+                if (s instanceof Player p && dropships != null) dropships.command(p, a.length == 0 ? "help" : a[0].toLowerCase(java.util.Locale.ROOT));
+                else s.sendMessage(dropships == null ? "The Kestrel needs BetterModel." : "Players only.");
+                return true;
+            });
+            qc.setTabCompleter((s, c, l, a) -> a.length == 1 ? Commands.filter(List.of("ramp", "pack", "help"), a[0]) : List.of());
+        }
+        heroes = new com.mncoleman.mc.mythos.heroes.HeroGear(this);
+        pm.registerEvents(heroes, this);
+        getServer().getScheduler().runTaskTimer(this, () -> heroes.tick(), 20L, 2L);
+        PluginCommand sc = getCommand("stormmaul");
+        if (sc != null) sc.setExecutor((s, c, l, a) -> { if (s instanceof Player p) heroes.summon(p); else s.sendMessage("Players only."); return true; });
         drills.scanLoaded();
         pm.registerEvents(this, this);
 
@@ -120,6 +141,8 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         if (lotr != null) lotr.restoreAll();
         if (dragons != null) dragons.shutdown();
+        if (dropships != null) dropships.shutdown();
+        if (heroes != null) heroes.shutdown();
         if (lifts != null) lifts.parkAll();
         if (recipes != null) recipes.unregisterAll();
     }
@@ -134,6 +157,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     private void secondTick() {
         allomancy.tick();
         lotr.tick();
+        heroes.second();
         for (Player p : getServer().getOnlinePlayers()) bars.flush(p);
     }
 
@@ -249,7 +273,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         List<String> missing = new ArrayList<>();
         for (RecipeBook.Spec r : RecipeBook.ALL) if (Bukkit.getRecipe(new NamespacedKey(this, r.key())) == null) missing.add(r.key());
         List<String> cmds = new ArrayList<>();
-        for (String c : List.of("allomancy", "burn", "lotr", "mythos")) {
+        for (String c : List.of("allomancy", "burn", "lotr", "mythos", "kestrel", "stormmaul")) {
             PluginCommand pc = getCommand(c);
             if (pc == null || pc.getExecutor() == null) cmds.add(c);
         }
@@ -265,7 +289,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         boolean ok = broken.isEmpty() && missing.isEmpty() && cmds.isEmpty() && drill.isEmpty();
         s.sendMessage(Component.text("Mythos selftest: " + (ok ? "OK" : "FAILED") + " - items " + (items.all().size() - broken.size()) + "/" + items.all().size()
             + ", recipes " + (RecipeBook.ALL.size() - missing.size()) + "/" + RecipeBook.ALL.size()
-            + ", commands " + (4 - cmds.size()) + "/4"
+            + ", commands " + (6 - cmds.size()) + "/6"
             + (broken.isEmpty() ? "" : ", broken items " + broken)
             + (missing.isEmpty() ? "" : ", missing recipes " + missing)
             + (cmds.isEmpty() ? "" : ", unbound commands " + cmds)

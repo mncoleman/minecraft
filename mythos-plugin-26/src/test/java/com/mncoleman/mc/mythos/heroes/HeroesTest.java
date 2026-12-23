@@ -1,0 +1,57 @@
+package com.mncoleman.mc.mythos.heroes;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class HeroesTest {
+    private static Vector3f fly(Vector3f keys, float pitch, boolean sprint, boolean air) {
+        Vector3f v = new Vector3f();
+        for (int i = 0; i < 200; i++) FlightMath.steer(v, keys, pitch, sprint, air);
+        return v;
+    }
+
+    @Test void levelFlightHoldsItsHeight() {
+        Vector3f v = fly(new Vector3f(0, 0, 1), 8, false, true);
+        assertEquals(0, v.y, 1e-4); assertEquals(FlightMath.CRUISE, v.z, 1e-3);
+    }
+
+    @Test void lookingUpClimbsAndDownDives() {
+        assertTrue(fly(new Vector3f(0, 0, 1), -40, false, true).y > .4);
+        assertTrue(fly(new Vector3f(0, 0, 1), 40, false, true).y < -.4);
+    }
+
+    @Test void sprintIsFasterAndTaxiingIsSlow() {
+        assertEquals(FlightMath.FULL, fly(new Vector3f(0, 0, 1), 0, true, true).z, 1e-3);
+        assertEquals(FlightMath.TAXI, fly(new Vector3f(0, 0, 1), 0, true, false).z, 1e-3);
+    }
+
+    @Test void jumpLiftsOffTheGroundAndLettingGoHovers() {
+        Vector3f v = fly(new Vector3f(0, 1, 0), 0, false, false);
+        assertEquals(FlightMath.LIFT, v.y, 1e-3);
+        for (int i = 0; i < 200; i++) FlightMath.steer(v, new Vector3f(), 0, false, true);
+        assertEquals(new Vector3f(), v);
+    }
+
+    @Test void aSuitCountsOnlyWhole() {
+        assertEquals(Suit.TEMPEST, Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "tempest_boots"));
+        assertNull(Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "gecko_boots"));
+        assertNull(Suit.worn("tempest_helmet", null, null, null));
+    }
+
+    /** Every item model and worn texture the plugin names is in the pack folder. */
+    @Test void thePackHasTheArt() {
+        Path a = Path.of("pack/assets/mythos");
+        for (String id : new String[]{"kestrel", "stormmaul", "comet_shield", "grapple", "missile"}) assertTrue(Files.exists(a.resolve("items/" + id + ".json")), id);
+        for (Suit s : Suit.values()) {
+            assertTrue(Files.exists(a.resolve("items/" + s.caseId() + ".json")), s.id);
+            assertTrue(Files.exists(a.resolve("equipment/" + s.id + ".json")), s.id);
+            for (String layer : new String[]{"humanoid", "humanoid_leggings"}) assertTrue(Files.exists(a.resolve("textures/entity/equipment/" + layer + "/" + s.id + ".png")), s.id + layer);
+            for (int i = 0; i < 4; i++) assertTrue(Files.exists(a.resolve("items/" + s.piece(i) + ".json")), s.piece(i));
+        }
+    }
+}

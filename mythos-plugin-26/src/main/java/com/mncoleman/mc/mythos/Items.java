@@ -1,6 +1,7 @@
 package com.mncoleman.mc.mythos;
 
 import com.mncoleman.mc.mythos.allomancy.Metal;
+import com.mncoleman.mc.mythos.heroes.Suit;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -36,7 +37,7 @@ import java.util.function.Supplier;
  * their PersistentDataContainer with {@code mythos:item = <id>}.
  */
 public final class Items {
-    public enum Domain { ALLOMANCY, LOTR, WORKS, BEASTS }
+    public enum Domain { ALLOMANCY, LOTR, WORKS, BEASTS, HEROES }
 
     public record Def(String id, Domain domain, String summary, Supplier<ItemStack> factory) {}
 
@@ -50,6 +51,7 @@ public final class Items {
         registerAllomancy();
         registerLotr();
         registerWorks();
+        registerHeroes();
     }
 
     // ------------------------------------------------------------------ lookup
@@ -278,6 +280,53 @@ public final class Items {
                 List.of("Kingsfoil, a healing herb.", "Eat: heals 3 hearts and cures poison,", "wither and darkness. Eases the Ring's pull."), null);
             return edit(it, m -> { m.setItemModel(Material.FERN.getKey()); food(m, 1, 1f, true); m.setMaxStackSize(16); });
         });
+    }
+
+    // ----------------------------------------------------------------- heroes
+
+    /** Models and worn textures come from pack/assets/mythos in the server pack (models/hero_art.py). */
+    private static NamespacedKey art(String id) { return new NamespacedKey("mythos", id); }
+
+    private void registerHeroes() {
+        def("kestrel", Domain.HEROES, "Unpacks into a Kestrel: you fly, eight friends ride in the bay.", () ->
+            edit(base(Material.PAPER, "kestrel", named("Kestrel", 0x8FD8F0), ItemRarity.EPIC,
+                List.of("Right-click open ground to unpack it.", "Right-click it to fly; friends sit in the bay.", "Guns, homing missiles, and a ramp."), null),
+                m -> { m.setItemModel(art("kestrel")); m.setMaxStackSize(1); }));
+        def("stormmaul", Domain.HEROES, "Throw it and it comes back; call lightning; F launches you.", () ->
+            edit(base(Material.MACE, "stormmaul", named("Stormmaul", 0xC8D2E0), ItemRarity.EPIC,
+                List.of("Right-click: throw it. It comes back.", "Sneak + right-click: call lightning.", "F: it pulls you where you look.", "Sneak + F: put it down. F with empty hands", "calls it back from anywhere."), null),
+                m -> { m.setItemModel(art("stormmaul")); m.setUnbreakable(true); m.addEnchant(Enchantment.DENSITY, 3, true); m.setEnchantmentGlintOverride(false); }));
+        def("comet_shield", Domain.HEROES, "Blocks like a shield; left-click the air to throw it.", () ->
+            edit(base(Material.SHIELD, "comet_shield", named("Comet Shield", 0x6F9BE8), ItemRarity.EPIC,
+                List.of("Right-click: block.", "Left-click the air: throw it. It bounces", "between foes and comes back."), null),
+                m -> { m.setItemModel(art("comet_shield")); m.setUnbreakable(true); }));
+        def("grapple", Domain.HEROES, "Swing to walls and reel in mobs.", () ->
+            edit(base(Material.PAPER, "grapple", named("Grapple Launcher", 0xE0454B), ItemRarity.RARE,
+                List.of("Right-click a wall: swing to it.", "Right-click a mob: reel it in."), null),
+                m -> { m.setItemModel(art("grapple")); m.setMaxStackSize(1); }));
+        Material[] metal = {Material.NETHERITE_HELMET, Material.NETHERITE_CHESTPLATE, Material.NETHERITE_LEGGINGS, Material.NETHERITE_BOOTS};
+        String[] part = {"Mask", "Chest", "Legs", "Boots"};
+        var on = new org.bukkit.inventory.EquipmentSlot[]{org.bukkit.inventory.EquipmentSlot.HEAD, org.bukkit.inventory.EquipmentSlot.CHEST, org.bukkit.inventory.EquipmentSlot.LEGS, org.bukkit.inventory.EquipmentSlot.FEET};
+        for (Suit suit : Suit.values()) {
+            def(suit.caseId(), Domain.HEROES, suit.title + " suit: " + suit.power, () ->
+                edit(base(Material.PAPER, suit.caseId(), named(suit.title + " Suit", suit.rgb), ItemRarity.EPIC,
+                    List.of("Right-click to suit up.", suit.power), null),
+                    m -> { m.setItemModel(art(suit.caseId())); m.setMaxStackSize(1); }));
+            for (int i = 0; i < 4; i++) {
+                int slot = i;
+                def(suit.piece(i), Domain.HEROES, suit.title + " " + part[i].toLowerCase(java.util.Locale.ROOT), () ->
+                    edit(base(metal[slot], suit.piece(slot), named(suit.title + " " + part[slot], suit.rgb), ItemRarity.EPIC,
+                        List.of("Whole suit: " + suit.power), null), m -> {
+                        m.setItemModel(art(suit.piece(slot)));
+                        m.setUnbreakable(true);
+                        var worn = m.getEquippable();
+                        worn.setSlot(on[slot]);                         // a fresh component says "head" for every piece
+                        worn.setEquipSound(org.bukkit.Sound.ITEM_ARMOR_EQUIP_NETHERITE);
+                        worn.setModel(art(suit.id));
+                        m.setEquippable(worn);
+                    }));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ works

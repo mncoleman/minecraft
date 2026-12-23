@@ -96,7 +96,7 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
 }
 
 // Mythos items (ids from mythos-plugin-26 Items.java; keep in sync when items are added).
-const MYTHOS_GROUPS = ["Mistborn: metal vials", "Mistborn: gear", "Lord of the Rings", "Creatures"];
+const MYTHOS_GROUPS = ["Mistborn: metal vials", "Mistborn: gear", "Lord of the Rings", "Creatures", "Heroes: jet, gear and suits"];
 const METALS: Array<[string, string]> = [
   ["iron", "Pull on nearby metal"], ["steel", "Push on nearby metal"], ["tin", "Night vision, senses mobs"],
   ["pewter", "Strength, speed, jump, resistance"], ["zinc", "Riot: mobs turn on each other"], ["brass", "Soothe: mobs calm and slow"],
@@ -122,6 +122,17 @@ const MYTHOS: Item[] = [
     stat: "Hatch your own night dragon (right-click the ground). Right-click to ride, jump climbs, look steers, left-click shoots fireballs. Sneak on the ground to get off." },
   { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable", "Fire"],
     stat: "Hatch your own red fire dragon. Rides like the Shadewing; left-click breathes fire. Sneak on the ground to get off." },
+  ...([
+    ["kestrel", "Kestrel", "Your own stealth jet: right-click open ground to unpack it, right-click it to fly. Eight friends can sit in the bay. Left-click guns, F homing missile, /kestrel pack to pack it up.", ["Rideable", "Flies"]],
+    ["stormmaul", "Stormmaul", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you, sneak + F puts it down, F with empty hands calls it back from anywhere.", []],
+    ["comet_shield", "Comet Shield", "Right-click blocks. Left-click the air to throw it: it bounces between foes and returns.", []],
+    ["grapple", "Grapple Launcher", "Right-click a wall to swing to it, or a mob to reel it in.", []],
+    ["suit_skywright", "Skywright Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
+    ["suit_vanguard", "Vanguard Suit", "Faster, tougher, jumps higher", []],
+    ["suit_tempest", "Tempest Suit", "Stronger and tougher; lightning never hurts you", []],
+    ["suit_gecko", "Gecko Suit", "Climb walls, jump high, no fall damage", []],
+    ["suit_duskfox", "Duskfox Suit", "Very fast, strong, sees in the dark, no fall damage", []],
+  ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[4], tags, stat: d })),
 ];
 const mythosMax = (name: string) => (/vial_|coin/.test(name) && !/atium/.test(name) ? 16 : 1);
 
@@ -247,10 +258,11 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
 Drink a vial to fill that metal, then type <code>/burn</code> to pick a metal to burn (or right-click a <b>Metal Vial Case</b>). <code>/burn off</code> stops.
 Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/allomancy help</code> explains every metal and <code>/allomancy recipes</code> shows how to craft vials.</p>
 <p style="margin:.4rem 0 .6rem"><b>Lord of the Rings.</b> Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>
+<p style="margin:.4rem 0 .6rem"><b>Heroes.</b> The <b>Kestrel</b> is a jet you fly with up to eight friends in the bay. A <b>suit</b> comes in a case: right-click it to put the whole suit on; its powers need all four pieces. Accept the server pack when you join so you can see them.</p>
 <button id="pk-mistborn" type="button">Become Mistborn</button>`;
 
   areas.push(
-    { id: "pk-area-mythos", view: "magic", short: "Magic &amp; Legends", title: "Magic &amp; legends: Mistborn, Middle-earth &amp; dragons", groups: mythGroups, help: mythosHelp },
+    { id: "pk-area-mythos", view: "magic", short: "Magic &amp; Legends", title: "Magic &amp; legends: Mistborn, Middle-earth, dragons &amp; heroes", groups: mythGroups, help: mythosHelp },
     { id: "pk-area-guns", view: "guns", short: "Guns", title: "Guns", groups: gunGroups, help: qaHelp },
     { id: "pk-area-gear", view: "gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
   );
