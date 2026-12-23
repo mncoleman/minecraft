@@ -23,6 +23,8 @@ export const CHANGELOG: Release[] = [
     title: "Marvel suits, skins and a Falcon jetpack",
     items: [
       "Items has a Marvel tab: suits with powers, Mjolnir, Captain America's Shield, the Quinjet and more. Mistborn, Middle-earth and Dragons have their own tabs too.",
+      "Every item now has a picture, and each Items tab has its own color and banner so you can see where you are.",
+      "The Grapple Launcher is now called the Web Shooter.",
       "New Falcon Suit: hold jump for the jetpack, tap jump in the air to open the wings, then hold it to go faster.",
       "The suits, the shield and the hammer have a new look. Accept the server pack when you join to see them.",
       "Six Marvel skins on the Skins page, if you only want the look.",

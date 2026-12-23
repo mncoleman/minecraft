@@ -19,7 +19,7 @@
 import type { Hono, Context } from "hono";
 import { readdir, readFile, writeFile, rename } from "node:fs/promises";
 import { currentSession, rateLimited } from "./session.ts";
-import { shell, esc, pageHead, panel, tiles, subtabs } from "./layout.ts";
+import { shell, esc, pageHead, panel } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
 import { SERVERS, isEnabled, multiServer, theServer } from "./servers.ts";
 import { serverOfPlayer } from "./presence.ts";
@@ -133,7 +133,7 @@ const MYTHOS: Item[] = [
     ["kestrel", "Quinjet", "Your own Quinjet: right-click open ground to unpack it, right-click it to fly. Friends can fly it from the nose, and eight can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
     ["stormmaul", "Mjolnir", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only you can lift it, F with empty hands calls it back from anywhere.", []],
     ["comet_shield", "Captain America's Shield", "Right-click blocks. Left-click the air to throw it (also from your off hand): it bounces off walls and between foes and returns.", []],
-    ["grapple", "Grapple Launcher", "Right-click a wall to swing to it, or a mob to reel it in.", []],
+    ["grapple", "Web Shooter", "Right-click a wall to swing to it, or a mob to reel it in.", []],
     ["suit_skywright", "Iron Man Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
     ["suit_vanguard", "Captain America Suit", "Faster, tougher, jumps higher. Pairs with the shield", []],
     ["suit_tempest", "Thor Suit", "Stronger and tougher; lightning never hurts you", []],
@@ -202,12 +202,32 @@ async function allItems(): Promise<Item[]> {
 const maxAmount = (k: Kind, name = "") => (k === "mythos" ? mythosMax(name) : k === "ammo" ? 256 : k === "gun" ? 3 : 8);
 
 // ── page ─────────────────────────────────────────────────────────────────────
+// Pictures: guns and gear come with the client; the rest are auth/public/items/<id>.png,
+// drawn by scripts/make_item_images.py. RENDERED ones are 3D pictures, the others pixel art.
+const ITEM_PICS = new URL("../public/items/", import.meta.url).pathname;
+const RENDERED = /^(suit_\w+|stormmaul|comet_shield|kestrel|\w+_egg)$/;
+function pic(name: string): string {
+  const id = name.startsWith("mythos:") ? name.slice("mythos:".length) : "";
+  return `<img${id && !RENDERED.test(id) ? ' class="px"' : ""} src="${id ? `/items/${id}.png` : `/26/packs/icons/${encodeURIComponent(name)}.png`}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" />`;
+}
+
+// Each tab's look: its color, the picture on its tile, and the ones on its banner.
+const LOOK: Record<string, { rgb: string; tile: string; art: string[]; line: string }> = {
+  marvel: { rgb: "226,54,54", tile: "mythos:comet_shield", art: ["mythos:suit_skywright", "mythos:suit_vanguard", "mythos:suit_tempest", "mythos:suit_gecko", "mythos:suit_duskfox", "mythos:suit_falcon"], line: "Suits with powers, Mjolnir, the shield and your own jet." },
+  mistborn: { rgb: "150,170,196", tile: "mythos:vial_steel", art: ["mythos:vial_iron", "mythos:vial_copper", "mythos:vial_gold", "mythos:vial_atium", "mythos:metal_vial_case"], line: "Drink metals and burn them for powers." },
+  "middle-earth": { rgb: "214,170,70", tile: "mythos:one_ring", art: ["mythos:sting", "mythos:mithril_shirt", "mythos:one_ring", "mythos:palantir", "mythos:elven_bow"], line: "Swords, relics and food from the Lord of the Rings." },
+  dragons: { rgb: "232,104,42", tile: "mythos:emberwing_egg", art: ["mythos:shadewing_egg", "mythos:emberwing_egg"], line: "Hatch a dragon of your own and ride it." },
+  guns: { rgb: "122,162,92", tile: "ak47", art: ["deagle", "m16", "awp", "minigun"], line: "Pistols, rifles, snipers and heavy weapons." },
+  gear: { rgb: "72,160,190", tile: "medkit", art: ["grenade", "medkit", "assaulthelmet", "556"], line: "Ammo, grenades, medkits and armor." },
+  vehicles: { rgb: "92,132,232", tile: "mythos:blockships", art: ["mythos:blockships", "mythos:windfarer"], line: "Ships, planes and airships you build from blocks." },
+};
+
 function itemCard(it: Item): string {
   const max = maxAmount(it.kind, it.name);
   const def = it.kind === "ammo" ? 64 : 1;
   const tags = it.tags.map((t) => `<span class="badge${t === "Full-auto" || t === "Suppressed" ? " badge-owner" : " badge-muted"}">${esc(t)}</span>`).join(" ");
   return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group + " " + (it.stat ?? "")).toLowerCase())}">
-  ${it.kind === "mythos" ? "" : `<img class="pk-icon" src="/26/packs/icons/${encodeURIComponent(it.name)}.png" alt="" loading="lazy" width="96" height="96" onerror="this.style.visibility='hidden'" />`}
+  <div class="pk-pic">${pic(it.name)}</div>
   <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(it.name.replace(/^mythos:/, ""))}</code></div>
   ${tags || it.stat ? `<div class="pk-meta">${tags}${it.stat ? ` <span class="hint">${esc(it.stat)}</span>` : ""}</div>` : ""}
   <form class="pk-give" data-item="${esc(it.name)}">
@@ -218,8 +238,31 @@ function itemCard(it: Item): string {
 }
 
 const PAGE_CSS = `<style>
-.pk-item{display:flex;flex-direction:column;gap:.35rem;padding:.75rem .85rem}
-.pk-icon{display:block;margin:0 auto;width:96px;height:96px;image-rendering:auto}
+.pk-item,.pk-veh{display:flex;flex-direction:column;gap:.35rem;padding:.75rem .85rem}
+.pk{--g:var(--g-rgb)}
+.pk-pic{display:grid;place-items:center;height:132px;margin:-.75rem -.85rem .2rem;border-radius:11px 11px 0 0;border-bottom:1px solid var(--line);background:radial-gradient(circle at 50% 45%,rgba(var(--g),.26),rgba(var(--g),.05) 70%)}
+.pk-pic img{width:120px;height:120px;object-fit:contain}
+.pk-pic img.px{width:80px;height:80px}
+.pk img.px{image-rendering:pixelated}
+.pk-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.55rem;margin:.2rem 0 1rem}
+.pk-tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.6rem .3rem .55rem;border:2px solid var(--line);border-radius:14px;background:var(--panel2);color:#aeb6c2;text-decoration:none;font-weight:600;font-size:.88rem;text-align:center;transition:border-color .15s,background .15s}
+.pk-tab img{width:56px;height:56px;object-fit:contain;opacity:.6;transition:opacity .15s}
+.pk-tab img.px{width:44px;height:44px;margin:6px}
+.pk-tab small{font-weight:500;font-size:.72rem;color:var(--dim)}
+.pk-tab:hover{border-color:rgba(var(--t),.6);color:var(--text)}.pk-tab:hover img{opacity:1}
+.pk-tab.active{border-color:rgb(var(--t));background:rgba(var(--t),.24);color:#fff;box-shadow:0 0 0 3px rgba(var(--t),.2)}
+.pk-tab.active img{opacity:1}.pk-tab.active small{color:#fff}
+.pk-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:168px;margin-bottom:1rem;padding:1rem 1.4rem;border:1px solid rgba(var(--g),.55);border-radius:16px;background:linear-gradient(100deg,rgba(var(--g),.42),rgba(var(--g),.08) 75%),var(--panel)}
+.pk-hero h2{margin:0;font-size:2.1rem;line-height:1.1;color:#fff}
+.pk-hero h2::before,.pk-hero h2::after{display:none}
+.pk-hero p{margin:.35rem 0 0;color:#dfe4ec}
+.pk-art{display:flex;align-items:center;justify-content:flex-end;gap:.2rem;flex:0 1 auto;min-width:0}
+.pk-art img{width:138px;height:138px;object-fit:contain;flex:0 1 138px;min-width:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+.pk-art img.px{width:84px;height:84px;flex-basis:84px;margin:0 .35rem}
+.pk-hero[data-v=marvel] .pk-art img{margin-left:-46px}
+.pk-here{font-weight:700;color:#fff;margin-right:.3rem;padding:.2rem .6rem;border-radius:999px;background:rgba(var(--g),.5);font-size:.8rem}
+@media (max-width:760px){.pk-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem}.pk-tab{font-size:.76rem;padding:.4rem .15rem}.pk-tab img{width:42px;height:42px}.pk-tab img.px{width:34px;height:34px;margin:4px}
+.pk-hero{flex-direction:column;align-items:flex-start;gap:.3rem;padding:.9rem 1rem}.pk-hero h2{font-size:1.7rem}.pk-art{align-self:center;max-width:100%}.pk-art img{width:96px;height:96px;flex-basis:96px}.pk-art img.px{width:52px;height:52px;flex-basis:52px}.pk-hero[data-v=marvel] .pk-art img{margin-left:-30px}}
 .pk-top code{font-size:.72rem;color:var(--dim)}
 .pk-meta{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}
 .pk-give{display:flex;gap:.4rem;margin-top:auto}
@@ -273,7 +316,6 @@ document.querySelectorAll(".pk-give").forEach(function(f){f.addEventListener("su
 
 async function packsPage(m: { username: string; admin: boolean }, online26: boolean, viewQ?: string): Promise<string> {
   const items = await allItems();
-  const guns = items.filter((i) => i.kind === "gun");
   const mythos = await mythosItems();
   const all = [...items, ...mythos];
   const slug = (g: string) => "pk-" + g.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
@@ -299,10 +341,10 @@ Guns need matching ammo in your inventory. In-game, <code>/qa craft</code> opens
 If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">qualityarmory.zip</a>.</p>`;
 
   const vehicles = `<div class="grid">
-<div class="card"><b>BlockShips</b> <span class="hint">ships &amp; airships</span>
-<p style="margin:.4rem 0 0">Rideable ships with collision that stay where you park them. They come as ship kits: run <code>/blockships help</code> in game.</p></div>
-<div class="card"><b>Windfarer</b> <span class="hint">planes &amp; airships you build</span>
-<p style="margin:.4rem 0 0">Build your craft from blocks, put a <b>sign</b> on it with the craft type on the first line (e.g. <code>Airskiff</code> or <code>Airship</code>), then right-click the sign to pilot it. <code>/release</code> lets go.</p></div>
+<div class="card pk-veh"><div class="pk-pic">${pic("mythos:blockships")}</div><div><b>BlockShips</b> <span class="hint">ships &amp; airships</span>
+<p style="margin:.4rem 0 0">Rideable ships with collision that stay where you park them. They come as ship kits: run <code>/blockships help</code> in game.</p></div></div>
+<div class="card pk-veh"><div class="pk-pic">${pic("mythos:windfarer")}</div><div><b>Windfarer</b> <span class="hint">planes &amp; airships you build</span>
+<p style="margin:.4rem 0 0">Build your craft from blocks, put a <b>sign</b> on it with the craft type on the first line (e.g. <code>Airskiff</code> or <code>Airship</code>), then right-click the sign to pilot it. <code>/release</code> lets go.</p></div></div>
 </div>`;
 
   const mistbornHelp = `<p style="margin:.2rem 0"><b>Mistborn powers.</b> Press <b>Become Mistborn</b> (you need to be in the game), then give yourself some metal vials below.
@@ -330,11 +372,15 @@ Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/a
   ];
   const want = viewQ === "mythos" || viewQ === "magic" ? "mistborn" : viewQ;   // old links
   const view = views.some((v) => v.id === want) ? want! : views[0].id;
-  const tabs = subtabs(views.map((v) => ({ id: v.id, href: `/packs?view=${v.id}`, label: v.label, count: v.count })), view);
+  const look = LOOK[view];
+  const tabs = `<nav class="pk-tabs" aria-label="Item types">${views.map((v) =>
+    `<a class="pk-tab${v.id === view ? " active" : ""}" style="--t:${LOOK[v.id].rgb}" href="/packs?view=${v.id}"${v.id === view ? ' aria-current="page"' : ""}>${pic(LOOK[v.id].tile)}<span>${v.label}</span><small>${v.count} item${v.count === 1 ? "" : "s"}</small></a>`).join("")}</nav>`;
   const cur = areas.find((a) => a.view === view);
+  const title = cur?.title ?? "Vehicles";
+  const hero = `<header class="pk-hero" data-v="${view}"><div><h2>${title}</h2><p>${look.line}</p></div><div class="pk-art" aria-hidden="true">${look.art.map(pic).join("")}</div></header>`;
   const nav = cur ? `<nav class="pk-nav" aria-label="${cur.short} sections">
 <input id="pk-q" type="search" placeholder="Search ${cur.short.toLowerCase()}…" autocomplete="off"/>
-<div class="pk-rows"><div class="pk-row">${cur.groups.map(chip).join("")}</div></div>
+<div class="pk-rows"><div class="pk-row"><span class="pk-here">${cur.short}</span>${cur.groups.map(chip).join("")}</div></div>
 </nav>` : "";
   const areaHtml = cur ? `<div class="pk-areablock" id="${cur.id}">
 ${cur.help ? `<details class="card pk-help"${cur.id === "pk-area-marvel" || cur.id === "pk-area-mistborn" ? " open" : ""}><summary>How it works</summary>${cur.help}</details>` : ""}
@@ -342,22 +388,12 @@ ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-a
 
   const body = PAGE_CSS +
     pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Items", sub: `Marvel, fantasy, guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
-    tiles([
-      { k: "Marvel", v: GENRES.marvel.reduce((n, g) => n + count(g), 0), tone: "26" },
-      { k: "Fantasy", v: [...GENRES.mistborn, ...GENRES.middleearth, ...GENRES.dragons].reduce((n, g) => n + count(g), 0) },
-      { k: "Guns", v: guns.length },
-      { k: "Ammo types", v: items.filter((i) => i.kind === "ammo").length },
-      { k: "Full-auto", v: guns.filter((g) => g.tags.includes("Full-auto")).length },
-      { k: "Suppressed", v: guns.filter((g) => g.tags.includes("Suppressed")).length },
-    ]) +
-    tabs +
-    nav +
-    areaHtml +
+    `<div class="pk" style="--g-rgb:${look.rgb}">` + tabs + hero + nav + areaHtml + `</div>` +
     (items.length || cur?.groups.length || view === "vehicles" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
     `<p id="pk-none" class="empty" style="display:none">Nothing matches that search.</p>` +
     `<div id="pk-toast" role="status" aria-live="polite"></div>` + PAGE_JS;
 
-  return shell({ title: "Items", active: "packs", username: m.username, admin: m.admin, body, wide: true });
+  return shell({ title: `${title.replace("&amp;", "&")} · Items`, active: "packs", username: m.username, admin: m.admin, body, wide: true });
 }
 
 // ── routes ───────────────────────────────────────────────────────────────────
@@ -369,7 +405,7 @@ async function namesPage(username: string, msg?: string, err?: string): Promise<
     groups.set(g, [...(groups.get(g) ?? []), id]);
   }
   const order = [...GENRES.marvel, ...[...groups.keys()].filter((g) => !(GENRES.marvel as string[]).includes(g))].filter((g) => groups.has(g));
-  const body = pageHead({ eyebrow: "Admin", title: "Item names", sub: "What each item is called, in the game and on the Packs page. Items players carry are renamed too; ones in chests when somebody picks them up and rejoins.", actions: `<a class="btn btn-ghost" href="/admin">Back to Admin</a>` }) +
+  const body = pageHead({ eyebrow: "Admin", title: "Item names", sub: "What each item is called, in the game and on the Items page. Items players carry are renamed too; ones in chests when somebody picks them up and rejoins.", actions: `<a class="btn btn-ghost" href="/admin">Back to Admin</a>` }) +
     (order.length ? `<form method="post" action="/admin/names">
 ${order.map((g) => panel(esc(g), `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${groups.get(g)!.map((id) =>
       `<label style="display:block"><code class="hint">${esc(id)}</code><input name="${esc(id)}" value="${esc(names[id])}" maxlength="${NAME_MAX}" required autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:.25rem"/></label>`).join("")}</div>`)).join("")}
@@ -436,6 +472,14 @@ export function mountPacks(app: Hono): void {
     } catch (e) {
       return c.json({ ok: false, message: "Couldn't reach the 26 server: " + (e as Error).message }, 502);
     }
+  });
+
+  app.get("/items/:file", async (c: Context) => {
+    if (!(await currentSession(c))) return c.text("Please log in.", 401);
+    const f = c.req.param("file") ?? "";
+    const file = /^[a-z0-9_]+\.png$/.test(f) ? Bun.file(ITEM_PICS + f) : null;
+    if (!file || !(await file.exists())) return c.text("Not found", 404);
+    return new Response(file, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
   });
 
   app.get("/packs", async (c: Context) => {

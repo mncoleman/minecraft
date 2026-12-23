@@ -369,7 +369,7 @@ public final class Items {
                 List.of("Right-click: block.", "Left-click the air: throw it. It bounces off", "walls and between foes, and comes back.", "Works from your off hand too."), null),
                 m -> { m.setItemModel(art("comet_shield")); m.setUnbreakable(true); }));
         def("grapple", Domain.HEROES, "Swing to walls and reel in mobs.", () ->
-            edit(base(Material.PAPER, "grapple", named("Grapple Launcher", 0xE0454B), ItemRarity.RARE,
+            edit(base(Material.PAPER, "grapple", named("Web Shooter", 0xE0454B), ItemRarity.RARE,
                 List.of("Right-click a wall: swing to it.", "Right-click a mob: reel it in."), null),
                 m -> { m.setItemModel(art("grapple")); m.setMaxStackSize(1); }));
         Material[] metal = {Material.NETHERITE_HELMET, Material.NETHERITE_CHESTPLATE, Material.NETHERITE_LEGGINGS, Material.NETHERITE_BOOTS};
