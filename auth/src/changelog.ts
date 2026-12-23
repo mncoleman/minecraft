@@ -23,7 +23,7 @@ export const CHANGELOG: Release[] = [
     title: "Better voice chat",
     items: [
       "Voices keep playing when your connection to the panel drops for a moment.",
-      "Voice can now reach players on phone, school and other strict networks. The list shows who is still connecting.",
+      "The list shows who is still connecting, and who can't connect.",
       "Press M to mute while you play, or switch to push to talk and hold V. Change the keys under Settings on the voice panel.",
       "Each player has their own volume slider.",
       "If you were in voice when you closed the game, you join again when you come back (muted if you were away more than 10 minutes).",

@@ -214,6 +214,7 @@ For players whose network blocks direct connections, it uses Cloudflare's relay.
 
 - Relay key: `minecraft-voice` (Cloudflare dashboard, Realtime, TURN). Set `TURN_KEY_ID` and
   `TURN_KEY_API_TOKEN` in `auth/.env`, then recreate mc-auth. Browsers get only codes that expire in 48 hours.
+- 2026-12-22: the two values are not set yet, so voice is direct-only.
 - If the relay fails, the log shows `voice relay unavailable` and voice continues without it.
 - To turn the relay off, remove the two values and recreate mc-auth.
 
