@@ -574,12 +574,12 @@ ${o.bare ? "" : `<nav class="nav" aria-label="Panel">
   <div class="tabs">
     <div class="sect">Play</div>
     ${tab("play", "/", "Home", "home", "Y")}
+    ${tab("packs", "/packs", "Items", "activity", "K")}
+    ${tab("command", "/command", "Commands", "terminal", "T")}
+    <div class="sect">Explore</div>
+    ${tab("ai", "/ai", "AI builder", "sparkles", o.admin ? undefined : "A")}
     ${tab("worlds", "/worlds", "Worlds", "globe", "W")}
     ${tab("map", "/map", "Map", "map", "M")}
-    <div class="sect">Build</div>
-    ${tab("ai", "/ai", "AI builder", "sparkles", o.admin ? undefined : "A")}
-    ${tab("command", "/command", "Commands", "terminal", "T")}
-    ${tab("packs", "/packs", "Items", "activity", "K")}
     <div class="sect">You</div>
     ${tab("profile", "/profile", "Profile", "user", "P")}
     ${tab("feedback", "/feedback", "Feedback", "message", "B")}
