@@ -61,3 +61,6 @@ auth/public/items/ship_*.png
 mythos-plugin-26/models/ships/
 mythos-plugin-26/pack/assets/mythos/items/ship_*.json
 mythos-plugin-26/pack/assets/mythos/models/item/ship_*.json
+# ours: the game's own crossbow
+!mythos-plugin-26/pack/assets/mythos/items/sw_bowcaster.json
+!auth/public/items/sw_bowcaster.png

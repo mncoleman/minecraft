@@ -14,7 +14,7 @@ public enum Suit {
     JEDI("jedi", "Jedi", 0xD9B679, "The Force. Fast, jumps high, no fall damage.", true),
     STORMTROOPER("stormtrooper", "Stormtrooper", 0xE6EAF0, "Plastoid armor: much tougher. Pairs with the E-11.", false),
     HANSOLO("hansolo", "Han Solo", 0xC9A26B, "Quick on your feet. Pairs with the blaster pistol.", false),
-    CHEWBACCA("chewbacca", "Chewbacca", 0x9A6A3C, "Very strong and tough.", false),
+    CHEWBACCA("chewbacca", "Chewbacca", 0x9A6A3C, "Very strong and tough. Fires the bowcaster twice as fast.", false),
     XWING_PILOT("xwing_pilot", "X-Wing Pilot", 0xF07A28, "Tougher, no fall damage.", false),
     TIE_PILOT("tie_pilot", "TIE Pilot", 0x8C96A3, "Tougher, no fall damage.", false);
 

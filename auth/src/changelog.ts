@@ -22,7 +22,7 @@ export const CHANGELOG: Release[] = [
     date: "2026-12-23",
     title: "May the Force be with you",
     items: [
-      "The Star Wars tab is full: eight outfits, thirteen named lightsabers, three blasters that shoot real lasers, and three starfighters.",
+      "The Star Wars tab is full: eight outfits, thirteen named lightsabers, four blasters that shoot real lasers, with an exploding bowcaster for Chewbacca, and three starfighters.",
       "The Force: with a named lightsaber or a Jedi or dark lord outfit, push, pull, pick up and throw. The dark side also shoots lightning.",
       "Fly an X-Wing, a TIE Fighter or a TIE Interceptor, and shoot others out of the sky.",
       "Starfighters and Quinjets now take damage. Shoot one enough, crash it or let a creeper near it, and it explodes.",

@@ -421,7 +421,8 @@ public final class Items {
         for (String[] s : ships) def(s[0], Domain.HEROES, "unpacks into a starfighter you fly", () ->
             edit(base(Material.PAPER, s[0], named(s[1], 0x8FD8F0), ItemRarity.EPIC, List.of("Right-click open ground to unpack it.", "Right-click it to fly. Left-click: lasers.", s[2], "It can be shot down."), null),
                 m -> { m.setItemModel(art(s[0])); m.setMaxStackSize(1); }));
-        String[][] guns = {{"sw_e11", "E-11 Blaster", "Stormtrooper rifle: hold right-click for rapid fire."}, {"sw_a280", "A280 Blaster Rifle", "Rebel rifle: hold right-click to fire."}, {"sw_pistol", "Han Solo's Blaster", "Heavy pistol: right-click to fire."}};
+        String[][] guns = {{"sw_e11", "E-11 Blaster", "Stormtrooper rifle: hold right-click for rapid fire."}, {"sw_a280", "A280 Blaster Rifle", "Rebel rifle: hold right-click to fire."}, {"sw_pistol", "Han Solo's Blaster", "Heavy pistol: right-click to fire."},
+            {"sw_bowcaster", "Chewbacca's Bowcaster", "Exploding bolts: hold right-click. Sneak: three at once."}};
         for (String[] g : guns) def(g[0], Domain.HEROES, g[2], () ->
             edit(base(Material.PAPER, g[0], named(g[1], 0xE0584A), ItemRarity.RARE, List.of(g[2], "Unlimited ammo."), null),
                 m -> { m.setItemModel(art(g[0])); m.setMaxStackSize(1); }));

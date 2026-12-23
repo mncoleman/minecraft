@@ -99,7 +99,7 @@ for n in ("skywright", "vanguard", "tempest", "gecko", "duskfox", "falcon", "ant
 for n in sorted(f[:-5] for f in os.listdir(os.path.join(PACK, "models/item")) if f.startswith(("sw_", "ship_"))):
     if n != "ship_xwing_open": shot(item_model(n), *((325, 22) if n.startswith("ship_") else (90, 0) if "saber" in n else (110, 12)), n)
 
-FLAT = {"metal_vial_case": "bundle", "coin": "iron_nugget", "lerasium_bead": "gold_nugget", "sting": "iron_sword", "anduril": "netherite_sword", "glamdring": "diamond_sword", "mithril_shirt": "chainmail_chestplate",
+FLAT = {"sw_bowcaster": "crossbow_arrow", "metal_vial_case": "bundle", "coin": "iron_nugget", "lerasium_bead": "gold_nugget", "sting": "iron_sword", "anduril": "netherite_sword", "glamdring": "diamond_sword", "mithril_shirt": "chainmail_chestplate",
         "phial": "experience_bottle", "palantir": "heart_of_the_sea", "one_ring": "gold_nugget", "lembas": "bread", "dwarven_pickaxe": "diamond_pickaxe", "elven_bow": "bow", "blockships": "oak_boat", "windfarer": "elytra"}
 paths = {k: f"{T}item/{v}.png" for k, v in FLAT.items()} | {"athelas": T + "block/fern.png"}
 extra = [T + f"item/{n}.png" for n in ("potion", "potion_overlay", "leather_chestplate", "leather_chestplate_overlay")]

@@ -36,7 +36,10 @@ public final class Bolts {
 
     public Bolts(Plugin plugin, Predicate<Player> deflects, java.util.function.BiPredicate<Entity, Double> machine) { this.plugin = plugin; this.deflects = deflects; this.machine = machine; }
 
-    public void fire(Player by, Location from, Vector way, Material glow, float thick, double damage, double range, Predicate<Entity> target) {
+    public void fire(Player by, Location from, Vector way, Material glow, float thick, double damage, double range, Predicate<Entity> target) { fire(by, from, way, glow, thick, damage, range, target, null); }
+
+    /** burst: what happens where it lands, for whoever fired it last (a bolt can be sent back); null for nothing. */
+    public void fire(Player by, Location from, Vector way, Material glow, float thick, double damage, double range, Predicate<Entity> target, java.util.function.BiConsumer<Player, Location> burst) {
         Vector dir = way.clone().normalize();
         Location start = from.clone().setDirection(dir);
         BlockDisplay body = start.getWorld().spawn(start, BlockDisplay.class, d -> {
@@ -57,9 +60,10 @@ public final class Bolts {
                     p.swingMainHand();
                     spot.getWorld().playSound(spot, "minecraft:saberhit", 1f, 1.2f);
                     spot.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, spot, 12, .1, .1, .1, .2);
-                    fire(p, p.getEyeLocation(), p.getEyeLocation().getDirection(), glow, thick, damage, range, target.or(e -> e.equals(by)).and(e -> !(e instanceof Player q) || q.getGameMode() != org.bukkit.GameMode.CREATIVE && q.getGameMode() != org.bukkit.GameMode.SPECTATOR));
+                    fire(p, p.getEyeLocation(), p.getEyeLocation().getDirection(), glow, thick, damage, range, target.or(e -> e.equals(by)).and(e -> !(e instanceof Player q) || q.getGameMode() != org.bukkit.GameMode.CREATIVE && q.getGameMode() != org.bukkit.GameMode.SPECTATOR), burst);
                     return;
                 }
+                if (burst != null) plugin.getServer().getScheduler().runTask(plugin, () -> burst.accept(by, spot));
                 spot.getWorld().spawnParticle(Particle.FLAME, spot, 6, .05, .05, .05, .04);
                 spot.getWorld().spawnParticle(Particle.SMOKE, spot, 4, .05, .05, .05, .02);
                 spot.getWorld().playSound(spot, Sound.BLOCK_FIRE_EXTINGUISH, .3f, 1.8f);

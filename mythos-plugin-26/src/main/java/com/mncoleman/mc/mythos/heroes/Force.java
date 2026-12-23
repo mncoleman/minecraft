@@ -48,7 +48,8 @@ public final class Force implements Listener {
     static final double REACH = 12, GRAB = 24, HOLD = 6;
 
     private enum Gun {
-        E11("sw_e11", Material.RED_CONCRETE, .07f, 5, 180), A280("sw_a280", Material.RED_CONCRETE, .08f, 8, 320), PISTOL("sw_pistol", Material.RED_CONCRETE, .08f, 10, 420);
+        E11("sw_e11", Material.RED_CONCRETE, .07f, 5, 180), A280("sw_a280", Material.RED_CONCRETE, .08f, 8, 320), PISTOL("sw_pistol", Material.RED_CONCRETE, .08f, 10, 420),
+        BOWCASTER("sw_bowcaster", Material.ORANGE_CONCRETE, .2f, 30, 900);
         final String id; final Material glow; final float thick; final double damage; final long pause;
         Gun(String id, Material glow, float thick, double damage, long pause) { this.id = id; this.glow = glow; this.thick = thick; this.damage = damage; this.pause = pause; }
         static Gun of(String id) { for (Gun g : values()) if (g.id.equals(id)) return g; return null; }
@@ -267,15 +268,39 @@ public final class Force implements Listener {
     // ------------------------------------------------------------------ blasters
 
     private void shoot(Player p, Gun g) {
-        if (p.getVehicle() != null && plugin.dropships() != null && plugin.dropships().aboard(p) != null || !use(p, "gun", g.pause)) return;
+        if (p.getVehicle() != null && plugin.dropships() != null && plugin.dropships().aboard(p) != null || !use(p, "gun", g == Gun.BOWCASTER && worn(p) == Suit.CHEWBACCA ? g.pause / 2 : g.pause)) return;
         Location eye = p.getEyeLocation(); Vector dir = eye.getDirection();
         Vector side = dir.clone().crossProduct(new Vector(0, 1, 0));
         if (side.lengthSquared() > 1e-6) side.normalize().multiply(.25); else side = new Vector();
         Location muzzle = eye.clone().add(dir.clone().multiply(.9)).add(side).subtract(0, .18, 0);
         if (p.getWorld().rayTraceBlocks(eye, dir, 1.3, FluidCollisionMode.NEVER, true) != null) muzzle = eye;       // pressed against a wall
         Vector far = eye.toVector().add(dir.clone().multiply(60));                                                   // the bolt meets the crosshair
-        bolts.fire(p, muzzle, far.subtract(muzzle.toVector()), g.glow, g.thick, g.damage, 90, e -> plugin.vehicleOf(e) != null || HeroGear.foe(e, p) && !(e instanceof Player q && q.getVehicle() != null && plugin.vehicleOf(q.getVehicle()) != null));
+        java.util.function.Predicate<Entity> prey = e -> plugin.vehicleOf(e) != null || HeroGear.foe(e, p) && !(e instanceof Player q && q.getVehicle() != null && plugin.vehicleOf(q.getVehicle()) != null);
+        Vector way = far.subtract(muzzle.toVector());
+        if (g == Gun.BOWCASTER) {
+            for (int fan : p.isSneaking() ? new int[]{-7, 0, 7} : new int[]{0}) bolts.fire(p, muzzle, way.clone().rotateAroundY(Math.toRadians(fan)), g.glow, g.thick, g.damage, 130, prey, this::burst);
+            p.getWorld().playSound(eye, "minecraft:bulletswblaster", 2f, .55f); p.getWorld().playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.4f, .6f);
+            return;
+        }
+        bolts.fire(p, muzzle, way, g.glow, g.thick, g.damage, 90, prey);
         p.getWorld().playSound(eye, "minecraft:bulletswblaster", 1.2f, g == Gun.E11 ? 1.1f : g == Gun.A280 ? .95f : .8f);
+    }
+
+    private static final double BURST = 4;
+
+    /** Where a bowcaster bolt lands: a blast that throws everyone near it. Blocks, items and pets are left alone. */
+    private void burst(Player by, Location at) {
+        at.getWorld().spawnParticle(Particle.EXPLOSION, at, 4, .8, .6, .8, 0); at.getWorld().spawnParticle(Particle.FLAME, at, 40, .4, .4, .4, .12);
+        at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.6f, 1.3f);
+        java.util.Set<Entity> ships = new java.util.HashSet<>();
+        for (Entity e : at.getWorld().getNearbyEntities(at, BURST, BURST, BURST)) {
+            Entity ship = plugin.vehicleOf(e);
+            if (ship != null) { if (ships.add(ship)) plugin.hurtVehicle(ship, 15); continue; }
+            Vector away = e.getBoundingBox().getCenter().subtract(at.toVector()); double d = away.length();
+            if (d > BURST || !HeroGear.foe(e, by) || e instanceof org.bukkit.entity.Tameable t && t.isTamed() || e instanceof Player q && (!q.getWorld().getPVP() || q.getVehicle() != null)) continue;
+            LivingEntity le = (LivingEntity) e; le.setNoDamageTicks(0); le.damage(20 * (1 - d / (BURST * 1.5)), by);
+            if (d > .1) e.setVelocity(e.getVelocity().add(away.multiply(.9 / d).setY(.5)));
+        }
     }
 
     // ------------------------------------------------------------------ ends

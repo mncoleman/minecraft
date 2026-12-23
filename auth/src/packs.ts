@@ -153,7 +153,7 @@ const MYTHOS: Item[] = [
     ["suit_jedi", "Jedi Suit", "With an empty hand or a lightsaber:\n- `Sneak` + `left-click`: push\n- `Sneak` + `right-click`: pull\n- `F`: pick up what you look at\n- `F` again: throw it\n- Fast, and jumps high\n- No fall damage", ["The Force"], SW.outfits],
     ["suit_stormtrooper", "Stormtrooper Suit", "- Much tougher\n- Pairs with the E-11", [], SW.outfits],
     ["suit_hansolo", "Han Solo Suit", "- Quick on your feet\n- Pairs with his blaster", [], SW.outfits],
-    ["suit_chewbacca", "Chewbacca Suit", "- Very strong and tough", [], SW.outfits],
+    ["suit_chewbacca", "Chewbacca Suit", "- Very strong and tough\n- Fires the bowcaster twice as fast", [], SW.outfits],
     ["suit_xwing_pilot", "X-Wing Pilot Suit", "- Tougher\n- No fall damage", [], SW.outfits],
     ["suit_tie_pilot", "TIE Pilot Suit", "- Tougher\n- No fall damage", [], SW.outfits],
     ["ship_xwing", "X-Wing", "- `Right-click` open ground: unpack it\n- `Right-click` it: climb in\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: eject in the air\n- `Left-click`: lasers\n- `F`: open or close the wings\n- `Sneak` + punch: pack it up, which also repairs it", ["Rideable", "Flies"], SW.ships],
@@ -175,6 +175,7 @@ const MYTHOS: Item[] = [
     ["sw_e11", "E-11 Blaster", "The Stormtrooper rifle.\n- Hold `right-click`: rapid fire\n- Unlimited ammo", [], SW.blasters],
     ["sw_a280", "A280 Blaster Rifle", "The Rebel rifle.\n- Hold `right-click`: fire\n- Unlimited ammo", [], SW.blasters],
     ["sw_pistol", "Han Solo's Blaster", "A heavy pistol.\n- `Right-click`: fire\n- Unlimited ammo", [], SW.blasters],
+    ["sw_bowcaster", "Chewbacca's Bowcaster", "The strongest of them. Its bolts explode, but never break blocks.\n- Hold `right-click`: fire\n- `Sneak` + `right-click`: three bolts at once\n- In the Chewbacca suit: twice as fast\n- Unlimited ammo", ["Explosive"], SW.blasters],
   ] as Array<[string, string, string, string[], string]>).map(([id, l, d, tags, group]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group, tags, stat: d })),
 ];
 // ── item names ───────────────────────────────────────────────────────────────
@@ -240,7 +241,7 @@ const maxAmount = (k: Kind, name = "") => (k === "mythos" ? mythosMax(name) : k 
 // Pictures: guns and gear come with the client; the rest are auth/public/items/<id>.png,
 // drawn by scripts/make_item_images.py. RENDERED ones are 3D pictures, the others pixel art.
 const ITEM_PICS = new URL("../public/items/", import.meta.url).pathname;
-const RENDERED = /^(suit_\w+|sw_\w+|ship_\w+|stormmaul|comet_shield|kestrel|\w+_egg)$/;
+const RENDERED = /^(suit_\w+|sw_(?!bowcaster)\w+|ship_\w+|stormmaul|comet_shield|kestrel|\w+_egg)$/;
 /** The id shown on a card: the item's name as `/mythos give` takes it (Items.slug in the plugin). */
 const friendlyId = (it: Item) => it.kind === "mythos"
   ? it.label.normalize("NFD").replace(/[\p{M}'\u2019]/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") : it.name;
