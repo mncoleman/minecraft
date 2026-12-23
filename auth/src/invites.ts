@@ -176,7 +176,7 @@ export function mountInvites(app: Hono): void {
     if (ownedWorlds.length > 0) {
       const names = ownedWorlds.map((w) => w.name).join(", ");
       return c.redirect("/admin?err=" + encodeURIComponent(
-        `${target.username} still owns ${ownedWorlds.length} world(s): ${names}. Reassign them to another user under "All worlds" below, then delete.`));
+        `${target.username} still owns ${ownedWorlds.length} world(s): ${names}. Reassign them to another user under "All worlds" below (old ones are in "Retired worlds"), then delete.`));
     }
 
     // Capture their build grants before deletion so we can revoke them in-game.

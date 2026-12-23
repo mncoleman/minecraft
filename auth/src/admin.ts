@@ -6,6 +6,7 @@ import { shell, esc, jsq, icon, edBadge, pageHead, tiles, panel } from "./layout
 import { listInvites } from "./invites.ts";
 import { listAllWorlds, sharesForWorld } from "./worlds.ts";
 import { getPresence } from "./presence.ts";
+import { isEnabled, multiServer, SERVERS } from "./servers.ts";
 
 const OWNER_EMAIL = (config.adminEmails[0] || "").toLowerCase();
 
@@ -23,7 +24,11 @@ type InviteFilter = (typeof INVITE_FILTERS)[number];
 function adminPage(me: { sub: string; username: string; owner: boolean }, online: Set<string>, inviteFilter: InviteFilter, msg?: string, err?: string): string {
   const users = db.query("SELECT * FROM users ORDER BY created_at").all() as User[];
   const invites = listInvites();
-  const worlds = listAllWorlds();
+  const every = listAllWorlds();
+  const worlds = every.filter((w) => isEnabled(w.server) && w.status === "active");
+  // Worlds of a server that no longer runs often share a name with a current one, so they are listed apart. They stay
+  // reachable here because a user can't be deleted while one is theirs.
+  const retired = every.filter((w) => !worlds.includes(w));
   const userById = (id: string) => users.find((u) => u.id === id);
 
   // Invite filter (default pending) + per-status counts for the filter tabs.
@@ -77,13 +82,32 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
     </tr>`;
   }).join("");
 
+  const worldCard = (w: (typeof every)[number]): string => {
+      const o = userById(w.owner_user_id);
+      const opts = users.filter((u) => u.id !== w.owner_user_id).map((u) => `<option value="${esc(u.username)}">${esc(u.username)}</option>`).join("");
+      const shared = sharesForWorld(w.id).length;
+      return `<div class="world">
+        <div class="row" style="justify-content:space-between;margin:0;gap:.5rem">
+          <span>${edBadge(w.server)} <b title="ID ${esc(w.mv_world_name)}">${esc(w.name)}</b> <span class="hint">owner: ${esc(o?.username || "?")} · ${shared} shared${isEnabled(w.server) ? "" : ` · old ${esc(SERVERS[w.server].label)} server`}</span></span>
+          <span class="row" style="margin:0;gap:.4rem">
+            ${opts && w.mv_world_name !== "world"
+              ? `<form method="post" action="/worlds/${w.id}/reassign" class="row" style="margin:0" onsubmit="return confirm('Reassign ${jsq(w.name)} to the selected user? The current owner becomes a shared build member, and you can then delete them if needed.')">
+                   <select name="username" required style="min-width:120px">${opts}</select>
+                   <button class="btn-ghost">Reassign</button>
+                 </form>`
+              : ""}
+          </span>
+        </div>
+      </div>`;
+    };
+
   const body = `
     ${pageHead({ eyebrow: "Manage", title: `${icon("shield")} Admin`, sub: "Invite people, manage roles, and see every world. Only you and admins can invite." })}
     ${tiles([
       { k: "Players", v: users.length, f: `${users.filter((u) => u.is_admin).length} admins`, icon: "users" },
-      { k: "Online now", v: users.filter((u) => online.has(u.username.toLowerCase())).length, f: "across both servers", tone: "18", icon: "activity", href: "/worlds?view=people" },
+      { k: "Online now", v: users.filter((u) => online.has(u.username.toLowerCase())).length, f: multiServer() ? "across both servers" : "on the server", tone: "18", icon: "activity", href: "/worlds?view=people" },
       { k: "Pending invites", v: counts.pending, f: `${counts.accepted} accepted`, tone: "acc", icon: "inbox" },
-      { k: "Worlds", v: worlds.length, f: `${worlds.filter((w) => w.server === "18").length} on 1.8 · ${worlds.filter((w) => w.server === "26").length} on 26`, tone: "26", icon: "globe", href: "/worlds" },
+      { k: "Worlds", v: worlds.length, f: multiServer() ? `${worlds.filter((w) => w.server === "18").length} on 1.8 · ${worlds.filter((w) => w.server === "26").length} on 26` : "including the lobby", tone: "26", icon: "globe", href: "/worlds" },
     ])}
     <div class="cols">
     <div>
@@ -119,24 +143,8 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
     <div class="card" style="padding:.3rem .6rem"><table class="adm"><thead><tr><th>Player</th><th>Email</th><th>Last login</th><th></th></tr></thead><tbody>${userRows}</tbody></table></div>
 
     <h2>All worlds (${worlds.length})</h2>
-    ${worlds.length ? worlds.map((w) => {
-      const o = userById(w.owner_user_id);
-      const opts = users.filter((u) => u.id !== w.owner_user_id).map((u) => `<option value="${esc(u.username)}">${esc(u.username)}</option>`).join("");
-      const shared = sharesForWorld(w.id).length;
-      return `<div class="world">
-        <div class="row" style="justify-content:space-between;margin:0;gap:.5rem">
-          <span>${edBadge(w.server)} <b title="ID ${esc(w.mv_world_name)}">${esc(w.name)}</b> <span class="hint">owner: ${esc(o?.username || "?")} · ${shared} shared</span></span>
-          <span class="row" style="margin:0;gap:.4rem">
-            ${opts && w.mv_world_name !== "world"
-              ? `<form method="post" action="/worlds/${w.id}/reassign" class="row" style="margin:0" onsubmit="return confirm('Reassign ${jsq(w.name)} to the selected user? The current owner becomes a shared build member, and you can then delete them if needed.')">
-                   <select name="username" required style="min-width:120px">${opts}</select>
-                   <button class="btn-ghost">Reassign</button>
-                 </form>`
-              : ""}
-          </span>
-        </div>
-      </div>`;
-    }).join("") : '<p class="hint">none</p>'}
+    ${worlds.map(worldCard).join("") || '<p class="hint">none</p>'}
+    ${retired.length ? `<details style="margin-top:1rem"><summary class="hint" style="cursor:pointer">Retired worlds (${retired.length}): kept from the old server, not playable</summary><div style="margin-top:.6rem">${retired.map(worldCard).join("")}</div></details>` : ""}
 
   `;
   return shell({ title: "Admin", active: "admin", username: me.username, admin: true, body, msg, err, wide: true });
