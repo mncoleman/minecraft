@@ -9,6 +9,7 @@ import { worldLabel } from "./worlds.ts";
 import type { Hono, Context } from "hono";
 import { currentSession } from "./session.ts";
 import { shell, esc, pageHead, panel, tiles } from "./layout.ts";
+import { withItemNames } from "./packs.ts";
 import { rcon, stripColor } from "./rcon.ts";
 import { enabledServers, serverLabel, type ServerId } from "./servers.ts";
 
@@ -33,21 +34,21 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
         "Lord of the Rings items (Packs page): Sting glows near monsters and names them, the Phial of Galadriel toggles a light that follows you, the Palantir shows another player, the One Ring hides you but corrupts, the Elven Cloak hides you while sneaking.",
         "Auto-Drill: a dispenser that mines generator stone on a redstone pulse into a chest behind it (craft it; /mythos help).",
         "Lifts: right-click either iron door at a landing to call the car. Standing in the car, right-click for the floor panel, jump to go up a floor, sneak to go down one.",
-        "Heroes (Packs page): the Kestrel jet carries a pilot and eight friends; the Stormmaul and Comet Shield can be thrown and come back; five suits have their own powers.",
+        "Heroes (Packs page): the {kestrel} carries a pilot and eight friends; the {stormmaul} and {comet_shield} can be thrown and come back; five suits have their own powers.",
       ],
       claude: [
         "`lift` tool: list lifts, call a car, or turn a shaft you built into a working lift (create / remove).",
         "`pet` tool with type `shadewing` or `emberwing`: a tamed, saddled dragon for the player, ready to ride.",
         "Players give themselves Mythos items on the Packs page.",
       ],
-      commands: ["/burn", "/allomancy help", "/lotr list", "/lift", "/kestrel", "/stormmaul"],
+      commands: ["/burn", "/allomancy help", "/lotr list", "/lift", "/jet", "/hammer"],
       features: [
         { title: "Allomancy", text: "Become Mistborn on the Packs page, drink metal vials, then /burn a metal. Steel pushes and iron pulls on nearby metal." },
         { title: "Lord of the Rings", text: "Sting, the Phial (a light that follows you), the Palantir, the One Ring, the Elven Cloak and more, on the Packs page." },
         { title: "Auto-Drill", text: "A dispenser that mines generator stone on a redstone pulse into a chest behind it. Craft it; /mythos help." },
         { title: "Lifts", text: "Right-click a landing's iron door to call the car. In the car: right-click for the floor panel, jump up one, sneak down one." },
-        { title: "Kestrel jet", text: "Right-click open ground with the kit to unpack it, then right-click the jet to fly; friends right-click it to sit in the bay. W flies where you look, jump climbs, sneak descends, sprint is full speed. Left-click guns, F homing missile. Sneak on the ground to get out, double-tap sneak to bail out. /kestrel ramp, /kestrel pack." },
-        { title: "Hero gear", text: "Stormmaul: right-click throws, sneak + right-click lightning, F launches you, sneak + F puts it down, F with empty hands (or /stormmaul) calls it back. Comet Shield: right-click blocks, left-click the air throws it. Grapple Launcher: swing to walls. Suit cases: right-click to wear the whole suit." },
+        { title: "{kestrel}", text: "Right-click open ground with the kit to unpack it, then right-click the jet to fly; friends right-click it to sit in the bay. W flies where you look, jump climbs, sneak descends, sprint is full speed. Left-click guns, F homing missile. Sneak on the ground to get out, double-tap sneak to bail out. Sneak + F or /jet cloak hides it from everyone else until it fires. /jet hover parks it in the air. Open the ramp in flight (/jet ramp) and double-tap sneak to jump out of the back; a chute opens near the ground. /jet pack packs it up." },
+        { title: "Hero gear", text: "{stormmaul}: right-click throws, sneak + right-click lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only its owner can lift it, F with empty hands (or /hammer) calls it back. {comet_shield}: right-click blocks, left-click the air throws it, off walls too. {grapple}: swing to walls. Suit cases: right-click to wear the whole suit." },
         { title: "Dragons", text: "Get a Shadewing or Emberwing Egg on the Packs page and right-click the ground to hatch your own dragon. Right-click it to ride; jump climbs, look to steer, left-click attacks (Shadewing fireballs, Emberwing fire breath), sneak on the ground to get off. Sneak + right-click to make it sit and stay; blow a goat horn (or /dragon beckon) to call it to you. Put a harness on it to carry a friend behind you. When you fight on foot it joins in with its fireballs or breath. Accept the server pack when you join so you can see it." },
       ],
     },
@@ -127,7 +128,7 @@ export async function listLifts(): Promise<LiftInfo[] | null> {
 /** Catalogue + live state for one server (used by the page and the MCP tool). */
 export async function pluginsFor(srv: ServerId): Promise<{ server: string; running: boolean; plugins: Array<PluginInfo & { installed: boolean | null }>; other: string[] }> {
   const live = await livePlugins(srv);
-  const known = CATALOG[srv] ?? [];
+  const known = await withItemNames(CATALOG[srv] ?? []);   // {item_id} becomes the item's current name
   const plugins = known.map((p) => ({ ...p, installed: live ? live.some((n) => n.toLowerCase() === p.name.toLowerCase()) : null }));
   const other = live ? live.filter((n) => !known.some((p) => p.name.toLowerCase() === n.toLowerCase())) : [];
   return { server: serverLabel(srv), running: live !== null, plugins, other };

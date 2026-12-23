@@ -49,7 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Stormmaul, the Comet Shield, the grapple launcher and the suits. A thrown hammer or shield is only a
+ * Thunder Hammer, the Throwing Shield, the grapple launcher and the suits. A thrown hammer or shield is only a
  * picture in flight: the item itself never leaves the inventory (it is on cooldown until it is back), so
  * quitting, dying or a restart can't lose or copy it. Nothing here breaks blocks or lights fires.
  */
@@ -68,6 +68,11 @@ public final class HeroGear implements Listener {
      */
     private final NamespacedKey downKey, downAtKey;
     private final Map<UUID, ItemDisplay> standing = new HashMap<>();
+    /** What people click on to lift a standing hammer: the owner by display, all of them by click box. */
+    private final Map<UUID, org.bukkit.entity.Interaction> handles = new HashMap<>();
+    /** Being pulled along by the hammer: when it began, and when F or jump last kept it going. */
+    private record Pull(long start, long last) {}
+    private final Map<UUID, Pull> pulled = new HashMap<>();
     private final Set<UUID> thrown = new HashSet<>();                       // a hammer or shield is in the air
     private final Set<ItemDisplay> flying = new HashSet<>();
     private final Map<UUID, Long> safeFall = new HashMap<>(), ready = new HashMap<>();
@@ -112,6 +117,8 @@ public final class HeroGear implements Listener {
         String id = plugin.items().idOf(e.getItem());
         if (aboardJet(p)) return;
         if (id == null) {
+            ItemStack arm = p.getInventory().getItemInOffHand();
+            if (a == Action.LEFT_CLICK_AIR && worn(p) != Suit.SKYWRIGHT && SHIELD.equals(plugin.items().idOf(arm))) { throwIt(p, arm, false); return; }
             if (a == Action.LEFT_CLICK_AIR && (e.getItem() == null || e.getItem().isEmpty()) && worn(p) == Suit.SKYWRIGHT && use(p, "pulse", 350)) pulse(p);
             return;
         }
@@ -137,7 +144,10 @@ public final class HeroGear implements Listener {
         e.setCancelled(true);
         if (thrown.contains(p.getUniqueId())) return;
         if (p.isSneaking()) { putDown(p); return; }
+        if (pulled.containsKey(p.getUniqueId())) { pulled.compute(p.getUniqueId(), (k, v) -> new Pull(v.start, System.currentTimeMillis())); return; }       // F held down repeats
         if (!use(p, "launch", 900)) return;
+        pulled.put(p.getUniqueId(), new Pull(System.currentTimeMillis(), System.currentTimeMillis()));
+        flight(p, true);
         p.setVelocity(p.getEyeLocation().getDirection().multiply(1.9).add(new Vector(0, .25, 0)));
         safeFall.put(p.getUniqueId(), System.currentTimeMillis() + 12_000);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 1f, .8f);
@@ -165,7 +175,7 @@ public final class HeroGear implements Listener {
         show(p);
         at.getWorld().playSound(at, Sound.ITEM_MACE_SMASH_GROUND, 1f, .7f);
         at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 25, .4, .1, .4, .1);
-        p.sendMessage(Component.text("Stormmaul", TextColor.color(0xF4B046)).append(Component.text(" stays here. Press F with empty hands, or type /stormmaul, to call it back from anywhere.", NamedTextColor.GRAY)));
+        p.sendMessage(Component.text(plugin.items().nameOf(HAMMER), TextColor.color(0xF4B046)).append(Component.text(" stays here. Press F with empty hands, or type /hammer, to call it back from anywhere.", NamedTextColor.GRAY)));
     }
 
     private Location downAt(Player p) {
@@ -183,19 +193,41 @@ public final class HeroGear implements Listener {
         Location at = downAt(p);
         if (at == null || !at.isChunkLoaded()) return;
         ItemStack item = ItemStack.deserializeBytes(p.getPersistentDataContainer().get(downKey, PersistentDataType.BYTE_ARRAY));
+        var stale = handles.put(p.getUniqueId(), at.getWorld().spawn(at, org.bukkit.entity.Interaction.class, i -> { i.setInteractionWidth(.9f); i.setInteractionHeight(1.4f); i.setResponsive(true); i.setPersistent(false); }));
+        if (stale != null) stale.remove();
         standing.put(p.getUniqueId(), at.getWorld().spawn(at.add(0, .7, 0), ItemDisplay.class, d -> {
             d.setItemStack(item); d.setPersistent(false);
             d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f((float) Math.PI, 1, 0, 0), new Vector3f(1), new AxisAngle4f()));     // head down, haft up
         }));
     }
 
-    private void hide(Player p) { ItemDisplay d = standing.remove(p.getUniqueId()); if (d != null) d.remove(); }
+    private void hide(Player p) { ItemDisplay d = standing.remove(p.getUniqueId()); if (d != null) d.remove(); var h = handles.remove(p.getUniqueId()); if (h != null) h.remove(); }
+
+    /** Only its owner can lift a standing hammer. Everyone else may try. */
+    @EventHandler
+    public void onLift(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND || !(e.getRightClicked() instanceof org.bukkit.entity.Interaction box)) return;
+        UUID owner = null;
+        for (var h : handles.entrySet()) if (h.getValue().equals(box)) owner = h.getKey();
+        if (owner == null) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+        if (owner.equals(p.getUniqueId())) { summon(p); return; }
+        if (!use(p, "lift", 700)) return;
+        Player o = plugin.getServer().getPlayer(owner);
+        p.sendActionBar(Component.text("It won't budge. Only " + (o == null ? "its owner" : o.getName()) + " can lift it.", NamedTextColor.GRAY));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 20, 3, true, false, false));
+        p.swingMainHand();
+        box.getWorld().playSound(box.getLocation(), Sound.BLOCK_ANVIL_PLACE, .5f, .5f);
+        box.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, box.getLocation().add(0, .3, 0), 12, .3, .1, .3, .05);
+    }
 
     /** Flies the hammer back to the hand. It is only handed over, and forgotten as standing, when it arrives. */
     public void summon(Player p) {
-        if (!isDown(p)) { p.sendActionBar(Component.text("You have no Stormmaul standing anywhere.", NamedTextColor.GRAY)); return; }
+        if (!isDown(p)) { p.sendActionBar(Component.text("You have no " + plugin.items().nameOf(HAMMER) + " standing anywhere.", NamedTextColor.GRAY)); return; }
         if (p.isDead() || thrown.contains(p.getUniqueId())) return;
         ItemStack item = ItemStack.deserializeBytes(p.getPersistentDataContainer().get(downKey, PersistentDataType.BYTE_ARRAY));
+        plugin.items().refresh(item);
         thrown.add(p.getUniqueId());
         Location at = downAt(p), eye = p.getEyeLocation();
         hide(p);
@@ -240,7 +272,7 @@ public final class HeroGear implements Listener {
         p.getWorld().playSound(from, hammer ? Sound.ITEM_TRIDENT_THROW : Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, hammer ? .7f : 1.4f);
         new BukkitRunnable() {
             Vector dir = p.getEyeLocation().getDirection();
-            boolean back; int age, bounces; double far;
+            boolean back; int age, bounces, walls; double far;
             final Set<UUID> hit = new HashSet<>();
             @Override public void run() {
                 if (!p.isOnline() || p.isDead() || !body.isValid() || !p.getWorld().equals(body.getWorld()) || ++age > 90) { done(); return; }
@@ -257,20 +289,21 @@ public final class HeroGear implements Listener {
                         at = r.getHitPosition().toLocation(at.getWorld());
                         if (r.getHitEntity() instanceof LivingEntity le) {
                             hit.add(le.getUniqueId());
-                            le.damage(hammer ? 14 : 9, p);
+                            le.damage(hammer ? 14 : 9 + 2 * Math.min(walls, 3), p);        // a bank shot hits harder
                             le.setVelocity(le.getVelocity().add(dir.clone().multiply(hammer ? .9 : .6).setY(.3)));
                             if (hammer) { at.getWorld().strikeLightningEffect(le.getLocation()); back = true; }
-                            else { ring(at); if (++bounces >= 5 || !next(at)) back = true; }
-                        } else if (hammer || ++bounces >= 5) { ring(at); back = true; }
+                            else { ring(at); if (++bounces >= 8 || !next(at, -1)) back = true; }
+                        } else if (hammer || ++bounces >= 8) { ring(at); back = true; }
                         else {                                        // the shield glances off walls
                             ring(at);
                             var n = r.getHitBlockFace() == null ? new Vector(0, 1, 0) : r.getHitBlockFace().getDirection();
                             dir.subtract(n.clone().multiply(2 * dir.dot(n)));
                             at.add(n.multiply(.3));
-                            next(at);
+                            walls++;
+                            next(at, .8);                              // only a nudge: the angle you threw it at decides
                         }
                     } else at.add(dir.clone().multiply(step));
-                    if (far > (hammer ? 40 : 34)) back = true;
+                    if (far > (hammer ? 40 : 60)) back = true;
                     if (r != null) step = 0;
                 }
                 if (back) at.add(dir.clone().multiply(Math.min(step, 1.7)));
@@ -281,13 +314,13 @@ public final class HeroGear implements Listener {
                 body.setTransformation(new Transformation(new Vector3f(), hammer ? new AxisAngle4f(turn, 1, 0, 0) : new AxisAngle4f((float) Math.PI / 2, 1, 0, 0), new Vector3f(.95f), hammer ? new AxisAngle4f() : new AxisAngle4f(turn, 0, 0, 1)));
                 if (hammer) at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 3, .1, .1, .1, .05);
             }
-            /** Turns towards the nearest foe not hit yet that it can see; false when there is none. */
-            private boolean next(Location at) {
+            /** Turns towards the nearest foe not hit yet that it can see and that is within the angle (a cosine); false when there is none. */
+            private boolean next(Location at, double cos) {
                 LivingEntity best = null; double d = 144;
                 for (Entity en : at.getWorld().getNearbyEntities(at, 12, 8, 12)) {
                     if (!(en instanceof LivingEntity le) || !foe(en, p) || hit.contains(en.getUniqueId()) || en instanceof Player) continue;
                     double q = le.getLocation().distanceSquared(at);
-                    if (q < d && le.hasLineOfSight(at)) { d = q; best = le; }
+                    if (q < d && le.getBoundingBox().getCenter().subtract(at.toVector()).normalize().dot(dir) >= cos && le.hasLineOfSight(at)) { d = q; best = le; }
                 }
                 if (best == null) return false;
                 dir = best.getBoundingBox().getCenter().subtract(at.toVector()).normalize();
@@ -360,7 +393,7 @@ public final class HeroGear implements Listener {
         }
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, .9f);
         p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 40, .4, .8, .4, .1);
-        p.sendMessage(Component.text(suit.title, TextColor.color(suit.rgb)).append(Component.text(": " + suit.power, NamedTextColor.GRAY)));
+        p.sendMessage(Component.text(plugin.items().nameOf(suit.caseId()), TextColor.color(suit.rgb)).append(Component.text(": " + suit.power, NamedTextColor.GRAY)));
         powers(p);
     }
 
@@ -372,7 +405,7 @@ public final class HeroGear implements Listener {
 
     private void powers(Player p) {
         Suit s = worn(p);
-        flight(p, s == Suit.SKYWRIGHT);
+        flight(p, s == Suit.SKYWRIGHT || pulled.containsKey(p.getUniqueId()));
         if (s == null) return;
         switch (s) {
             case SKYWRIGHT -> give(p, PotionEffectType.FIRE_RESISTANCE, 0);
@@ -403,7 +436,7 @@ public final class HeroGear implements Listener {
     @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline()) powers(e.getPlayer()); }); }
     @EventHandler public void onJoin(PlayerJoinEvent e) { flight(e.getPlayer(), false); powers(e.getPlayer()); }
     @EventHandler public void onWorld(PlayerChangedWorldEvent e) { powers(e.getPlayer()); }
-    @EventHandler public void onQuit(PlayerQuitEvent e) { hide(e.getPlayer()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
 
     public void shutdown() {
         for (Player p : plugin.getServer().getOnlinePlayers()) { hide(p); flight(p, false); }
@@ -414,6 +447,7 @@ public final class HeroGear implements Listener {
     /** Every two ticks: boots flames for a flying Skywright, and the Gecko going up the wall he walks into. */
     public void tick() {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
+            if (pulled.containsKey(p.getUniqueId())) pull(p);
             if (p.getVehicle() != null) continue;
             if (p.isFlying() && worn(p) == Suit.SKYWRIGHT) {
                 p.getWorld().spawnParticle(Particle.SMALL_FLAME, p.getLocation(), 3, .12, 0, .12, .01);
@@ -424,6 +458,30 @@ public final class HeroGear implements Listener {
                 if (low || high) p.setVelocity(p.getVelocity().setY(p.isSneaking() ? 0 : high ? .32 : .42));
             }
         }
+    }
+
+    /** Hammer flight: it goes where you look for as long as F or jump is held. */
+    private void pull(Player p) {
+        Pull at = pulled.get(p.getUniqueId());
+        long now = System.currentTimeMillis(), since = now - at.last;
+        boolean jump = p.getCurrentInput().isJump();
+        if (!HAMMER.equals(held(p)) || p.getVehicle() != null || p.isDead() || p.isFlying() || (since > 700 && (!jump || p.isOnGround()))) {
+            pulled.remove(p.getUniqueId());
+            flight(p, worn(p) == Suit.SKYWRIGHT);
+            return;
+        }
+        if (jump) pulled.put(p.getUniqueId(), new Pull(at.start, Math.max(at.last, now - 500)));
+        safeFall.put(p.getUniqueId(), System.currentTimeMillis() + 12_000);
+        p.setFallDistance(0);
+        if (now - at.start > 350) p.setVelocity(p.getVelocity().multiply(.6).add(p.getEyeLocation().getDirection().multiply(.5)));
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 3, .2, .3, .2, .05);
+    }
+
+    /** While the hammer pulls you, a double tap of jump is not a request to fly like in creative. */
+    @EventHandler
+    public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent e) {
+        Player p = e.getPlayer();
+        if (e.isFlying() && pulled.containsKey(p.getUniqueId()) && worn(p) != Suit.SKYWRIGHT && p.getGameMode() != GameMode.CREATIVE) e.setCancelled(true);
     }
 
     private void pulse(Player p) {
@@ -451,11 +509,4 @@ public final class HeroGear implements Listener {
         }
     }
 
-    /** What the panel and /heroes list. */
-    public static List<String> help() {
-        return List.of("Stormmaul: right-click throws it (it comes back), sneak + right-click calls lightning, F launches you, sneak + F puts it down, and F with empty hands calls it back.",
-            "Comet Shield: right-click blocks, left-click at the air throws it: it bounces between foes and returns.",
-            "Grapple Launcher: right-click a wall to swing to it, or a mob to reel it in.",
-            "Suit cases: right-click to put the whole suit on. Powers need all four pieces.");
-    }
 }

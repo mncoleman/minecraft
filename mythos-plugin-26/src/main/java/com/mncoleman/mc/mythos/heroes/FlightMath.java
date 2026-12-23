@@ -2,7 +2,7 @@ package com.mncoleman.mc.mythos.heroes;
 
 import org.joml.Vector3f;
 
-/** How the Kestrel answers the stick. Speeds are blocks a tick in the jet's own frame: x left, y up, z ahead. */
+/** How the Stealth Jet answers the stick. Speeds are blocks a tick in the jet's own frame: x left, y up, z ahead. */
 public final class FlightMath {
     public static final float CRUISE = .85f, FULL = 1.35f, LIFT = .45f, TAXI = .18f;
     /** Looking this close to level flies level. */

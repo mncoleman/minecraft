@@ -41,7 +41,7 @@ public final class Commands {
         int amount = Math.max(1, Math.min(64, parseInt(amountStr, 1)));
         ItemStack it = plugin.items().create(id, amount);
         for (ItemStack left : target.getInventory().addItem(it).values()) target.getWorld().dropItem(target.getLocation(), left);
-        s.sendMessage(Component.text("Gave " + it.getAmount() + " " + RecipeBook.pretty(id) + " to " + target.getName() + ".", NamedTextColor.GREEN));
+        s.sendMessage(Component.text("Gave " + it.getAmount() + " " + plugin.items().nameOf(id) + " to " + target.getName() + ".", NamedTextColor.GREEN));
     }
 
     public static List<String> filter(List<String> options, String prefix) {

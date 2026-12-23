@@ -2,11 +2,11 @@ package com.mncoleman.mc.mythos.heroes;
 
 /** The hero suits. The id is the texture name in the server pack and the prefix of the piece ids (skywright_helmet...). */
 public enum Suit {
-    SKYWRIGHT("skywright", "Skywright", 0xE0AC42, "Fly (double-tap jump). Empty hand: left-click fires a pulse bolt. Fireproof."),
-    VANGUARD("vanguard", "Vanguard", 0x6F9BE8, "Faster, tougher, jumps higher. Pairs with the shield."),
-    TEMPEST("tempest", "Tempest", 0xC8D2E0, "Stronger and tougher, and lightning never hurts you. Pairs with Stormmaul."),
-    GECKO("gecko", "Gecko", 0x5CAA48, "Climb walls (walk into them), jump high, no fall damage. Pairs with the grapple launcher."),
-    DUSKFOX("duskfox", "Duskfox", 0x9D6BF0, "Very fast, strong claws, sees in the dark, no fall damage.");
+    SKYWRIGHT("skywright", "Flying", 0xE0AC42, "Fly (double-tap jump). Empty hand: left-click fires a pulse bolt. Fireproof."),
+    VANGUARD("vanguard", "Super Soldier", 0x6F9BE8, "Faster, tougher, jumps higher. Pairs with the shield."),
+    TEMPEST("tempest", "Storm", 0xC8D2E0, "Stronger and tougher, and lightning never hurts you. Pairs with the hammer."),
+    GECKO("gecko", "Wall-Climber", 0x5CAA48, "Climb walls (walk into them), jump high, no fall damage. Pairs with the grapple launcher."),
+    DUSKFOX("duskfox", "Night Stalker", 0x9D6BF0, "Very fast, strong claws, sees in the dark, no fall damage.");
 
     public final String id, title, power; public final int rgb;
     Suit(String id, String title, int rgb, String power) { this.id = id; this.title = title; this.rgb = rgb; this.power = power; }

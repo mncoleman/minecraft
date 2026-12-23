@@ -54,6 +54,73 @@ public final class Items {
         registerHeroes();
     }
 
+    // ------------------------------------------------------------------ names
+
+    /** What names.yml says, by item id. Anything it doesn't name keeps the name given in this class. */
+    private Map<String, String> names = Map.of();
+
+    /**
+     * Reads plugins/Mythos/names.yml, the one place item names are declared (the panel's Admin > Item names edits it),
+     * and adds a line for every item it doesn't list yet. Suit pieces follow their suit's name unless they get a line of their own.
+     */
+    public void loadNames(java.io.File file) throws java.io.IOException {
+        var yml = new org.bukkit.configuration.file.YamlConfiguration();
+        if (file.exists()) {
+            try { yml.load(file); }                                   // a typo must not cost the owner their names: keep the file and the names in use
+            catch (org.bukkit.configuration.InvalidConfigurationException e) { throw new java.io.IOException("can't be read, so nothing was changed. " + e.getMessage(), e); }
+        }
+        Map<String, String> read = new LinkedHashMap<>();
+        for (String id : defs.keySet()) {
+            String n = yml.getString(id);
+            if (n != null && !n.isBlank()) read.put(id, clean(n));
+        }
+        names = read;
+        boolean fresh = !file.exists();
+        StringBuilder out = new StringBuilder(!fresh ? "" : "# The name of every Mythos item, as  id: \"Name\". Edit it here and run /mythos reload,\n"
+            + "# or on the panel: Admin > Item names. A suit's four pieces follow the suit's name; to name one\n# yourself, add a line such as  skywright_helmet: \"Name\". The ids must stay as they are.\n");
+        for (String id : defs.keySet()) {
+            if (read.containsKey(id) || yml.contains(id) || pieceOf(id) != null) continue;       // only what the file lacks is added
+            out.append(id).append(": \"").append(nameOf(id).replace("\\", "\\\\").replace("\"", "\\\"")).append("\"\n");
+        }
+        if (out.isEmpty()) return;
+        file.getParentFile().mkdirs();
+        String had = fresh ? "" : java.nio.file.Files.readString(file.toPath());
+        if (!had.isEmpty() && !had.endsWith("\n")) had += "\n";
+        var tmp = file.toPath().resolveSibling("names.yml.new");
+        java.nio.file.Files.writeString(tmp, had + out);
+        java.nio.file.Files.move(tmp, file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static String clean(String n) { n = n.replaceAll("[\\p{Cntrl}\u00a7]", "").strip(); return n.length() > 40 ? n.substring(0, 40) : n; }
+
+    private static Suit pieceOf(String id) { for (Suit s : Suit.values()) for (int i = 0; i < 4; i++) if (s.piece(i).equals(id)) return s; return null; }
+
+    /** The item's name as players see it. */
+    public String nameOf(String id) {
+        ItemStack it = create(id);
+        return it == null ? id : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(it.getItemMeta().displayName());
+    }
+
+    /** "Storm" for "Storm Suit". */
+    private String suitName(Suit s) { return names.getOrDefault(s.caseId(), s.title + " Suit").replaceFirst("(?i)\\s+suit$", ""); }
+
+    /** Gives items made under an older name their current one. A name from an anvil isn't marked "not italic", so it stays. */
+    public void refresh(org.bukkit.inventory.Inventory inv) {
+        for (int i = 0; i < inv.getSize(); i++) { ItemStack it = inv.getItem(i); if (refresh(it)) inv.setItem(i, it); }
+    }
+
+    /** True if the name changed. */
+    public boolean refresh(ItemStack it) {
+        String id = idOf(it);
+        if (id == null || !defs.containsKey(id)) return false;
+        ItemMeta m = it.getItemMeta();
+        Component was = m.displayName(), now = create(id).getItemMeta().displayName();
+        if (was == null || was.decoration(TextDecoration.ITALIC) != TextDecoration.State.FALSE || was.equals(now)) return false;
+        m.displayName(now);
+        it.setItemMeta(m);
+        return true;
+    }
+
     // ------------------------------------------------------------------ lookup
 
     public ItemStack create(String id) {
@@ -90,6 +157,7 @@ public final class Items {
     private ItemStack base(Material m, String id, Component name, ItemRarity rarity, List<String> lore, String recipeId) {
         ItemStack it = new ItemStack(m);
         ItemMeta meta = it.getItemMeta();
+        if (names.containsKey(id)) name = Component.text(names.get(id), name.color());
         meta.displayName(name.decoration(TextDecoration.ITALIC, false));
         List<Component> lines = new ArrayList<>();
         for (String l : lore) lines.add(Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
@@ -288,17 +356,17 @@ public final class Items {
     private static NamespacedKey art(String id) { return new NamespacedKey("mythos", id); }
 
     private void registerHeroes() {
-        def("kestrel", Domain.HEROES, "Unpacks into a Kestrel: you fly, eight friends ride in the bay.", () ->
-            edit(base(Material.PAPER, "kestrel", named("Kestrel", 0x8FD8F0), ItemRarity.EPIC,
+        def("kestrel", Domain.HEROES, "Unpacks into a jet: you fly, eight friends ride in the bay.", () ->
+            edit(base(Material.PAPER, "kestrel", named("Stealth Jet", 0x8FD8F0), ItemRarity.EPIC,
                 List.of("Right-click open ground to unpack it.", "Right-click it to fly; friends sit in the bay.", "Guns, homing missiles, and a ramp."), null),
                 m -> { m.setItemModel(art("kestrel")); m.setMaxStackSize(1); }));
         def("stormmaul", Domain.HEROES, "Throw it and it comes back; call lightning; F launches you.", () ->
-            edit(base(Material.MACE, "stormmaul", named("Stormmaul", 0xC8D2E0), ItemRarity.EPIC,
-                List.of("Right-click: throw it. It comes back.", "Sneak + right-click: call lightning.", "F: it pulls you where you look.", "Sneak + F: put it down. F with empty hands", "calls it back from anywhere."), null),
+            edit(base(Material.MACE, "stormmaul", named("Thunder Hammer", 0xC8D2E0), ItemRarity.EPIC,
+                List.of("Right-click: throw it. It comes back.", "Sneak + right-click: call lightning.", "F: launch. Hold F or jump: fly.", "Sneak + F: put it down; only you can lift it.", "F with empty hands calls it back."), null),
                 m -> { m.setItemModel(art("stormmaul")); m.setUnbreakable(true); m.addEnchant(Enchantment.DENSITY, 3, true); m.setEnchantmentGlintOverride(false); }));
         def("comet_shield", Domain.HEROES, "Blocks like a shield; left-click the air to throw it.", () ->
-            edit(base(Material.SHIELD, "comet_shield", named("Comet Shield", 0x6F9BE8), ItemRarity.EPIC,
-                List.of("Right-click: block.", "Left-click the air: throw it. It bounces", "between foes and comes back."), null),
+            edit(base(Material.SHIELD, "comet_shield", named("Throwing Shield", 0x6F9BE8), ItemRarity.EPIC,
+                List.of("Right-click: block.", "Left-click the air: throw it. It bounces off", "walls and between foes, and comes back.", "Works from your off hand too."), null),
                 m -> { m.setItemModel(art("comet_shield")); m.setUnbreakable(true); }));
         def("grapple", Domain.HEROES, "Swing to walls and reel in mobs.", () ->
             edit(base(Material.PAPER, "grapple", named("Grapple Launcher", 0xE0454B), ItemRarity.RARE,
@@ -315,7 +383,7 @@ public final class Items {
             for (int i = 0; i < 4; i++) {
                 int slot = i;
                 def(suit.piece(i), Domain.HEROES, suit.title + " " + part[i].toLowerCase(java.util.Locale.ROOT), () ->
-                    edit(base(metal[slot], suit.piece(slot), named(suit.title + " " + part[slot], suit.rgb), ItemRarity.EPIC,
+                    edit(base(metal[slot], suit.piece(slot), named(suitName(suit) + " " + part[slot], suit.rgb), ItemRarity.EPIC,
                         List.of("Whole suit: " + suit.power), null), m -> {
                         m.setItemModel(art(suit.piece(slot)));
                         m.setUnbreakable(true);

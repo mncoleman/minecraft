@@ -17,7 +17,7 @@
 // Everything goes through RCON (`qa give <item> <player> [amount]`).
 
 import type { Hono, Context } from "hono";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile, rename } from "node:fs/promises";
 import { currentSession, rateLimited } from "./session.ts";
 import { shell, esc, pageHead, panel, tiles, subtabs } from "./layout.ts";
 import { rcon, stripColor } from "./rcon.ts";
@@ -123,17 +123,60 @@ const MYTHOS: Item[] = [
   { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable", "Fire"],
     stat: "Hatch your own red fire dragon. Rides like the Shadewing; left-click breathes fire. Sneak on the ground to get off." },
   ...([
-    ["kestrel", "Kestrel", "Your own stealth jet: right-click open ground to unpack it, right-click it to fly. Eight friends can sit in the bay. Left-click guns, F homing missile, /kestrel pack to pack it up.", ["Rideable", "Flies"]],
-    ["stormmaul", "Stormmaul", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you, sneak + F puts it down, F with empty hands calls it back from anywhere.", []],
-    ["comet_shield", "Comet Shield", "Right-click blocks. Left-click the air to throw it: it bounces between foes and returns.", []],
+    ["kestrel", "Stealth Jet", "Your own stealth jet: right-click open ground to unpack it, right-click it to fly. Eight friends can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
+    ["stormmaul", "Thunder Hammer", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only you can lift it, F with empty hands calls it back from anywhere.", []],
+    ["comet_shield", "Throwing Shield", "Right-click blocks. Left-click the air to throw it (also from your off hand): it bounces off walls and between foes and returns.", []],
     ["grapple", "Grapple Launcher", "Right-click a wall to swing to it, or a mob to reel it in.", []],
-    ["suit_skywright", "Skywright Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
-    ["suit_vanguard", "Vanguard Suit", "Faster, tougher, jumps higher", []],
-    ["suit_tempest", "Tempest Suit", "Stronger and tougher; lightning never hurts you", []],
-    ["suit_gecko", "Gecko Suit", "Climb walls, jump high, no fall damage", []],
-    ["suit_duskfox", "Duskfox Suit", "Very fast, strong, sees in the dark, no fall damage", []],
+    ["suit_skywright", "Flying Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
+    ["suit_vanguard", "Super Soldier Suit", "Faster, tougher, jumps higher", []],
+    ["suit_tempest", "Storm Suit", "Stronger and tougher; lightning never hurts you", []],
+    ["suit_gecko", "Wall-Climber Suit", "Climb walls, jump high, no fall damage", []],
+    ["suit_duskfox", "Night Stalker Suit", "Very fast, strong, sees in the dark, no fall damage", []],
   ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[4], tags, stat: d })),
 ];
+// ── item names ───────────────────────────────────────────────────────────────
+// Declared in one file, plugins/Mythos/names.yml on the 26 server (`id: "Name"`).
+// The plugin writes it with every item it has; Admin > Item names edits it.
+const NAMES_FILE = () => `${SERVERS["26"].gamedataDir}/plugins/Mythos/names.yml`;
+const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox)_(helmet|chestplate|leggings|boots)$/;
+const NAME_MAX = 40;
+
+async function itemNames(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  let text = "";
+  try { text = await readFile(NAMES_FILE(), "utf8"); } catch { return out; }
+  for (const line of text.split("\n")) {
+    const m = nameLine(line);
+    if (m) out[m.id] = m.value;
+  }
+  return out;
+}
+
+/** One `id: "Name"  # note` line (the name may also be in single quotes or bare). */
+function nameLine(line: string): { id: string; value: string; note: string } | null {
+  const m = /^([a-z][a-z0-9_]*):\s+("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^"'#\s](?:(?!\s#).)*?)(\s+#.*)?\s*$/.exec(line);
+  if (!m) return null;
+  let value = m[2];
+  if (value[0] === '"') { try { value = JSON.parse(value); } catch { return null; } }
+  else if (value[0] === "'") value = value.slice(1, -1).replace(/''/g, "'");
+  return value ? { id: m[1], value, note: m[3] ?? "" } : null;
+}
+
+/** Fills {item_id} in a text with that item's current name. */
+export async function withItemNames<T>(value: T): Promise<T> {
+  const names = await itemNames();
+  const builtin = Object.fromEntries(MYTHOS.map((i) => [i.name.slice("mythos:".length), i.label]));
+  return JSON.parse(JSON.stringify(value).replace(/\{([a-z][a-z0-9_]*)\}/g, (all, id) => {
+    const n = names[id] ?? builtin[id];
+    return n ? JSON.stringify(n).slice(1, -1) : all;
+  }));
+}
+
+async function mythosItems(): Promise<Item[]> {
+  const names = await itemNames();
+  return MYTHOS.map((i) => ({ ...i, label: names[i.name.slice("mythos:".length)] ?? i.label }));
+}
+
 const mythosMax = (name: string) => (/vial_|coin/.test(name) && !/atium/.test(name) ? 16 : 1);
 
 let cache: { at: number; items: Item[] } = { at: 0, items: [] };
@@ -223,7 +266,8 @@ document.querySelectorAll(".pk-give").forEach(function(f){f.addEventListener("su
 async function packsPage(m: { username: string; admin: boolean }, online26: boolean, viewQ?: string): Promise<string> {
   const items = await allItems();
   const guns = items.filter((i) => i.kind === "gun");
-  const all = [...items, ...MYTHOS];
+  const mythos = await mythosItems();
+  const all = [...items, ...mythos];
   const slug = (g: string) => "pk-" + g.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
   const count = (g: string) => all.filter((i) => i.group === g).length;
   const section = (g: string) => {
@@ -258,7 +302,7 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
 Drink a vial to fill that metal, then type <code>/burn</code> to pick a metal to burn (or right-click a <b>Metal Vial Case</b>). <code>/burn off</code> stops.
 Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/allomancy help</code> explains every metal and <code>/allomancy recipes</code> shows how to craft vials.</p>
 <p style="margin:.4rem 0 .6rem"><b>Lord of the Rings.</b> Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>
-<p style="margin:.4rem 0 .6rem"><b>Heroes.</b> The <b>Kestrel</b> is a jet you fly with up to eight friends in the bay. A <b>suit</b> comes in a case: right-click it to put the whole suit on; its powers need all four pieces. Accept the server pack when you join so you can see them.</p>
+<p style="margin:.4rem 0 .6rem"><b>Heroes.</b> The <b>${esc(mythos.find((i) => i.name === "mythos:kestrel")!.label)}</b> is a jet you fly with up to eight friends in the bay. A <b>suit</b> comes in a case: right-click it to put the whole suit on; its powers need all four pieces. Accept the server pack when you join so you can see them.</p>
 <button id="pk-mistborn" type="button">Become Mistborn</button>`;
 
   areas.push(
@@ -304,7 +348,64 @@ ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-a
 }
 
 // ── routes ───────────────────────────────────────────────────────────────────
+async function namesPage(username: string, msg?: string, err?: string): Promise<string> {
+  const names = await itemNames();
+  const groups = new Map<string, string[]>();
+  for (const id of Object.keys(names)) {
+    const g = MYTHOS.find((i) => i.name === `mythos:${id}`)?.group ?? (SUIT_PIECE.test(id) ? MYTHOS_GROUPS[4] : "Other");
+    groups.set(g, [...(groups.get(g) ?? []), id]);
+  }
+  const order = [MYTHOS_GROUPS[4], ...[...groups.keys()].filter((g) => g !== MYTHOS_GROUPS[4])].filter((g) => groups.has(g));
+  const body = pageHead({ eyebrow: "Admin", title: "Item names", sub: "What each item is called, in the game and on the Packs page. Items players carry are renamed too; ones in chests when somebody picks them up and rejoins.", actions: `<a class="btn btn-ghost" href="/admin">Back to Admin</a>` }) +
+    (order.length ? `<form method="post" action="/admin/names">
+${order.map((g) => panel(esc(g), `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${groups.get(g)!.map((id) =>
+      `<label style="display:block"><code class="hint">${esc(id)}</code><input name="${esc(id)}" value="${esc(names[id])}" maxlength="${NAME_MAX}" required autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:.25rem"/></label>`).join("")}</div>`)).join("")}
+<p class="hint">A suit's mask, chest, legs and boots follow the suit's name. The file is <code>server26/data/plugins/Mythos/names.yml</code>.</p>
+<button class="btn-primary">Save names</button></form>` : `<div class="empty">Couldn't read the names file on the 26 server.</div>`);
+  return shell({ title: "Item names", active: "admin", username, admin: true, body, msg, err, wide: true });
+}
+
 export function mountPacks(app: Hono): void {
+  app.get("/admin/names", async (c: Context) => {
+    const s = await currentSession(c);
+    if (!s?.admin) return c.redirect("/worlds?err=" + encodeURIComponent("Admins only."));
+    return c.html(await namesPage(s.username, c.req.query("msg"), c.req.query("err")));
+  });
+
+  app.post("/admin/names", async (c: Context) => {
+    const s = await currentSession(c);
+    if (!s?.admin) return c.redirect("/worlds?err=" + encodeURIComponent("Admins only."));
+    const back = (k: "msg" | "err", t: string) => c.redirect(`/admin/names?${k}=` + encodeURIComponent(t));
+    const names = await itemNames();
+    if (!Object.keys(names).length) return back("err", "Couldn't read the names file, so nothing was saved.");
+    const form = await c.req.parseBody();
+    const edits: Record<string, string> = {};
+    for (const id of Object.keys(names)) {            // only ids the server already lists
+      if (typeof form[id] !== "string") continue;
+      const v = (form[id] as string).replace(/[\p{Cc}\u00a7]/gu, "").trim().slice(0, NAME_MAX);
+      if (!v || v === names[id]) continue;
+      edits[id] = v;
+    }
+    const changed = Object.keys(edits).length;
+    if (!changed) return back("msg", "Nothing changed.");
+    try {
+      // only the lines that change; comments and anything written by hand stay as they are
+      const text = (await readFile(NAMES_FILE(), "utf8")).split("\n").map((l) => {
+        const m = nameLine(l);
+        return m && edits[m.id] ? `${m.id}: ${JSON.stringify(edits[m.id])}${m.note}` : l;
+      }).join("\n");
+      await writeFile(NAMES_FILE() + ".tmp", text);
+      await rename(NAMES_FILE() + ".tmp", NAMES_FILE());
+    } catch (e) { return back("err", "Couldn't save: " + (e as Error).message); }
+    const count = `${changed} name${changed === 1 ? "" : "s"}`;
+    try {
+      const reply = stripColor(await rcon("mythos reload", 5000, "26"));
+      if (/names\.yml/.test(reply)) return back("err", `Saved ${count}, but names.yml has a mistake from a hand edit, so the game keeps the old names: ${reply.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+      if (!/reloaded/i.test(reply)) throw new Error(reply.trim() || "no answer");
+    } catch { return back("err", `Saved ${count}, but the game server didn't answer. They apply when it next starts.`); }
+    return back("msg", `Saved ${count}. Live now.`);
+  });
+
   // Become Mistborn: grants the logged-in player every Allomancy metal (online on 26 only).
   app.post("/packs/mistborn", async (c: Context) => {
     const s = await currentSession(c);
@@ -340,7 +441,7 @@ export function mountPacks(app: Hono): void {
 
     const form = await c.req.parseBody();
     const name = String(form.item ?? "");
-    const item = [...(await allItems()), ...MYTHOS].find((i) => i.name === name);
+    const item = [...(await allItems()), ...(await mythosItems())].find((i) => i.name === name);
     if (!item) return c.json({ ok: false, message: "Unknown item." }, 400);
     const player = s.username;
     if (!SAFE_NAME.test(player)) return c.json({ ok: false, message: "Your username can't be used with this command." }, 400);

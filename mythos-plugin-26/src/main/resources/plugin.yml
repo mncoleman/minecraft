@@ -26,13 +26,15 @@ commands:
     description: "Your dragons: /dragon beckon (or blow a goat horn) calls them; /dragon sit | stand for the ones near you"
     usage: "/dragon [beckon|sit|stand]"
     permission: mythos.use
-  kestrel:
-    description: "Your Kestrel: /kestrel ramp opens or closes the ramp; /kestrel pack packs it up; /kestrel help"
-    usage: "/kestrel [ramp|pack|help]"
+  jet:
+    aliases: [kestrel]
+    description: "Your jet: /jet ramp | hover | cloak | pack | help"
+    usage: "/jet [ramp|hover|cloak|pack|help]"
     permission: mythos.use
-  stormmaul:
-    description: "Calls back a Stormmaul you put down (sneak + F with it in hand)"
-    usage: "/stormmaul"
+  hammer:
+    aliases: [stormmaul]
+    description: "Calls back a hammer you put down (sneak + F with it in hand)"
+    usage: "/hammer"
     permission: mythos.use
   mythos:
     description: "Mythos admin: /mythos selftest | reload | give <item> | drill list/mark/unmark/test | dragon <player> [shadewing|emberwing] | dragon beckon [player]"

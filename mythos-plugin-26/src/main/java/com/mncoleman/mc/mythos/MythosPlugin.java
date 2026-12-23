@@ -57,11 +57,21 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     /** Null when BetterModel isn't installed. */
     public com.mncoleman.mc.mythos.heroes.Dropships dropships() { return dropships; }
 
+    /** Null when all is well. */
+    private String loadNames() {
+        try { items.loadNames(new java.io.File(getDataFolder(), "names.yml")); return null; }
+        catch (java.io.IOException e) { getLogger().warning("names.yml: " + e.getMessage()); return "names.yml: " + e.getMessage(); }
+    }
+
+    @org.bukkit.event.EventHandler
+    public void onJoinNames(org.bukkit.event.player.PlayerJoinEvent e) { items.refresh(e.getPlayer().getInventory()); items.refresh(e.getPlayer().getEnderChest()); }
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
         settings = new Settings(getConfig(), getLogger());
         items = new Items(this, this::settings);
+        loadNames();
         List<String> broken = buildEveryItem();
         if (!broken.isEmpty()) getLogger().severe("Items failed to build: " + broken);
 
@@ -98,20 +108,20 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             dropships = new com.mncoleman.mc.mythos.heroes.Dropships(this);
             pm.registerEvents(dropships, this);
             getServer().getScheduler().runTaskTimer(this, () -> dropships.tick(), 20L, 2L);
-        } else getLogger().warning("BetterModel isn't installed: no dragons, no Kestrel.");
-        PluginCommand qc = getCommand("kestrel");
+        } else getLogger().warning("BetterModel isn't installed: no dragons, no jet.");
+        PluginCommand qc = getCommand("jet");
         if (qc != null) {
             qc.setExecutor((s, c, l, a) -> {
                 if (s instanceof Player p && dropships != null) dropships.command(p, a.length == 0 ? "help" : a[0].toLowerCase(java.util.Locale.ROOT));
-                else s.sendMessage(dropships == null ? "The Kestrel needs BetterModel." : "Players only.");
+                else s.sendMessage(dropships == null ? "The jet needs BetterModel." : "Players only.");
                 return true;
             });
-            qc.setTabCompleter((s, c, l, a) -> a.length == 1 ? Commands.filter(List.of("ramp", "pack", "help"), a[0]) : List.of());
+            qc.setTabCompleter((s, c, l, a) -> a.length == 1 ? Commands.filter(List.of("ramp", "hover", "cloak", "pack", "help"), a[0]) : List.of());
         }
         heroes = new com.mncoleman.mc.mythos.heroes.HeroGear(this);
         pm.registerEvents(heroes, this);
         getServer().getScheduler().runTaskTimer(this, () -> heroes.tick(), 20L, 2L);
-        PluginCommand sc = getCommand("stormmaul");
+        PluginCommand sc = getCommand("hammer");
         if (sc != null) sc.setExecutor((s, c, l, a) -> { if (s instanceof Player p) heroes.summon(p); else s.sendMessage("Players only."); return true; });
         drills.scanLoaded();
         pm.registerEvents(this, this);
@@ -194,6 +204,10 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             case "reload" -> {
                 reloadConfig();
                 settings = new Settings(getConfig(), getLogger());
+                String bad = loadNames();
+                if (bad != null) { s.sendMessage(Component.text(bad, NamedTextColor.RED)); return true; }
+                recipes.registerAll();
+                for (Player p : getServer().getOnlinePlayers()) { items.refresh(p.getInventory()); items.refresh(p.getEnderChest()); }
                 s.sendMessage(Component.text("Mythos config reloaded.", NamedTextColor.GREEN));
             }
             case "selftest" -> selftest(s);
@@ -273,7 +287,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         List<String> missing = new ArrayList<>();
         for (RecipeBook.Spec r : RecipeBook.ALL) if (Bukkit.getRecipe(new NamespacedKey(this, r.key())) == null) missing.add(r.key());
         List<String> cmds = new ArrayList<>();
-        for (String c : List.of("allomancy", "burn", "lotr", "mythos", "kestrel", "stormmaul")) {
+        for (String c : List.of("allomancy", "burn", "lotr", "mythos", "jet", "hammer")) {
             PluginCommand pc = getCommand(c);
             if (pc == null || pc.getExecutor() == null) cmds.add(c);
         }

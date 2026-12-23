@@ -275,7 +275,7 @@ public final class Dragons implements Listener {
 
     // ------------------------------------------------------------------ ridden attacks
 
-    /** Sitting in a Kestrel, not on a dragon that happens to be close by. */
+    /** Sitting in a Stealth Jet, not on a dragon that happens to be close by. */
     private boolean inJet(Player p) { return plugin.dropships() != null && plugin.dropships().aboard(p) != null; }
 
     private final Map<UUID, Long> attackReady = new HashMap<>();

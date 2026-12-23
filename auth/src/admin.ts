@@ -112,6 +112,9 @@ function adminPage(me: { sub: string; username: string; owner: boolean }, online
     </div>
     </div>
 
+    <h2>Item names</h2>
+    <div class="card">Rename the custom items (jet, hammer, suits, vials and the rest) in the game and on the Packs page. <a class="btn btn-ghost" href="/admin/names">Edit item names</a></div>
+
     <h2>Users (${users.length})</h2>
     <div class="card" style="padding:.3rem .6rem"><table class="adm"><thead><tr><th>Player</th><th>Email</th><th>Last login</th><th></th></tr></thead><tbody>${userRows}</tbody></table></div>
 

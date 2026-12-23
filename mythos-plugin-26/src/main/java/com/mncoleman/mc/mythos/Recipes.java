@@ -35,6 +35,7 @@ public final class Recipes implements Listener {
     public List<NamespacedKey> keys() { return registered; }
 
     public int registerAll() {
+        registered.clear();                                          // also run on reload, for new item names
         for (RecipeBook.Spec s : RecipeBook.ALL) {
             NamespacedKey key = new NamespacedKey(plugin, s.key());
             ItemStack result = items.create(s.resultId(), s.amount());

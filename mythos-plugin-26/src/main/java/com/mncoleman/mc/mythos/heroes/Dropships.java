@@ -57,8 +57,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The Kestrel: a jet with a pilot's seat, eight seats in a bay, a ramp, guns and homing missiles.
- * The model (models/kestrel.py) and the seats are BetterModel's; the thing it is attached to is an
+ * The Stealth Jet: a jet with a pilot's seat, eight seats in a bay, a ramp, guns and homing missiles.
+ * The model (models/jet.py) and the seats are BetterModel's; the thing it is attached to is an
  * invisible, invulnerable sniffer without a mind of its own (peaceful, and wide enough to keep the
  * cabin out of walls). The owner flies; anyone may ride in the bay. Weapons never break blocks and
  * never hurt the people aboard.
@@ -75,7 +75,11 @@ public final class Dropships implements Listener {
     private final Map<UUID, Long> clickTick = new HashMap<>(), lastSneak = new HashMap<>(), gunReady = new HashMap<>(), missileReady = new HashMap<>();
 
     /** What a jet is doing: its smoothed speed (blocks a tick, in its own frame) and what is animating. */
-    private static final class Flight { final Vector3f v = new Vector3f(); boolean air, fly; int sound; }
+    private static final class Flight { final Vector3f v = new Vector3f(); boolean air, fly, hover, cloak; int sound; }
+
+    /** Who can't see whom, because of a cloak: viewer and rider. */
+    private record Unseen(UUID viewer, UUID rider) {}
+    private final Set<Unseen> unseen = new HashSet<>();
 
     public Dropships(MythosPlugin plugin) {
         this.plugin = plugin;
@@ -130,7 +134,7 @@ public final class Dropships implements Listener {
         if (e.useInteractedBlock() != org.bukkit.event.Event.Result.DENY && MythosPlugin.usesBlock(e)) return;
         e.setCancelled(true);
         Player p = e.getPlayer();
-        if (BetterModel.modelOrNull(MODEL) == null) { bar(p, "The Kestrel model isn't loaded on this server yet.", NamedTextColor.RED); return; }
+        if (BetterModel.modelOrNull(MODEL) == null) { bar(p, "The " + name() + " model isn't loaded on this server yet.", NamedTextColor.RED); return; }
         Location at = e.getClickedBlock().getRelative(e.getBlockFace()).getLocation().add(.5, 0, .5);
         at.setYaw(p.getYaw());
         double yaw = Math.toRadians(p.getYaw());                  // tail towards them, a step or two away, when there is room there
@@ -158,7 +162,7 @@ public final class Dropships implements Listener {
             s.setAware(false);
             var speed = s.getAttribute(Attribute.MOVEMENT_SPEED);
             if (speed != null) speed.setBaseValue(1);            // BetterModel multiplies by this: our numbers are blocks a tick
-            s.customName(Component.text(owner.getName() + "'s Kestrel", NamedTextColor.AQUA));
+            s.customName(Component.text(owner.getName() + "'s " + name(), NamedTextColor.AQUA));
             s.setCustomNameVisible(false);
         });
         jet.setRotation(at.getYaw(), 0);
@@ -171,14 +175,14 @@ public final class Dropships implements Listener {
     }
 
     public void help(Player p) {
-        p.sendMessage(Component.text("Kestrel", NamedTextColor.AQUA).append(Component.text(": right-click it to fly. Friends right-click it to sit in the bay (" + SEATS + " seats).", NamedTextColor.GRAY)));
+        p.sendMessage(Component.text(name(), NamedTextColor.AQUA).append(Component.text(": right-click it to fly. Friends right-click it to sit in the bay (" + SEATS + " seats).", NamedTextColor.GRAY)));
         p.sendMessage(Component.text("W flies where you look, S slows and backs up, jump climbs, sneak descends, sprint is full speed. Left-click fires the guns, F fires a homing missile.", NamedTextColor.GRAY));
-        p.sendMessage(Component.text("Sneak on the ground to get out; double-tap sneak to bail out in the air. The ramp opens when you land: /kestrel ramp, or sneak + right-click from outside, works it by hand. "
-            + "Sneak + punch (or /kestrel pack) packs it up.", NamedTextColor.GRAY));
+        p.sendMessage(Component.text("Sneak on the ground to get out; double-tap sneak to bail out in the air. The ramp opens when you land: /jet ramp, or sneak + right-click from outside, works it by hand. "
+            + "Sneak + punch (or /jet pack) packs it up. Sneak + F (or /jet cloak) hides it, /jet hover parks it in the air. Open the ramp in flight and double-tap sneak to jump out of the back; a chute opens near the ground.", NamedTextColor.GRAY));
     }
 
     private boolean pack(Player p, Sniffer jet) {
-        if (!owns(p, jet) && !p.hasPermission("mythos.admin")) { bar(p, "Only its owner can pack up this Kestrel.", NamedTextColor.GRAY); return false; }
+        if (!owns(p, jet) && !p.hasPermission("mythos.admin")) { bar(p, "Only its owner can pack up this " + name() + ".", NamedTextColor.GRAY); return false; }
         if (!riders(jet).isEmpty()) { bar(p, "Someone is still aboard.", NamedTextColor.RED); return false; }
         Location at = jet.getLocation();
         close(jet);
@@ -186,7 +190,7 @@ public final class Dropships implements Listener {
         for (ItemStack left : p.getInventory().addItem(plugin.items().create(ITEM)).values()) p.getWorld().dropItem(p.getLocation(), left);
         at.getWorld().spawnParticle(Particle.CLOUD, at.add(0, 1, 0), 60, 3, 1, 3, .05);
         at.getWorld().playSound(at, Sound.BLOCK_IRON_DOOR_CLOSE, 1.5f, .6f);
-        bar(p, "Kestrel packed up.", NamedTextColor.AQUA);
+        bar(p, name() + " packed up.", NamedTextColor.AQUA);
         return true;
     }
 
@@ -223,7 +227,9 @@ public final class Dropships implements Listener {
     }
 
     public void shutdown() {
-        for (UUID id : List.copyOf(loaded)) if (plugin.getServer().getEntity(id) instanceof Sniffer s) for (Player p : riders(s).values()) leave(p, s);
+        for (Unseen u : unseen) sight(u, true);
+        unseen.clear();
+        for (UUID id : List.copyOf(loaded)) if (plugin.getServer().getEntity(id) instanceof Sniffer s) for (Player p : riders(s).values()) { if (p.getVehicle() instanceof HitBox hb) hb.dismount(BukkitAdapter.adapt(p)); p.leaveVehicle(); p.setFallDistance(0); }
     }
 
     // ------------------------------------------------------------------ getting in and out
@@ -255,7 +261,7 @@ public final class Dropships implements Listener {
 
     private void board(Player p, Sniffer jet, String bone) {
         HitBox hb = seat(jet, bone);
-        if (hb == null) { bar(p, "The Kestrel isn't ready yet, try again.", NamedTextColor.RED); return; }
+        if (hb == null) { bar(p, "The " + name() + " isn't ready yet, try again.", NamedTextColor.RED); return; }
         if (bone.equals(PILOT)) {
             hb.mountController(new Stick());
             gunReady.put(p.getUniqueId(), System.currentTimeMillis() + 600);
@@ -273,13 +279,36 @@ public final class Dropships implements Listener {
         p.leaveVehicle();
         p.setFallDistance(0);
         lastSneak.remove(p.getUniqueId());
-        if (!p.isOnline() || p.isDead() || !nearGround(jet)) return;
+        if (!p.isOnline() || p.isDead()) return;
+        if (!nearGround(jet)) { drop(p, jet); return; }
         Vector back = forward(jet).multiply(-7.5);
         for (double dy : new double[]{0, 1, -1}) {
             Location out = jet.getLocation().add(back).add(0, dy + .1, 0);
             out.setYaw(p.getYaw()); out.setPitch(p.getPitch());
             if (out.getBlock().isPassable() && out.clone().add(0, 1, 0).getBlock().isPassable() && !out.clone().add(0, -1.2, 0).getBlock().isPassable()) { p.teleport(out); return; }
         }
+    }
+
+    /** Out in the air: off the end of the ramp if it is open, and a chute opens near the ground. */
+    private void drop(Player p, Sniffer jet) {
+        if (rampOpen(jet)) {
+            Location out = jet.getLocation().add(forward(jet).multiply(-8)).subtract(0, .5, 0);
+            out.setYaw(p.getYaw()); out.setPitch(p.getPitch());
+            if (out.getBlock().isPassable() && out.clone().add(0, 1, 0).getBlock().isPassable()) {
+                p.teleport(out);
+                p.setVelocity(forward(jet).multiply(-.35));
+            }
+        }
+        new BukkitRunnable() {
+            int age; boolean open;
+            @Override public void run() {
+                if (!p.isOnline() || p.isDead() || ++age > 900 || p.getVehicle() != null || p.isFlying() || p.isGliding() || p.isInWater() || (age > 3 && p.isOnGround())) { cancel(); return; }
+                p.setFallDistance(0);
+                if (!open && p.getWorld().rayTraceBlocks(p.getLocation(), new Vector(0, -1, 0), 18, FluidCollisionMode.ALWAYS, true) == null) return;
+                if (!open) { open = true; p.setVelocity(p.getVelocity().multiply(.3)); p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1f, .8f); }
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOW_FALLING, 15, 0, true, false, false));
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
     }
 
     private static Vector forward(Entity e) { double y = Math.toRadians(e.getYaw()); return new Vector(-Math.sin(y), 0, Math.cos(y)); }
@@ -350,33 +379,80 @@ public final class Dropships implements Listener {
         Player p = plugin.getServer().getPlayer(pilot);
         Flight f = flights.computeIfAbsent(jet, k -> new Flight());
         if (p == null) return f.v.set(0);
+        if (f.hover) return new Vector3f(f.v.lerp(new Vector3f(), .2f));
         return new Vector3f(FlightMath.steer(f.v, in, p.getPitch(), p.getCurrentInput().isSprint(), air));
     }
 
     /** Every two ticks: animations, ramp, engine, and bringing down a jet whose pilot has gone. */
     public void tick() {
+        Set<Unseen> hide = new HashSet<>();
+        try { fly(hide); }
+        catch (RuntimeException ex) { plugin.getLogger().warning("Jets: " + ex); hide.clear(); }        // better seen than stuck unseen
+        for (Unseen u : List.copyOf(unseen)) if (!hide.contains(u)) { unseen.remove(u); sight(u, true); }
+        for (Unseen u : hide) if (unseen.add(u)) sight(u, false);
+    }
+
+    /** Nobody starts a session unseen, or unable to see someone, because of a cloak from before. */
+    @EventHandler
+    public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        unseen.removeIf(u -> u.viewer.equals(p.getUniqueId()) || u.rider.equals(p.getUniqueId()));
+        for (Player o : plugin.getServer().getOnlinePlayers()) if (!o.equals(p)) { o.showEntity(plugin, p); p.showEntity(plugin, o); }
+    }
+
+    private void sight(Unseen u, boolean show) {
+        Player v = plugin.getServer().getPlayer(u.viewer), r = plugin.getServer().getPlayer(u.rider);
+        if (v == null || r == null) return;
+        if (show) v.showEntity(plugin, r); else v.hideEntity(plugin, r);
+    }
+
+    /** A cloaked jet and the people in it are drawn only for its owner and for those aboard. */
+    private void veil(Sniffer jet, Flight f, EntityTracker t, Set<Unseen> hide) {
+        Map<String, Player> in = f.cloak ? riders(jet) : Map.of();
+        for (Player v : jet.getWorld().getPlayers()) {
+            var pp = BukkitAdapter.adapt(v);
+            boolean blind = f.cloak && !owns(v, jet) && !in.containsValue(v);
+            if (blind) for (Player r : in.values()) hide.add(new Unseen(v.getUniqueId(), r.getUniqueId()));
+            if (blind != t.isHide(pp)) { if (blind) t.hide(pp); else t.show(pp); }
+        }
+    }
+
+    private void cloak(Sniffer jet, boolean on) {
+        Flight f = flights.computeIfAbsent(jet.getUniqueId(), k -> new Flight());
+        if (f.cloak == on) return;
+        f.cloak = on;
+        jet.getWorld().playSound(jet.getLocation(), on ? Sound.BLOCK_BEACON_DEACTIVATE : Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.6f);
+        jet.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, jet.getLocation().add(0, 1.5, 0), 80, 3, 1, 3, .05);
+        for (Player p : riders(jet).values()) bar(p, on ? "Cloaked. Firing drops the cloak." : "Cloak off.", NamedTextColor.AQUA);
+    }
+
+    private void fly(Set<Unseen> hide) {
         for (UUID id : List.copyOf(loaded)) {
             if (!(plugin.getServer().getEntity(id) instanceof Sniffer jet) || !jet.isValid()) { loaded.remove(id); flights.remove(id); continue; }
             Flight f = flights.computeIfAbsent(id, k -> new Flight());
             EntityTracker t = tracker(jet);
             if (t == null) continue;
+            veil(jet, f, t, hide);
             boolean air = !jet.isOnGround(), high = !nearGround(jet);
             Player pilot = null;
             for (Player p : jet.getWorld().getPlayers()) if (isPilot(p) && jet.equals(aboard(p))) { pilot = p; break; }
             if (pilot == null) {
                 f.v.set(0);
-                if (air) { jet.setVelocity(new Vector(0, -.28, 0)); jet.setFallDistance(0); }
+                jet.setGravity(!f.hover);
+                if (air) { jet.setVelocity(new Vector(0, f.hover ? 0 : -.28, 0)); jet.setFallDistance(0); }
             }
             boolean fly = pilot != null && air || high;
             if (fly != f.fly) { f.fly = fly; if (fly) t.animate("fly"); else t.stopAnimation("fly"); }
             if (high && !f.air) { f.air = true; setRamp(jet, false); }
             else if (!air && f.air) {
-                f.air = false; setRamp(jet, true);
+                f.air = false; f.hover = false; setRamp(jet, true);
                 jet.getWorld().playSound(jet.getLocation(), Sound.BLOCK_HEAVY_CORE_PLACE, 1.2f, .6f);
                 jet.getWorld().spawnParticle(Particle.CLOUD, jet.getLocation(), 40, 3, .2, 3, .04);
             }
             if (pilot == null && !air) continue;
+            if (f.hover && pilot != null && f.sound % 10 == 0) bar(pilot, "Hovering. /jet hover to fly on.", NamedTextColor.AQUA);
             float speed = f.v.length();
+            if (f.cloak) { ++f.sound; continue; }                 // no engine noise, no flames
             if (++f.sound % 9 == 0) jet.getWorld().playSound(jet.getLocation(), Sound.ENTITY_MINECART_RIDING, .5f + speed * .4f, .7f + speed * .5f);
             if (speed > .5) {
                 jet.getWorld().spawnParticle(Particle.SMALL_FLAME, jet.getLocation().add(forward(jet).multiply(-5)).add(0, 3.45, 0), 3, .4, .03, .4, .01);
@@ -407,6 +483,7 @@ public final class Dropships implements Listener {
         if (now < gunReady.getOrDefault(p.getUniqueId(), 0L)) return;
         gunReady.put(p.getUniqueId(), now + 300);
         Sniffer jet = aboard(p);
+        cloak(jet, false);
         for (int i = 0; i < 4; i++) { int k = i; plugin.getServer().getScheduler().runTaskLater(plugin, () -> { if (jet.isValid() && jet.equals(aboard(p))) shoot(p, jet, k % 2 == 0 ? 1 : -1); }, i * 2L); }
     }
 
@@ -416,9 +493,15 @@ public final class Dropships implements Listener {
         Player p = e.getPlayer();
         if (p.getVehicle() == null || !isPilot(p)) return;
         e.setCancelled(true);
+        if (p.isSneaking() || p.getCurrentInput().isSneak()) {
+            Flight f = flights.get(aboard(p).getUniqueId());
+            cloak(aboard(p), f == null || !f.cloak);
+            return;
+        }
         long now = System.currentTimeMillis(), ready = missileReady.getOrDefault(p.getUniqueId(), 0L);
         if (now < ready) { bar(p, "Missile loading: " + ((ready - now) / 1000 + 1) + " s", NamedTextColor.GRAY); return; }
         missileReady.put(p.getUniqueId(), now + 3000);
+        cloak(aboard(p), false);
         missile(p, aboard(p));
     }
 
@@ -514,7 +597,7 @@ public final class Dropships implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ /kestrel
+    // ------------------------------------------------------------------ /jet
 
     public void command(Player p, String sub) {
         Sniffer jet = aboard(p);
@@ -529,12 +612,23 @@ public final class Dropships implements Listener {
         }
         switch (sub) {
             case "ramp" -> { if (jet == null) none(p); else setRamp(jet, !rampOpen(jet)); }
+            case "hover", "cloak" -> {
+                if (jet == null) { none(p); return; }
+                if (!owns(p, jet) && !isPilot(p)) { bar(p, "Only its owner can do that.", NamedTextColor.GRAY); return; }
+                Flight f = flights.computeIfAbsent(jet.getUniqueId(), k -> new Flight());
+                if (sub.equals("cloak")) { cloak(jet, !f.cloak); if (aboard(p) == null) bar(p, f.cloak ? "Cloaked. Only you can see it." : "Cloak off.", NamedTextColor.AQUA); return; }
+                if (!f.hover && nearGround(jet)) { bar(p, "Take off first.", NamedTextColor.GRAY); return; }
+                f.hover = !f.hover;
+                bar(p, f.hover ? "Hovering: it stays here, even if you get out." : "Hover off.", NamedTextColor.AQUA);
+            }
             case "pack" -> { if (jet == null) none(p); else pack(p, jet); }
             default -> help(p);
         }
     }
 
-    private static void none(Player p) { bar(p, "No Kestrel of yours nearby.", NamedTextColor.GRAY); }
+    private String name() { return plugin.items().nameOf(ITEM); }
+
+    private void none(Player p) { bar(p, "No " + name() + " of yours nearby.", NamedTextColor.GRAY); }
 
     private static void bar(Player p, String s, NamedTextColor c) { p.sendActionBar(Component.text(s, c)); }
 }
