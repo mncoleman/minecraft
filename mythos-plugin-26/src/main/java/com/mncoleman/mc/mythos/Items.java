@@ -101,6 +101,24 @@ public final class Items {
         return it == null ? id : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(it.getItemMeta().displayName());
     }
 
+    /** The name as an id people can type: "Captain America's Shield" is captain_americas_shield. The panel shows the same (friendlyId in packs.ts). */
+    static String slug(String name) {
+        return java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("[\\p{M}'\u2019]", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_|_$", "");
+    }
+
+    /** An item id from what someone typed: the id itself, or its name as one. Null if there is none, or if two items share the name. */
+    public String resolve(String typed) {
+        String t = typed.toLowerCase(java.util.Locale.ROOT);
+        if (defs.containsKey(t)) return t;
+        List<String> hits = defs.keySet().stream().filter(id -> slug(nameOf(id)).equals(t)).toList();
+        return hits.size() == 1 ? hits.getFirst() : null;
+    }
+
+    /** What to offer for typing: each item's name as an id where that finds it, else its own id. */
+    public List<String> typed() {
+        return defs.keySet().stream().map(id -> { String n = slug(nameOf(id)); return id.equals(resolve(n)) ? n : id; }).toList();
+    }
+
     /** "Storm" for "Storm Suit". */
     private String suitName(Suit s) { return names.getOrDefault(s.caseId(), s.title + " Suit").replaceFirst("(?i)\\s+suit$", ""); }
 
@@ -362,7 +380,7 @@ public final class Items {
                 m -> { m.setItemModel(art("kestrel")); m.setMaxStackSize(1); }));
         def("stormmaul", Domain.HEROES, "Throw it and it comes back; call lightning; F launches you.", () ->
             edit(base(Material.MACE, "stormmaul", named("Mjolnir", 0xC8D2E0), ItemRarity.EPIC,
-                List.of("Right-click: throw it. It comes back.", "Sneak + right-click: call lightning.", "F: launch. Hold F or jump: fly.", "Sneak + F: put it down; only you can lift it.", "F with empty hands calls it back."), null),
+                List.of("Right-click: throw it. It comes back.", "Sneak + left-click: lightning where you look.", "Sneak + right-click: kill every mob within 10 blocks.", "F: launch. Hold F or jump: fly.", "Sneak + F: put it down; only you can lift it.", "F with empty hands calls it back."), null),
                 m -> { m.setItemModel(art("stormmaul")); m.setUnbreakable(true); m.addEnchant(Enchantment.DENSITY, 3, true); m.setEnchantmentGlintOverride(false); }));
         def("comet_shield", Domain.HEROES, "Blocks like a shield; left-click the air to throw it.", () ->
             edit(base(Material.SHIELD, "comet_shield", named("Captain America's Shield", 0x6F9BE8), ItemRarity.EPIC,
@@ -375,6 +393,15 @@ public final class Items {
         Material[] metal = {Material.NETHERITE_HELMET, Material.NETHERITE_CHESTPLATE, Material.NETHERITE_LEGGINGS, Material.NETHERITE_BOOTS};
         String[] part = {"Mask", "Chest", "Legs", "Boots"};
         var on = new org.bukkit.inventory.EquipmentSlot[]{org.bukkit.inventory.EquipmentSlot.HEAD, org.bukkit.inventory.EquipmentSlot.CHEST, org.bukkit.inventory.EquipmentSlot.LEGS, org.bukkit.inventory.EquipmentSlot.FEET};
+        def("falcon_uzi", Domain.HEROES, "the Falcon suit's uzi: F takes out a pair", () ->
+            edit(base(Material.PAPER, "falcon_uzi", named("Uzi", 0xC23B45), ItemRarity.RARE, List.of("Part of the Falcon suit. Hold right-click to fire.", "F puts them away."), null),
+                m -> { m.setItemModel(art("falcon_uzi")); m.setMaxStackSize(1); }));
+        def("size_control", Domain.HEROES, "the Ant-Man suit's size control: in the empty hand while the suit is on", () ->
+            edit(base(Material.PAPER, "size_control", named("Size Control", 0xB3262E), ItemRarity.RARE, List.of("Part of the Ant-Man suit.", "Left-click: tiny. Right-click: giant. Again: normal.", "F puts it away."), null),
+                m -> { m.setItemModel(art("size_control")); m.setMaxStackSize(1); }));
+        def("storm_charge", Domain.HEROES, "the Thor suit's lightning: in the empty hand while sneaking", () ->
+            edit(base(Material.PAPER, "storm_charge", named("Lightning", 0x9FD4FF), ItemRarity.RARE, List.of("Part of the Thor suit.", "Left-click: lightning where you look.", "Right-click: kill every mob within 10 blocks."), null),
+                m -> { m.setItemModel(art("storm_charge")); m.setMaxStackSize(1); }));
         for (Suit suit : Suit.values()) {
             def(suit.caseId(), Domain.HEROES, suit.title + " suit: " + suit.power, () ->
                 edit(base(Material.PAPER, suit.caseId(), named(suit.title + " Suit", suit.rgb), ItemRarity.EPIC,

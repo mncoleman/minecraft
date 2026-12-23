@@ -23,6 +23,11 @@ export const CHANGELOG: Release[] = [
     title: "Throw it for real",
     items: [
       "When you throw Mjolnir or Captain America's Shield, it leaves your hand until it flies back.",
+      "The Quinjet has a new shape: a rounded nose with an amber canopy, drooped wings, and two engine pods with fins. Its card now says how to fly it.",
+      "Items show readable ids, like quinjet and web_shooter, and /mythos give takes them.",
+      "Mjolnir and the Thor Suit have a super strike: sneak + left-click sends lightning where you look, and sneak + right-click kills every mob within 10 blocks. Pets, dragons and named mobs are safe.",
+      "New Ant-Man Suit: with an empty hand, left-click shrinks you to the size of a coin and right-click makes you 20 blocks tall. The Ant-Man skin is on the Skins page too.",
+      "The Falcon Suit has two uzis: press F to take them out or put them away, and hold right-click to fire. The ammo never runs out.",
       "Take a suit off, or put on another one, and it packs back into its case.",
       "The Web Shooter looks like one now, and shoots a white web.",
       "Captain America's Shield now has its star facing out when you carry it.",

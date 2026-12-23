@@ -228,6 +228,8 @@ for n in SUITS:
     if os.path.exists(path): SUITS[n] = from_skin(path)
 path = os.path.join(HERE, "skins", "falcon.png")                 # the skins are not in the repository: without them the suits are our own drawings
 SUITS["falcon"] = from_skin(path) if os.path.exists(path) else vanguard()
+path = os.path.join(HERE, "skins", "antman.png")
+SUITS["antman"] = from_skin(path) if os.path.exists(path) else tempest()
 
 
 def wings():
@@ -288,12 +290,9 @@ def web_shooter():
     """Spider-Man's web shooter: a red cuff with black webbing, silver cartridges and a nozzle, and a web going off."""
     im = Image.new("RGBA", (32, 32)); d = ImageDraw.Draw(im)
     out, red, lit, dark, web = (24, 14, 20, 255), (200, 28, 40, 255), (236, 70, 74, 255), (128, 14, 28, 255), (246, 249, 255, 255)
-    # the web: a strand out of the nozzle into a net
-    cx, cy = 24, 7
-    ends = [(cx + 7.6 * math.cos(a), cy + 7.6 * math.sin(a)) for a in (math.radians(k * 60 + 15) for k in range(6))]
-    for r in (.5, 1): d.polygon([(cx + (x - cx) * r, cy + (y - cy) * r) for x, y in ends], outline=web if r == 1 else (206, 216, 232, 255))
-    for x, y in ends: d.line([(cx, cy), (x, y)], fill=web)
-    d.line([(15, 16), (cx, cy)], fill=web)
+    # the web: one strand out of the nozzle, fraying at its end
+    d.line([(16, 13), (27, 2)], fill=web); d.line([(17, 13), (27, 3)], fill=(206, 216, 232, 255))
+    for x, y in ((23, 2), (24, 3), (29, 7), (28, 6), (29, 1), (30, 0)): d.point((x, y), fill=web)       # three short threads at its end
     # the cuff, seen a little from above
     d.ellipse([1, 14, 21, 22], fill=out); d.rectangle([1, 18, 21, 27], fill=out); d.ellipse([1, 23, 21, 31], fill=out)
     d.rectangle([2, 18, 20, 26], fill=red); d.ellipse([2, 23, 20, 30], fill=red); d.ellipse([2, 15, 20, 21], fill=lit); d.ellipse([4, 16, 18, 20], fill=(52, 10, 18, 255))
@@ -308,9 +307,12 @@ def web_shooter():
 
 
 flat("grapple", web_shooter())
-im = Image.new("RGBA", (16, 16)); d = ImageDraw.Draw(im)
-d.polygon([(7, 1), (8, 1), (15, 12), (15, 14), (10, 12), (8, 14), (7, 14), (5, 12), (0, 14), (0, 12)], fill=(58, 62, 68, 255)); d.rectangle([6, 3, 9, 11], fill=(34, 36, 41, 255))
-d.rectangle([7, 4, 8, 5], fill=(112, 122, 130, 255)); d.point([(6, 12), (9, 12)], fill=(236, 140, 62, 255))
+im = Image.new("RGBA", (32, 32)); d = ImageDraw.Draw(im)                   # the jet from above, nose up
+half = [(16, 1), (18, 2), (20, 6), (21, 11), (25, 15), (31, 23), (31, 26), (22, 24), (21, 28), (16, 27)]
+d.polygon(half + [(31 - x, y) for x, y in half[::-1]], fill=(84, 92, 103, 255), outline=(36, 40, 47, 255))
+d.polygon([(14, 4), (17, 4), (19, 9), (18, 12), (13, 12), (12, 9)], fill=(232, 138, 30, 255), outline=(47, 51, 58, 255)); d.line([(15, 4), (15, 12)], fill=(255, 196, 104, 255))
+for x in (10, 18): d.rectangle([x, 16, x + 3, 27], fill=(108, 117, 129, 255), outline=(47, 51, 58, 255)); d.rectangle([x + 1, 28, x + 2, 29], fill=(255, 150, 50, 255))
+d.line([(9, 20), (6, 28)], fill=(47, 51, 58, 255), width=2); d.line([(22, 20), (25, 28)], fill=(47, 51, 58, 255), width=2)
 flat("kestrel", im)
 
 
@@ -415,6 +417,22 @@ save(noise((66, 70, 76), 16, 4), "item/missile_body"); save(noise((226, 116, 40)
 dump({"textures": {"b": "mythos:item/missile_body", "r": "mythos:item/missile_band", "particle": "mythos:item/missile_body"}, "elements": [
     el([7, 7, 1], [9, 9, 14], "#b"), el([7.4, 7.4, -1], [8.6, 8.6, 1], "#r"), el([5, 7.8, 11], [11, 8.2, 14], "#r"), el([7.8, 5, 11], [8.2, 11, 14], "#r")]}, "models/item/missile")
 dump({"model": {"type": "minecraft:model", "model": "mythos:item/missile"}}, "items/missile")
+
+# Ant-Man's size control: a dark grip with a blue button (small) and a red one (big)
+im = Image.new("RGBA", (16, 16)); d = ImageDraw.Draw(im)
+d.rectangle([5, 1, 10, 14], fill=(30, 32, 38, 255)); d.rectangle([6, 2, 9, 13], fill=(96, 102, 114, 255)); d.line([(6, 2), (6, 13)], fill=(150, 156, 168, 255))
+d.rectangle([7, 3, 9, 5], fill=(214, 40, 48, 255)); d.point((7, 3), fill=(255, 150, 150, 255)); d.rectangle([7, 7, 9, 9], fill=(52, 120, 226, 255)); d.point((7, 7), fill=(160, 204, 255, 255)); d.rectangle([7, 11, 9, 12], fill=(30, 32, 38, 255))
+flat("size_control", im)
+
+# the lightning the Thor suit holds while sneaking
+im = Image.new("RGBA", (16, 16)); d = ImageDraw.Draw(im)
+d.polygon([(10, 0), (3, 8), (7, 8), (4, 15), (13, 6), (9, 6), (13, 0)], fill=(96, 176, 255, 255)); d.line([(11, 1), (5, 7), (9, 7), (6, 12)], fill=(240, 250, 255, 255))
+flat("storm_charge", im)
+
+# the Falcon's uzis: the gun pack's own model, held the same way in both hands (its left hand is made for a two-handed grip)
+uzi = {"thirdperson": {"rotation": [-7, -2, -3], "translation": [0, 1.5, -2], "scale": [.7, .7, .7]}, "firstperson": {"rotation": [0, -2, 0], "translation": [0, 5, 0]}}
+dump({"parent": "qualityarmory:gun/uzi", "display": {f"{v}_{h}hand": t for v, t in uzi.items() for h in ("right", "left")}}, "models/item/falcon_uzi")
+dump({"model": {"type": "minecraft:model", "model": "mythos:item/falcon_uzi"}}, "items/falcon_uzi")
 
 # --- preview: each suit from the front and back, then the icons ------------------------------------
 sheet = Image.new("RGB", (len(SUITS) * 200, 620), (150, 190, 225))

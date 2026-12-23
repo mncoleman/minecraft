@@ -460,7 +460,8 @@ public final class Dropships implements Listener {
             if (f.cloak) { ++f.sound; continue; }                 // no engine noise, no flames
             if (++f.sound % 9 == 0) jet.getWorld().playSound(jet.getLocation(), Sound.ENTITY_MINECART_RIDING, .5f + speed * .4f, .7f + speed * .5f);
             if (speed > .5) {
-                jet.getWorld().spawnParticle(Particle.SMALL_FLAME, jet.getLocation().add(forward(jet).multiply(-5)).add(0, 3.45, 0), 3, .4, .03, .4, .01);
+                Vector fw = forward(jet), side = new Vector(-fw.getZ(), 0, fw.getX());          // out of both nozzles
+                for (int s = -1; s <= 1; s += 2) jet.getWorld().spawnParticle(Particle.SMALL_FLAME, jet.getLocation().add(fw.clone().multiply(-5)).add(side.clone().multiply(1.5 * s)).add(0, 3.55, 0), 2, .15, .15, .15, .01);
             } else if (air && f.sound % 3 == 0) {
                 Vector fw = forward(jet), side = new Vector(-fw.getZ(), 0, fw.getX());
                 for (int s = -1; s <= 1; s += 2) jet.getWorld().spawnParticle(Particle.CLOUD, jet.getLocation().add(side.clone().multiply(2.5 * s)).add(0, 1.2, 0), 0, 0, -1, 0, .35);

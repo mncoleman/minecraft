@@ -212,9 +212,9 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             }
             case "selftest" -> selftest(s);
             case "give" -> {
-                if (a.length < 2 || items.all().get(a[1].toLowerCase(java.util.Locale.ROOT)) == null) {
-                    s.sendMessage(Component.text("Usage: /mythos give <item> [player] [amount]. Items: " + String.join(", ", items.all().keySet()), NamedTextColor.RED));
-                } else Commands.give(this, s, a[1].toLowerCase(java.util.Locale.ROOT), a.length >= 3 ? a[2] : null, a.length >= 4 ? a[3] : "1");
+                if (a.length < 2 || items.resolve(a[1]) == null) {
+                    s.sendMessage(Component.text("Usage: /mythos give <item> [player] [amount]. Items: " + String.join(", ", items.typed()), NamedTextColor.RED));
+                } else Commands.give(this, s, items.resolve(a[1]), a.length >= 3 ? a[2] : null, a.length >= 4 ? a[3] : "1");
             }
             case "drill" -> drillCommand(s, a);
             case "dragon" -> {
@@ -276,7 +276,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
     public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
         if (!s.hasPermission("mythos.admin")) return List.of();
         if (a.length == 1) return Commands.filter(List.of("selftest", "reload", "give", "drill", "dragon", "help"), a[0]);
-        if (a.length == 2 && a[0].equalsIgnoreCase("give")) return Commands.filter(new ArrayList<>(items.all().keySet()), a[1]);
+        if (a.length == 2 && a[0].equalsIgnoreCase("give")) return Commands.filter(new ArrayList<>(items.typed()), a[1]);
         if (a.length == 2 && a[0].equalsIgnoreCase("drill")) return Commands.filter(List.of("list", "mark", "unmark", "test"), a[1]);
         if (a.length == 3 && a[0].equalsIgnoreCase("give")) return null;
         return List.of();

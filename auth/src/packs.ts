@@ -130,23 +130,24 @@ const MYTHOS: Item[] = [
   { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: G.dragons, tags: ["Rideable", "Fire"],
     stat: "Your own red fire dragon.\n- `Right-click` the ground: hatch it\n- `Right-click` the dragon: ride\n- Look around: steer\n- `Jump`: climb\n- `Left-click`: breathe fire\n- `Sneak` on the ground: get off" },
   ...([
-    ["kestrel", "Quinjet", "Your own jet, with room for eight friends in the bay.\n- `Right-click` open ground: unpack it\n- `Right-click` the nose: fly it (friends can too)\n- `Right-click` the back: ride in the bay\n- `Left-click`: guns\n- `F`: homing missile\n- `Sneak` + `F`: cloak\n- `/jet hover`: hold still in the air\n- `/jet pack`: pack it up", ["Rideable", "Flies"]],
-    ["stormmaul", "Mjolnir", "- `Right-click`: throw it; it flies back to your hand\n- `Sneak` + `right-click`: call lightning\n- `F`: launch yourself; hold `F` or `jump` to keep flying\n- `Sneak` + `F`: put it down where only you can lift it\n- `F` with empty hands: call it back from anywhere", []],
+    ["kestrel", "Quinjet", "Your own jet, with room for eight friends in the bay.\n- `Right-click` open ground: unpack it\n- `Right-click` the nose: fly it (friends can too)\n- `Right-click` the back: ride in the bay\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down, then back up\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: bail out in the air\n- `Left-click`: guns\n- `F`: homing missile\n- `Sneak` + `F`: cloak\n- `/jet hover`: hold still in the air\n- `/jet pack`: pack it up", ["Rideable", "Flies"]],
+    ["stormmaul", "Mjolnir", "- `Right-click`: throw it; it flies back to your hand\n- `Sneak` + `left-click`: lightning where you look\n- `Sneak` + `right-click`: blast that kills every mob within 10 blocks\n- `F`: launch yourself; hold `F` or `jump` to keep flying\n- `Sneak` + `F`: put it down where only you can lift it\n- `F` with empty hands: call it back from anywhere", []],
     ["comet_shield", "Captain America's Shield", "- `Right-click`: block\n- `Left-click` the air: throw it, from either hand\n- It bounces off walls and between foes, then returns", []],
     ["grapple", "Web Shooter", "- `Right-click` a wall: swing to it\n- `Right-click` a mob: reel it in", []],
     ["suit_skywright", "Iron Man Suit", "- Double-tap `jump`: fly\n- `Left-click` with an empty hand: pulse bolt\n- Fireproof", ["Flies"]],
     ["suit_vanguard", "Captain America Suit", "- Faster and tougher\n- Jumps higher\n- Pairs with the shield", []],
-    ["suit_tempest", "Thor Suit", "- Stronger and tougher\n- Lightning never hurts you", []],
+    ["suit_tempest", "Thor Suit", "With an empty hand or Mjolnir:\n- `Sneak` + `left-click`: lightning where you look\n- `Sneak` + `right-click`: blast that kills every mob within 10 blocks\n- Stronger and tougher\n- Lightning never hurts you", []],
     ["suit_gecko", "Spider-Man Suit", "- Walk into a wall: climb it\n- Jumps high\n- No fall damage", []],
     ["suit_duskfox", "Black Panther Suit", "- Very fast and strong\n- Sees in the dark\n- No fall damage", []],
-    ["suit_falcon", "Falcon Suit", "- Hold `jump`: jetpack\n- Tap `jump` in the air: open the wings\n- Hold `jump` while gliding: speed up\n- No fall damage", ["Flies"]],
+    ["suit_falcon", "Falcon Suit", "- Hold `jump`: jetpack\n- Tap `jump` in the air: open the wings\n- Hold `jump` while gliding: speed up\n- `F`: take out two uzis, or put them away\n- Hold `right-click`: rapid fire, unlimited ammo\n- No fall damage", ["Flies"]],
+    ["suit_antman", "Ant-Man Suit", "Use an empty hand:\n- `Left-click`: shrink to the size of a coin\n- `Right-click`: grow 20 blocks tall\n- Same click again: normal size\n- `F`: put the size control away, or take it out\n- No fall damage", []],
   ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" ? G.aircraft : G.gadgets, tags, stat: d })),
 ];
 // ── item names ───────────────────────────────────────────────────────────────
 // Declared in one file, plugins/Mythos/names.yml on the 26 server (`id: "Name"`).
 // The plugin writes it with every item it has; Admin > Item names edits it.
 const NAMES_FILE = () => `${SERVERS["26"].gamedataDir}/plugins/Mythos/names.yml`;
-const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox|falcon)_(helmet|chestplate|leggings|boots)$/;
+const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox|falcon|antman)_(helmet|chestplate|leggings|boots)$/;
 const NAME_MAX = 40;
 
 async function itemNames(): Promise<Record<string, string>> {
@@ -206,20 +207,23 @@ const maxAmount = (k: Kind, name = "") => (k === "mythos" ? mythosMax(name) : k 
 // drawn by scripts/make_item_images.py. RENDERED ones are 3D pictures, the others pixel art.
 const ITEM_PICS = new URL("../public/items/", import.meta.url).pathname;
 const RENDERED = /^(suit_\w+|stormmaul|comet_shield|kestrel|\w+_egg)$/;
+/** The id shown on a card: the item's name as `/mythos give` takes it (Items.slug in the plugin). */
+const friendlyId = (it: Item) => it.kind === "mythos"
+  ? it.label.normalize("NFD").replace(/[\p{M}'\u2019]/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") : it.name;
 function pic(name: string): string {
   const id = name.startsWith("mythos:") ? name.slice("mythos:".length) : "";
   return `<img${id && !RENDERED.test(id) ? ' class="px"' : ""} src="${id ? `/items/${id}.png` : `/26/packs/icons/${encodeURIComponent(name)}.png`}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" />`;
 }
 
 // Each tab's look: its color, the picture on its tile, and the ones on its banner.
-const LOOK: Record<string, { rgb: string; tile: string; art: string[]; line: string }> = {
-  marvel: { rgb: "226,54,54", tile: "mythos:comet_shield", art: ["mythos:suit_skywright", "mythos:suit_vanguard", "mythos:suit_tempest", "mythos:suit_gecko", "mythos:suit_duskfox", "mythos:suit_falcon"], line: "Suits with powers, Mjolnir, the shield and your own jet." },
-  mistborn: { rgb: "150,170,196", tile: "mythos:vial_steel", art: ["mythos:vial_iron", "mythos:vial_copper", "mythos:vial_gold", "mythos:vial_atium", "mythos:metal_vial_case"], line: "Drink metals and burn them for powers." },
-  "middle-earth": { rgb: "214,170,70", tile: "mythos:one_ring", art: ["mythos:sting", "mythos:mithril_shirt", "mythos:one_ring", "mythos:palantir", "mythos:elven_bow"], line: "Swords, relics and food from the Lord of the Rings." },
-  dragons: { rgb: "232,104,42", tile: "mythos:emberwing_egg", art: ["mythos:shadewing_egg", "mythos:emberwing_egg"], line: "Hatch a dragon of your own and ride it." },
-  guns: { rgb: "122,162,92", tile: "ak47", art: ["deagle", "m16", "awp", "minigun"], line: "Pistols, rifles, snipers and heavy weapons." },
-  gear: { rgb: "72,160,190", tile: "medkit", art: ["grenade", "medkit", "assaulthelmet", "556"], line: "Ammo, grenades, medkits and armor." },
-  vehicles: { rgb: "92,132,232", tile: "mythos:blockships", art: ["mythos:blockships", "mythos:windfarer"], line: "Ships, planes and airships you build from blocks." },
+const LOOK: Record<string, { rgb: string; tile: string; art: string[] }> = {
+  marvel: { rgb: "226,54,54", tile: "mythos:comet_shield", art: ["mythos:suit_skywright", "mythos:suit_vanguard", "mythos:suit_tempest", "mythos:suit_gecko", "mythos:suit_duskfox", "mythos:suit_antman", "mythos:suit_falcon"] },
+  mistborn: { rgb: "150,170,196", tile: "mythos:vial_steel", art: ["mythos:vial_iron", "mythos:vial_copper", "mythos:vial_gold", "mythos:vial_atium", "mythos:metal_vial_case"] },
+  "middle-earth": { rgb: "214,170,70", tile: "mythos:one_ring", art: ["mythos:sting", "mythos:mithril_shirt", "mythos:one_ring", "mythos:palantir", "mythos:elven_bow"] },
+  dragons: { rgb: "232,104,42", tile: "mythos:emberwing_egg", art: ["mythos:shadewing_egg", "mythos:emberwing_egg"] },
+  guns: { rgb: "122,162,92", tile: "ak47", art: ["deagle", "m16", "awp", "minigun"] },
+  gear: { rgb: "72,160,190", tile: "medkit", art: ["grenade", "medkit", "assaulthelmet", "556"] },
+  vehicles: { rgb: "92,132,232", tile: "mythos:blockships", art: ["mythos:blockships", "mythos:windfarer"] },
 };
 
 /** An item's text: lines starting with "- " become bullets, and `keys` inline code. */
@@ -235,7 +239,7 @@ function itemCard(it: Item): string {
   const tags = it.tags.map((t) => `<span class="badge${t === "Full-auto" || t === "Suppressed" ? " badge-owner" : " badge-muted"}">${esc(t)}</span>`).join(" ");
   return `<div class="card pk-item" data-q="${esc((it.label + " " + it.name + " " + it.tags.join(" ") + " " + it.group + " " + (it.stat ?? "").replace(/`|^- /gm, "")).toLowerCase())}">
   <div class="pk-pic">${pic(it.name)}</div>
-  <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(it.name.replace(/^mythos:/, ""))}</code></div>
+  <div class="pk-top"><b>${esc(it.label)}</b> <code>${esc(friendlyId(it))}</code></div>
   ${tags ? `<div class="pk-meta">${tags}</div>` : ""}${it.stat ? how(it.stat) : ""}
   <form class="pk-give" data-item="${esc(it.name)}">
     <input type="number" name="amount" min="1" max="${max}" value="${def}" aria-label="Amount" />
@@ -262,7 +266,6 @@ const PAGE_CSS = `<style>
 .pk-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:168px;margin-bottom:1rem;padding:1rem 1.4rem;border:1px solid rgba(var(--g),.55);border-radius:16px;background:linear-gradient(100deg,rgba(var(--g),.42),rgba(var(--g),.08) 75%),var(--panel)}
 .pk-hero h2{margin:0;font-size:2.1rem;line-height:1.1;color:#fff}
 .pk-hero h2::before,.pk-hero h2::after{display:none}
-.pk-hero p{margin:.35rem 0 0;color:#dfe4ec}
 .pk-art{display:flex;align-items:center;justify-content:flex-end;gap:.2rem;flex:0 1 auto;min-width:0}
 .pk-art img{width:138px;height:138px;object-fit:contain;flex:0 1 138px;min-width:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
 .pk-art img.px{width:84px;height:84px;flex-basis:84px;margin:0 .35rem}
@@ -403,7 +406,7 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
     `<a class="pk-tab${v.id === view ? " active" : ""}" style="--t:${LOOK[v.id].rgb}" href="/packs?view=${v.id}"${v.id === view ? ' aria-current="page"' : ""}>${pic(LOOK[v.id].tile)}<span>${v.label}</span><small>${v.count} item${v.count === 1 ? "" : "s"}</small></a>`).join("")}</nav>`;
   const cur = areas.find((a) => a.view === view);
   const title = cur?.title ?? "Vehicles";
-  const hero = `<header class="pk-hero" data-v="${view}"><div><h2>${title}</h2><p>${look.line}</p></div><div class="pk-art" aria-hidden="true">${look.art.map(pic).join("")}</div></header>`;
+  const hero = `<header class="pk-hero" data-v="${view}"><div><h2>${title}</h2></div><div class="pk-art" aria-hidden="true">${look.art.map(pic).join("")}</div></header>`;
   const nav = cur ? `<nav class="pk-nav" aria-label="${cur.short} sections">
 <input id="pk-q" type="search" placeholder="Search ${cur.short.toLowerCase()}…" autocomplete="off"/>
 <div class="pk-rows"><div class="pk-row"><span class="pk-here">${cur.short}</span>${cur.groups.map(chip).join("")}</div></div>

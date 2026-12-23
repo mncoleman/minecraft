@@ -1,0 +1,63 @@
+{
+ "parent": "qualityarmory:gun/uzi",
+ "display": {
+  "thirdperson_righthand": {
+   "rotation": [
+    -7,
+    -2,
+    -3
+   ],
+   "translation": [
+    0,
+    1.5,
+    -2
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ]
+  },
+  "thirdperson_lefthand": {
+   "rotation": [
+    -7,
+    -2,
+    -3
+   ],
+   "translation": [
+    0,
+    1.5,
+    -2
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ]
+  },
+  "firstperson_righthand": {
+   "rotation": [
+    0,
+    -2,
+    0
+   ],
+   "translation": [
+    0,
+    5,
+    0
+   ]
+  },
+  "firstperson_lefthand": {
+   "rotation": [
+    0,
+    -2,
+    0
+   ],
+   "translation": [
+    0,
+    5,
+    0
+   ]
+  }
+ }
+}

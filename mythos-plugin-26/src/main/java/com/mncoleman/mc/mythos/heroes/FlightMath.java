@@ -36,6 +36,9 @@ public final class FlightMath {
         return v;
     }
 
+    /** Ant-Man's size one step nearer the size he wants: the same share every step, so shrinking looks as quick as growing. */
+    public static double resize(double now, double want) { return want > now ? Math.min(want, now * 1.35) : Math.max(want, now / 1.35); }
+
     /** Jetpack lift with the wings folded: climbs faster the longer jump is held, and drifts the way you walk. */
     public static org.bukkit.util.Vector lift(float yaw, boolean w, boolean s, boolean a, boolean d, long millis) {
         double y = Math.toRadians(yaw), f = (w ? 1 : 0) - (s ? 1 : 0), l = (a ? 1 : 0) - (d ? 1 : 0), n = Math.max(1, Math.hypot(f, l));

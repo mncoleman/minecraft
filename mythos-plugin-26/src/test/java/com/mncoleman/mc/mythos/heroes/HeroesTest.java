@@ -63,6 +63,22 @@ class HeroesTest {
         assertEquals(1.7, v.length(), 1e-3);
     }
 
+    @Test void namesReadAsIds() throws Exception {
+        var slug = com.mncoleman.mc.mythos.Items.class.getDeclaredMethod("slug", String.class); slug.setAccessible(true);
+        assertEquals("captain_americas_shield", slug.invoke(null, "Captain America's Shield"));
+        assertEquals("palantir", slug.invoke(null, "Palant\u00edr"));
+        assertEquals("ant_man_suit", slug.invoke(null, "Ant-Man Suit"));
+    }
+
+    @Test void antManReachesEverySizeWithinASecond() {
+        for (double[] way : new double[][]{{1, HeroGear.TINY}, {1, HeroGear.GIANT}, {HeroGear.TINY, 1}, {HeroGear.GIANT, 1}}) {
+            double s = way[0];
+            for (int i = 0; i < 10; i++) s = FlightMath.resize(s, way[1]);     // every other tick
+            assertEquals(way[1], s, 1e-9);
+        }
+        assertEquals(20, 1.8 * HeroGear.GIANT, .1);
+    }
+
     @Test void aSuitCountsOnlyWhole() {
         assertEquals(Suit.TEMPEST, Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "tempest_boots"));
         assertNull(Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "gecko_boots"));

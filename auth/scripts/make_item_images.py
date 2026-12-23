@@ -88,7 +88,7 @@ for n in ("stormmaul",): shot(item_model(n), 40, 18, n)
 shot(item_model("comet_shield"), 155, 8, "comet_shield")
 load = lambda n: json.load(open(os.path.join(MY, "models", n + ".bbmodel")))
 shot(load("kestrel"), 145, 24, "kestrel"); shot(load("shadewing"), 145, 18, "shadewing_egg"); shot(load("emberwing"), 145, 18, "emberwing_egg")
-for n in ("skywright", "vanguard", "tempest", "gecko", "duskfox", "falcon"):
+for n in ("skywright", "vanguard", "tempest", "gecko", "duskfox", "falcon", "antman"):
     p = os.path.join(MY, "models/skins", n + ".png")
     if os.path.exists(p): shot(figure(p, os.path.join(PACK, "textures/entity/equipment/wings/falcon.png") if n == "falcon" else None), 155, 10, "suit_" + n)
 

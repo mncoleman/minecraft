@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { stat } from "node:fs/promises";
+import { readFileSync, statSync } from "node:fs";
 import { config, providersEnabled } from "./config.ts";
 import { currentSession, clearSessionCookie, postLoginPath, refreshSessionCookieDomain } from "./session.ts";
 import { bootstrapAllowlist, getUserById, pendingFriendRequestCount } from "./db.ts";
@@ -39,11 +40,39 @@ const app = new Hono();
 
 // Panel pages are per-user: tell every cache (Cloudflare, browsers) never to store them. Static files that set
 // their own Cache-Control (the game client, packs, voice.js) are left alone.
+// Their links to our pictures and scripts get the file's version (?v=), so a changed file shows at once and an
+// unchanged one is never fetched again.
 app.use("*", async (c, next) => {
   await next();
   const ct = c.res.headers.get("content-type") || "";
-  if (ct.startsWith("text/html") && !c.res.headers.get("cache-control")) c.res.headers.set("Cache-Control", "private, no-store");
+  if (ct.startsWith("text/html") && (c.res.headers.get("cache-control") ?? "no-store").includes("no-store")) {
+    const headers = new Headers(c.res.headers);
+    headers.set("Cache-Control", "private, no-store");
+    headers.delete("content-length");
+    const status = c.res.status, page = await c.res.text();
+    c.res = undefined;
+    c.res = new Response(versionLinks(page), { status, headers });
+  } else if (c.res.status === 200) {
+    const v = c.req.query("v");
+    if (v && v === fileVersion(c.req.path)) c.res.headers.set("Cache-Control", `${c.req.path.startsWith("/items/") ? "private" : "public"}, max-age=31536000, immutable`);
+  }
 });
+
+const PUBLIC = new URL("../public", import.meta.url).pathname;
+const versions = new Map<string, { mtime: number; v: string }>();
+/** A short hash of what a public/ file holds, or null if the path isn't one of ours. */
+function fileVersion(path: string): string | null {
+  if (!/^\/(?:(?:items|skins)\/)?[A-Za-z0-9_.-]+\.(?:png|svg)$/.test(path)) return null;
+  try {
+    const mtime = statSync(PUBLIC + path).mtimeMs, seen = versions.get(path);
+    if (seen?.mtime === mtime) return seen.v;
+    const v = Bun.hash(readFileSync(PUBLIC + path)).toString(36).slice(0, 10);
+    versions.set(path, { mtime, v });
+    return v;
+  } catch { return null; }
+}
+const versionLinks = (page: string): string =>
+  page.replace(/((?:src|href)=")(\/[^"?#]+\.(?:png|svg))"/g, (all, attr, path) => { const v = fileVersion(path); return v ? `${attr}${path}?v=${v}"` : all; });
 
 app.get("/healthz", (c) => c.json({ ok: true }));
 

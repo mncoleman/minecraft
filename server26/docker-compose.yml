@@ -68,7 +68,7 @@ services:
       # server sends it with its SHA-1 so the client caches it: re-run the merge
       # and paste the SHA-1 it prints whenever either pack changes.
       RESOURCE_PACK: "https://minecraft.mncoleman.com/26/packs/server-pack.zip"
-      RESOURCE_PACK_SHA1: "4a2bc9c8821cd3e2c6568189acfa6b7c478091f2"
+      RESOURCE_PACK_SHA1: "7bfff6593a116201b5954a3ce22a9e0cde8eb4a5"
       # Optional (owner's call, 2026-12-04): a player who says No still joins,
       # but sees guns as crossbows.
       RESOURCE_PACK_ENFORCE: "FALSE"

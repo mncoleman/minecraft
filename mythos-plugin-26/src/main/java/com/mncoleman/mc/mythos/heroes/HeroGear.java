@@ -55,7 +55,9 @@ import java.util.UUID;
  * lights fires.
  */
 public final class HeroGear implements Listener {
-    public static final String HAMMER = "stormmaul", SHIELD = "comet_shield", GRAPPLE = "grapple";
+    public static final String HAMMER = "stormmaul", SHIELD = "comet_shield", GRAPPLE = "grapple", UZI = "falcon_uzi", CONTROL = "size_control", STORM = "storm_charge";
+    /** Ant-Man's sizes: the smallest the game allows (a ninth of a block tall), and twenty blocks. */
+    static final double TINY = .0625, GIANT = 20 / 1.8;
 
     /** BetterModel is optional: without it its classes must not be touched. */
     private static final boolean MODELS = org.bukkit.Bukkit.getServer() != null && org.bukkit.Bukkit.getPluginManager().getPlugin("BetterModel") != null;
@@ -70,6 +72,9 @@ public final class HeroGear implements Listener {
     private final NamespacedKey downKey, downAtKey;
     /** A hammer or shield in the air: the item itself, and the inventory slot it left. */
     private final NamespacedKey awayKey, awaySlotKey;
+    /** The Falcon's uzis are out: what they took the place of in both hands, and the hotbar slot. */
+    private final NamespacedKey handsKey, handsSlotKey, sizeKey;
+    private final Map<UUID, Long> firing = new HashMap<>();                 // until when the trigger counts as held
     private final Map<UUID, ItemDisplay> standing = new HashMap<>();
     /** What people click on to lift a standing hammer: the owner by display, all of them by click box. */
     private final Map<UUID, org.bukkit.entity.Interaction> handles = new HashMap<>();
@@ -83,7 +88,7 @@ public final class HeroGear implements Listener {
     private final Set<ItemDisplay> flying = new HashSet<>();
     private final Map<UUID, Long> safeFall = new HashMap<>(), ready = new HashMap<>();
 
-    public HeroGear(MythosPlugin plugin) { this.plugin = plugin; this.flightKey = new NamespacedKey(plugin, "suit_flight"); this.downKey = new NamespacedKey(plugin, "hammer_down"); this.downAtKey = new NamespacedKey(plugin, "hammer_down_at"); this.awayKey = new NamespacedKey(plugin, "thrown"); this.awaySlotKey = new NamespacedKey(plugin, "thrown_slot"); }
+    public HeroGear(MythosPlugin plugin) { this.plugin = plugin; this.flightKey = new NamespacedKey(plugin, "suit_flight"); this.downKey = new NamespacedKey(plugin, "hammer_down"); this.downAtKey = new NamespacedKey(plugin, "hammer_down_at"); this.awayKey = new NamespacedKey(plugin, "thrown"); this.awaySlotKey = new NamespacedKey(plugin, "thrown_slot"); this.handsKey = new NamespacedKey(plugin, "uzis"); this.handsSlotKey = new NamespacedKey(plugin, "uzis_slot"); this.sizeKey = new NamespacedKey(plugin, "ant_size"); }
 
     private String held(Player p) { return plugin.items().idOf(p.getInventory().getItemInMainHand()); }
 
@@ -116,7 +121,19 @@ public final class HeroGear implements Listener {
     /** Not ignoreCancelled: a click on the air arrives already cancelled. */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onInteract(PlayerInteractEvent e) {
+        if (armed(e.getPlayer())) {                                        // every click shoots: nothing is opened, placed or broken
+            if (e.getAction() == Action.PHYSICAL) return;
+            e.setCancelled(true);
+            if (e.getHand() == EquipmentSlot.HAND) trigger(e.getPlayer(), e.getAction().isRightClick());
+            return;
+        }
         if (e.getHand() != EquipmentSlot.HAND) return;
+        if (e.getAction() != Action.PHYSICAL && stormy(e.getPlayer()) && !aboardJet(e.getPlayer())) {
+            e.setCancelled(true);
+            if (e.getAction().isRightClick()) blast(e.getPlayer()); else lightning(e.getPlayer());
+            return;
+        }
+        if (e.getAction() != Action.PHYSICAL && CONTROL.equals(plugin.items().idOf(e.getItem()))) { control(e); return; }
         Player p = e.getPlayer();
         Action a = e.getAction();
         boolean right = a.isRightClick();
@@ -132,7 +149,7 @@ public final class HeroGear implements Listener {
         Suit suit = Suit.ofCase(id);
         if (suit != null && right) { e.setCancelled(true); wear(p, suit, e.getItem()); return; }
         switch (id) {
-            case HAMMER -> { if (right) { e.setCancelled(true); if (p.isSneaking()) lightning(p); else throwIt(p, p.getInventory().getHeldItemSlot(), true); } }
+            case HAMMER -> { if (right) { e.setCancelled(true); throwIt(p, p.getInventory().getHeldItemSlot(), true); } }
             case SHIELD -> { if (a == Action.LEFT_CLICK_AIR) throwIt(p, p.getInventory().getHeldItemSlot(), false); }        // right-click blocks, as a shield does
             case GRAPPLE -> { if (right) { e.setCancelled(true); if (use(p, GRAPPLE, 450)) grapple(p); } }
             default -> { }
@@ -145,8 +162,20 @@ public final class HeroGear implements Listener {
         Player p = e.getPlayer();
         if (aboardJet(p)) return;
         PlayerInventory inv = p.getInventory();
+        if (armed(p)) { e.setCancelled(true); holster(p); return; }
+        if (worn(p) == Suit.ANTMAN && !p.isSneaking() && (CONTROL.equals(held(p)) || inv.getItemInMainHand().isEmpty() && inv.getItemInOffHand().isEmpty() && !isDown(p))) {
+            e.setCancelled(true);
+            if (!handsFree.remove(p.getUniqueId())) handsFree.add(p.getUniqueId());
+            sizes(p);
+            return;
+        }
+        if (CONTROL.equals(held(p))) { e.setCancelled(true); return; }
+        if (STORM.equals(held(p))) inv.setItemInMainHand(null);              // only there while sneaking: the hand counts as empty
         if (inv.getItemInMainHand().isEmpty() && inv.getItemInOffHand().isEmpty() && isDown(p)) { e.setCancelled(true); summon(p); return; }
-        if (!HAMMER.equals(held(p))) return;
+        if (!HAMMER.equals(held(p))) {
+            if (worn(p) == Suit.FALCON && !p.isSneaking()) { e.setCancelled(true); draw(p); }        // sneak + F still swaps hands
+            return;
+        }
         e.setCancelled(true);
         if (thrown.contains(p.getUniqueId())) return;
         if (p.isSneaking()) { putDown(p); return; }
@@ -305,6 +334,15 @@ public final class HeroGear implements Listener {
     /** Dying with it in the air: it stays with you, or drops with the rest of your things. */
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
     public void onDeath(org.bukkit.event.entity.PlayerDeathEvent e) {
+        if (armed(e.getEntity())) {
+            if (e.getKeepInventory()) holster(e.getEntity());
+            else {
+                e.getDrops().removeIf(i -> UZI.equals(plugin.items().idOf(i)));
+                for (ItemStack i : hands(e.getEntity())) if (i != null && !i.isEmpty()) e.getDrops().add(i);
+            }
+        }
+        e.getDrops().removeIf(i -> lent(plugin.items().idOf(i)));
+        normal(e.getEntity());
         if (e.getKeepInventory()) { giveBack(e.getEntity()); return; }
         ItemStack item = away(e.getEntity());
         if (item != null) e.getDrops().add(item);
@@ -384,16 +422,254 @@ public final class HeroGear implements Listener {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    /** Sneak + right-click: lightning where you look. Our own damage, so no fires and nothing turned into a witch. */
+    // ------------------------------------------------------------------ the Falcon's uzis
+
+    private boolean armed(Player p) { return p.getPersistentDataContainer().has(handsKey, PersistentDataType.BYTE_ARRAY); }
+
+    /** An uzi in each hand. What was there is kept on the player, saved with the inventory it left, until they are put away. */
+    private void draw(Player p) {
+        if (thrown.contains(p.getUniqueId()) || armed(p)) return;            // the shield comes back to a hand
+        PlayerInventory inv = p.getInventory();
+        var pdc = p.getPersistentDataContainer();
+        pdc.set(handsKey, PersistentDataType.BYTE_ARRAY, ItemStack.serializeItemsAsBytes(new ItemStack[]{inv.getItemInMainHand(), inv.getItemInOffHand()}));
+        pdc.set(handsSlotKey, PersistentDataType.INTEGER, inv.getHeldItemSlot());
+        inv.setItemInMainHand(plugin.items().create(UZI));
+        inv.setItemInOffHand(plugin.items().create(UZI));
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 1f, 1.4f);
+        p.sendActionBar(Component.text("Hold right-click to fire. F puts them away.", NamedTextColor.GRAY));
+    }
+
+    /** What the uzis replaced (main hand, off hand), taken off the player's record. */
+    private ItemStack[] hands(Player p) {
+        var pdc = p.getPersistentDataContainer();
+        ItemStack[] was = ItemStack.deserializeItemsFromBytes(pdc.get(handsKey, PersistentDataType.BYTE_ARRAY));
+        pdc.remove(handsKey); pdc.remove(handsSlotKey);
+        firing.remove(p.getUniqueId());
+        return was;
+    }
+
+    private void holster(Player p) {
+        if (!armed(p)) return;
+        int slot = p.getPersistentDataContainer().getOrDefault(handsSlotKey, PersistentDataType.INTEGER, 0);
+        ItemStack[] was = hands(p);
+        PlayerInventory inv = p.getInventory();
+        disarm(p);
+        int[] to = {slot, OFF_HAND};
+        for (int i = 0; i < 2; i++) {
+            if (was[i] == null || was[i].isEmpty()) continue;
+            plugin.items().refresh(was[i]);
+            ItemStack there = inv.getItem(to[i]);                         // something may have been put there meanwhile
+            inv.setItem(to[i], was[i]);
+            if (there != null && !there.isEmpty()) for (ItemStack left : inv.addItem(there).values()) p.getWorld().dropItem(p.getLocation(), left);
+        }
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, .8f, 1f);
+    }
+
+    /** The uzis are part of the suit: none may be left over once they are put away. */
+    private void disarm(Player p) {
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i <= OFF_HAND; i++) if (UZI.equals(plugin.items().idOf(inv.getItem(i)))) inv.setItem(i, null);
+    }
+
+    /** A held right-click repeats every four ticks, so each one keeps the guns going until the next. A left-click is a short burst. */
+    private void trigger(Player p, boolean right) { firing.merge(p.getUniqueId(), System.currentTimeMillis() + (right ? 280 : 450), Math::max); }
+
+    private void guns(Player p) {
+        if (!armed(p)) return;
+        if (worn(p) != Suit.FALCON || aboardJet(p)) { holster(p); return; }
+        if (p.isDead() || System.currentTimeMillis() > firing.getOrDefault(p.getUniqueId(), 0L)) return;
+        Location eye = p.getEyeLocation();
+        var rnd = java.util.concurrent.ThreadLocalRandom.current();
+        Vector dir = eye.getDirection().add(new Vector(rnd.nextGaussian(), rnd.nextGaussian(), rnd.nextGaussian()).multiply(.012)).normalize();
+        double yaw = Math.toRadians(p.getYaw()), side = p.getTicksLived() % 4 < 2 ? .4 : -.4;                 // right, left, right...
+        Vector muzzle = eye.toVector().add(new Vector(-Math.cos(yaw) * side, -.3, -Math.sin(yaw) * side)).add(dir.clone().multiply(.9));
+        var hit = p.getWorld().rayTrace(eye, dir, 60, FluidCollisionMode.NEVER, true, .3, en -> foe(en, p));
+        Vector end = hit == null ? eye.toVector().add(dir.clone().multiply(60)) : hit.getHitPosition();
+        Vector path = end.clone().subtract(muzzle); double len = path.length(); path.normalize();
+        var tracer = new Particle.DustOptions(Color.fromRGB(255, 217, 60), .9f);
+        for (double d = 0; d < len; d += 1.2) p.getWorld().spawnParticle(Particle.DUST, muzzle.clone().add(path.clone().multiply(d)).toLocation(p.getWorld()), 1, 0, 0, 0, 0, tracer);
+        p.getWorld().spawnParticle(Particle.SMOKE, muzzle.toLocation(p.getWorld()), 1, 0, 0, 0, 0);
+        p.getWorld().playSound(eye, "minecraft:bulletsmallauto", 1f, .95f + rnd.nextFloat() * .1f);          // the uzi's own sound, from the server pack
+        if (hit == null) return;
+        if (hit.getHitEntity() instanceof LivingEntity le) {
+            Vector v = le.getVelocity();
+            le.setNoDamageTicks(0);                                       // or only every fifth bullet would count
+            le.damage(2, p);
+            le.setNoDamageTicks(0);
+            le.setVelocity(v.add(dir.multiply(.04)));
+        } else p.getWorld().spawnParticle(Particle.CRIT, end.toLocation(p.getWorld()), 2, .05, .05, .05, .1);
+    }
+
+    @EventHandler public void onSlot(org.bukkit.event.player.PlayerItemHeldEvent e) { holster(e.getPlayer()); }
+    @EventHandler(ignoreCancelled = true) public void onDropGun(org.bukkit.event.player.PlayerDropItemEvent e) { String id = plugin.items().idOf(e.getItemDrop().getItemStack()); if (UZI.equals(id) || lent(id)) e.setCancelled(true); }
+    /** Moving things around puts the uzis away first. */
+    @EventHandler(priority = EventPriority.LOWEST) public void onGunClick(org.bukkit.event.inventory.InventoryClickEvent e) { stow(e); }
+    @EventHandler(priority = EventPriority.LOWEST) public void onGunDrag(org.bukkit.event.inventory.InventoryDragEvent e) { stow(e); }
+    private void stow(org.bukkit.event.inventory.InventoryInteractEvent e) {
+        if (!(e.getWhoClicked() instanceof Player p) || !armed(p)) return;
+        e.setCancelled(true);
+        plugin.getServer().getScheduler().runTask(plugin, () -> { if (p.isOnline() && !p.isDead()) { holster(p); p.updateInventory(); } });
+    }
+    /** So they never end up in an item frame or on an armour stand. */
+    @EventHandler(priority = EventPriority.LOWEST) public void onGunFrame(org.bukkit.event.player.PlayerInteractEntityEvent e) { frame(e); if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), true); } }
+    @EventHandler(priority = EventPriority.LOWEST) public void onGunStand(org.bukkit.event.player.PlayerInteractAtEntityEvent e) { frame(e); if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), true); } }
+    @EventHandler public void onGunPunch(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {
+        if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), false); }
+        else if (stormy(e.getPlayer()) && !aboardJet(e.getPlayer())) { e.setCancelled(true); lightning(e.getPlayer()); }
+    }
+
+    // ------------------------------------------------------------------ Ant-Man
+
+    /** How big he is and wants to be. Only here and in modifiers that are never saved, so nobody can get stuck in a size. */
+    private final Map<UUID, double[]> size = new HashMap<>();
+    private final Map<UUID, Long> lastRight = new HashMap<>();
+    /** Has the size control in hand now and then / put it away with F to use the bare hand. */
+    private final Set<UUID> controls = new HashSet<>(), handsFree = new HashSet<>();
+
+    /** Things a suit lends an empty hand, so that clicks in the air arrive (the game keeps a bare right-click to itself). */
+    private static boolean lent(String id) { return CONTROL.equals(id) || STORM.equals(id); }
+
+    private void control(PlayerInteractEvent e) {
+        Player p = e.getPlayer();
+        boolean right = e.getAction().isRightClick();
+        if (right && MythosPlugin.usesBlock(e) && !keeps(e.getClickedBlock())) return;      // doors and chests still open
+        e.setCancelled(true);
+        if (worn(p) != Suit.ANTMAN || aboardJet(p) || p.getVehicle() != null) return;
+        if (right) {                                                        // held down it repeats; only the press counts
+            long now = System.currentTimeMillis(); Long was = lastRight.put(p.getUniqueId(), now);
+            if (was != null && now - was < 320) return;
+        } else if (!use(p, "size", 400)) return;
+        double[] s = size.computeIfAbsent(p.getUniqueId(), k -> new double[]{1, 1});
+        double to = right ? (s[1] == GIANT ? 1 : GIANT) : (s[1] == TINY ? 1 : TINY);
+        if (to > s[0] && !room(p, to)) { p.sendActionBar(Component.text("There is no room to grow here.", NamedTextColor.GRAY)); return; }
+        s[1] = to;
+        p.getWorld().playSound(p.getLocation(), to > s[0] ? Sound.ENTITY_PUFFER_FISH_BLOW_UP : Sound.ENTITY_PUFFER_FISH_BLOW_OUT, 1f, to == GIANT ? .5f : 1.4f);
+        p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, p.getHeight() / 2, 0), 25, .3, .5, .3, 0, new Particle.DustOptions(Color.fromRGB(214, 40, 48), 1f));
+    }
+
+    /** Blocks that take the item in your hand: pots and shelves. */
+    private static boolean keeps(org.bukkit.block.Block b) { return b != null && (b.getType() == org.bukkit.Material.DECORATED_POT || b.getType().name().endsWith("SHELF")); }
+
+    /** Takes back whatever a suit lent. */
+    private void takeBack(Player p) {
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i <= OFF_HAND; i++) if (lent(plugin.items().idOf(inv.getItem(i)))) inv.setItem(i, null);
+    }
+
+    /** Headroom above him. A giant only needs it over his middle: he may stand among trees. */
+    private static boolean room(Player p, double to) {
+        double half = to == 1 ? .28 : 1, from = to == 1 ? .05 : 1.5;
+        Location l = p.getLocation();
+        return !p.getWorld().hasCollisionsIn(new org.bukkit.util.BoundingBox(l.getX() - half, l.getY() + from, l.getZ() - half, l.getX() + half, l.getY() + 1.8 * to, l.getZ() + half));
+    }
+
+    /** Every two ticks: keeps the size control in his empty hand and nowhere else, and brings him nearer the size he wants. */
+    private void sizes(Player p) {
+        UUID id = p.getUniqueId();
+        Suit suit = worn(p);
+        boolean on = suit == Suit.ANTMAN && !p.isDead();
+        if (!on) handsFree.remove(id);
+        PlayerInventory inv = p.getInventory();
+        String lend = p.isDead() || aboardJet(p) || p.getVehicle() != null || thrown.contains(id) ? null
+            : on && !handsFree.contains(id) ? CONTROL : suit == Suit.TEMPEST && p.isSneaking() ? STORM : null;
+        if (lend != null || controls.contains(id)) {
+            for (int i = 0; i <= OFF_HAND; i++) {
+                String has = plugin.items().idOf(inv.getItem(i));
+                if (lent(has) && (i != inv.getHeldItemSlot() || !has.equals(lend))) inv.setItem(i, null);
+            }
+            if (lend != null && inv.getItemInMainHand().isEmpty()) inv.setItemInMainHand(plugin.items().create(lend));
+            if (lend != null) controls.add(id); else controls.remove(id);
+        }
+        double[] s = size.get(id);
+        if (s == null) return;
+        if (!on && !p.isDead() && s[0] < 1 && !room(p, 1)) return;           // suit off in a mouse hole: small until there is room
+        if (!on || aboardJet(p) || p.getVehicle() != null) { normal(p); return; }
+        if (s[0] == s[1]) { if (s[0] == 1) normal(p); return; }
+        s[0] = FlightMath.resize(s[0], s[1]);
+        apply(p, s[0]);
+    }
+
+    private void apply(Player p, double s) {
+        double big = Math.max(0, (s - 1) / (GIANT - 1)), small = Math.max(0, 1 - s);
+        modify(p, org.bukkit.attribute.Attribute.SCALE, s - 1, true);
+        modify(p, org.bukkit.attribute.Attribute.MOVEMENT_SPEED, 1.2 * big - .3 * small, true);
+        modify(p, org.bukkit.attribute.Attribute.STEP_HEIGHT, 3 * big, false);
+        modify(p, org.bukkit.attribute.Attribute.JUMP_STRENGTH, .5 * big, false);
+        modify(p, org.bukkit.attribute.Attribute.BLOCK_INTERACTION_RANGE, 20 * big, false);          // his eyes are 18 blocks up
+        modify(p, org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE, 20 * big, false);
+        modify(p, org.bukkit.attribute.Attribute.ATTACK_DAMAGE, 10 * big, false);
+    }
+
+    private void modify(Player p, org.bukkit.attribute.Attribute a, double by, boolean share) {
+        var at = p.getAttribute(a);
+        if (at == null) return;
+        at.removeModifier(sizeKey);
+        if (by != 0) at.addTransientModifier(new org.bukkit.attribute.AttributeModifier(sizeKey, by, share ? org.bukkit.attribute.AttributeModifier.Operation.ADD_SCALAR : org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER));
+    }
+
+    private void normal(Player p) { if (size.remove(p.getUniqueId()) != null) apply(p, 1); }
+
+    /** The control can't be moved, thrown away, or put in a frame. */
+    @EventHandler(priority = EventPriority.LOWEST) public void onControlClick(org.bukkit.event.inventory.InventoryClickEvent e) {
+        boolean its = lent(plugin.items().idOf(e.getCurrentItem())) || lent(plugin.items().idOf(e.getCursor()))
+            || e.getHotbarButton() >= 0 && lent(plugin.items().idOf(e.getWhoClicked().getInventory().getItem(e.getHotbarButton())));
+        if (its) e.setCancelled(true);
+    }
+    private void frame(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        if ((e.getRightClicked() instanceof org.bukkit.entity.ItemFrame || e.getRightClicked() instanceof ArmorStand || e.getRightClicked() instanceof org.bukkit.entity.Allay) && lent(held(e.getPlayer()))) e.setCancelled(true);
+    }
+
+    // ------------------------------------------------------------------ the storm: with the hammer, or with an empty hand in the Thor suit
+
+    private boolean stormy(Player p) {
+        ItemStack main = p.getInventory().getItemInMainHand(); String id = plugin.items().idOf(main);
+        return p.isSneaking() && (HAMMER.equals(id) || worn(p) == Suit.TEMPEST && (main.isEmpty() || STORM.equals(id)));
+    }
+
+    /** Sneak + left-click: lightning where you look. Our own damage, so no fires and nothing turned into a witch. */
     private void lightning(Player p) {
-        if (thrown.contains(p.getUniqueId()) || !use(p, "lightning", 2500)) return;
-        var dir = p.getEyeLocation().getDirection();
-        var hit = p.getWorld().rayTrace(p.getEyeLocation(), dir, 48, FluidCollisionMode.NEVER, true, .6, en -> foe(en, p));
+        if (!use(p, "lightning", 600)) return;
+        var hit = p.getWorld().rayTrace(p.getEyeLocation(), p.getEyeLocation().getDirection(), 80, FluidCollisionMode.NEVER, true, .6, en -> foe(en, p));
         if (hit == null) { p.sendActionBar(Component.text("Look at something closer.", NamedTextColor.GRAY)); return; }
         Location at = hit.getHitPosition().toLocation(p.getWorld());
         at.getWorld().strikeLightningEffect(at);
         at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 60, 1.5, .5, 1.5, .4);
-        for (Entity en : at.getWorld().getNearbyEntities(at, 3.5, 3.5, 3.5)) if (foe(en, p)) ((LivingEntity) en).damage(12, p);
+        for (Entity en : at.getWorld().getNearbyEntities(at, 3.5, 3.5, 3.5)) if (foe(en, p)) { ((LivingEntity) en).setNoDamageTicks(0); ((LivingEntity) en).damage(20, p); }
+    }
+
+    private static final double BLAST = 10;
+
+    /** Mobs the blast may kill: not players, anyone's pets or dragons, mobs with a name, what you ride, jets, or the shulkers that ships and lifts are made of. */
+    private boolean blastable(Entity en, Player p) {
+        return foe(en, p) && en instanceof org.bukkit.entity.Mob m && !(en instanceof Tameable t && t.isTamed()) && en.customName() == null && !en.equals(p.getVehicle())
+            && !(plugin.dropships() != null && plugin.dropships().isJet(en)) && !(m instanceof org.bukkit.entity.Shulker && (m.isInsideVehicle() || m.isInvisible()));
+    }
+
+    /** Sneak + right-click: a blast that kills every mob within ten blocks. */
+    private void blast(Player p) {
+        if (!use(p, "blast", 2500)) return;
+        Location c = p.getLocation(); var w = p.getWorld();
+        w.playSound(c, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.2f, 1.2f);
+        w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.2f, .7f);
+        w.strikeLightningEffect(c);
+        new BukkitRunnable() {                                               // a ring of sparks running outwards
+            double r = 1;
+            @Override public void run() {
+                for (int i = 0, n = (int) (r * 7); i < n; i++) {
+                    double a = Math.PI * 2 * i / n;
+                    w.spawnParticle(Particle.ELECTRIC_SPARK, c.getX() + Math.cos(a) * r, c.getY() + .4, c.getZ() + Math.sin(a) * r, 2, .1, .25, .1, .05);
+                }
+                if ((r += 1.5) > BLAST) cancel();
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+        int bolts = 0;
+        for (Entity en : w.getNearbyEntities(c, BLAST, BLAST, BLAST)) {
+            if (!blastable(en, p) || en.getLocation().distanceSquared(c) > BLAST * BLAST) continue;
+            LivingEntity le = (LivingEntity) en;
+            if (bolts++ < 8) w.strikeLightningEffect(le.getLocation());
+            le.setNoDamageTicks(0);
+            le.damage(100_000, p);                                          // through any armour, and it counts as your kill
+        }
     }
 
     // ------------------------------------------------------------------ grapple launcher
@@ -406,8 +682,8 @@ public final class HeroGear implements Listener {
         Vector line = hit.getHitPosition().subtract(eye.toVector());
         double len = line.length();
         Vector dir = line.clone().normalize();
-        var web = new Particle.DustOptions(Color.fromRGB(244, 247, 255), .5f);
-        for (double d = 1; d < len; d += .45) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, web);
+        var web = new Particle.DustOptions(Color.fromRGB(244, 247, 255), .7f);
+        for (double d = 1; d < len; d += .3) p.getWorld().spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)).subtract(0, .3 * (1 - d / len), 0), 1, 0, 0, 0, 0, web);
         p.getWorld().spawnParticle(Particle.ITEM_COBWEB, eye.clone().add(line), 8, .15, .15, .15, .02);
         if (hit.getHitEntity() instanceof LivingEntity le) {              // hooked: held still and yanked towards you
             le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 4));
@@ -488,6 +764,7 @@ public final class HeroGear implements Listener {
             case GECKO -> { give(p, PotionEffectType.JUMP_BOOST, 2); give(p, PotionEffectType.SPEED, 0); }
             case DUSKFOX -> { give(p, PotionEffectType.SPEED, 1); give(p, PotionEffectType.STRENGTH, 0); p.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 300, 0, true, false, false)); }
             case FALCON -> { give(p, PotionEffectType.SPEED, 0); give(p, PotionEffectType.RESISTANCE, 0); }
+            case ANTMAN -> give(p, PotionEffectType.RESISTANCE, 0);
         }
     }
 
@@ -509,12 +786,12 @@ public final class HeroGear implements Listener {
     }
 
     @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline() && !e.getPlayer().isDead()) { powers(e.getPlayer()); pack(e.getPlayer()); } }); }
-    @EventHandler public void onJoin(PlayerJoinEvent e) { giveBack(e.getPlayer()); flight(e.getPlayer(), false); powers(e.getPlayer()); pack(e.getPlayer()); }
+    @EventHandler public void onJoin(PlayerJoinEvent e) { controls.add(e.getPlayer().getUniqueId()); holster(e.getPlayer()); giveBack(e.getPlayer()); flight(e.getPlayer(), false); powers(e.getPlayer()); pack(e.getPlayer()); }
     @EventHandler public void onWorld(PlayerChangedWorldEvent e) { powers(e.getPlayer()); }
-    @EventHandler public void onQuit(PlayerQuitEvent e) { giveBack(e.getPlayer()); hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID gone = e.getPlayer().getUniqueId(); normal(e.getPlayer()); takeBack(e.getPlayer()); controls.remove(gone); handsFree.remove(gone); lastRight.remove(gone); holster(e.getPlayer()); giveBack(e.getPlayer()); hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
 
     public void shutdown() {
-        for (Player p : plugin.getServer().getOnlinePlayers()) { giveBack(p); hide(p); flight(p, false); }
+        for (Player p : plugin.getServer().getOnlinePlayers()) { normal(p); takeBack(p); holster(p); giveBack(p); hide(p); flight(p, false); }
         for (ItemDisplay d : flying) d.remove();
         flying.clear();
     }
@@ -524,6 +801,8 @@ public final class HeroGear implements Listener {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (pulled.containsKey(p.getUniqueId())) pull(p);
             jetpack(p);
+            guns(p);
+            sizes(p);
             if (p.getVehicle() != null) continue;
             if (p.isFlying() && worn(p) == Suit.SKYWRIGHT) {
                 p.getWorld().spawnParticle(Particle.SMALL_FLAME, p.getLocation(), 3, .12, 0, .12, .01);
@@ -604,9 +883,10 @@ public final class HeroGear implements Listener {
         switch (e.getCause()) {
             case FALL -> {
                 Suit s = worn(p);
-                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || s == Suit.FALCON || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
+                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || s == Suit.FALCON || s == Suit.ANTMAN || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
             }
             case FLY_INTO_WALL -> { if (worn(p) == Suit.FALCON) e.setCancelled(true); }
+            case SUFFOCATION -> { if (size.containsKey(p.getUniqueId())) e.setCancelled(true); }              // a giant head in a tree
             case LIGHTNING -> { if (worn(p) == Suit.TEMPEST) e.setCancelled(true); }
             default -> { }
         }
