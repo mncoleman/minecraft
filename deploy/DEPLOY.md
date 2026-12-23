@@ -207,6 +207,16 @@ git); the plugin keeps only the last 100 undo journals. Pre-generate the area
 first (`chunky world <w>`, `chunky center`, `chunky radius`, `chunky start` over
 RCON): builds skip ungenerated chunks.
 
+## Voice chat
+
+Audio goes directly between browsers. mc-auth only passes the connection messages and positions.
+For players whose network blocks direct connections, it uses Cloudflare's relay.
+
+- Relay key: `minecraft-voice` (Cloudflare dashboard, Realtime, TURN). Set `TURN_KEY_ID` and
+  `TURN_KEY_API_TOKEN` in `auth/.env`, then recreate mc-auth. Browsers get only codes that expire in 48 hours.
+- If the relay fails, the log shows `voice relay unavailable` and voice continues without it.
+- To turn the relay off, remove the two values and recreate mc-auth.
+
 ## mc-proxy (Java and Bedrock players)
 
 See `docs/java-bedrock.md`. Velocity 4.4.1 + Geyser + Floodgate + `mc-link` in front of the

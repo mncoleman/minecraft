@@ -20,6 +20,18 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     date: "2026-12-22",
+    title: "Better voice chat",
+    items: [
+      "Voices keep playing when your connection to the panel drops for a moment.",
+      "Voice can now reach players on phone, school and other strict networks. The list shows who is still connecting.",
+      "Press M to mute while you play, or switch to push to talk and hold V. Change the keys under Settings on the voice panel.",
+      "Each player has their own volume slider.",
+      "If you were in voice when you closed the game, you join again when you come back (muted if you were away more than 10 minutes).",
+      "The voice panel's buttons work on the first click, and Nearby no longer goes quiet when the server lags.",
+    ],
+  },
+  {
+    date: "2026-12-22",
     title: "Your worlds are planets now",
     items: [
       "Home is a 3D space with every world as a planet. Drag to look around, scroll or pinch to zoom, or find a world by name. The frame button shows them all again.",

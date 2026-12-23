@@ -8,7 +8,7 @@ const TOKEN = process.env.MC_PRESENCE_TOKEN || "";
 /** An online player. `server` is which edition they're connected to. */
 export interface OnlinePlayer { name: string; world: string; server: ServerId; x?: number; y?: number; z?: number }
 
-const caches: Record<ServerId, { at: number; players: OnlinePlayer[] }> = {
+const caches: Record<ServerId, { at: number; players: OnlinePlayer[]; failed?: boolean }> = {
   "18": { at: 0, players: [] },
   "26": { at: 0, players: [] },
 };
@@ -23,11 +23,11 @@ async function fetchPresence(srv: ServerId): Promise<OnlinePlayer[]> {
       headers: { Authorization: "Bearer " + TOKEN },
       signal: AbortSignal.timeout(2500),
     });
-    const j = r.ok ? ((await r.json()) as { players?: Array<Omit<OnlinePlayer, "server">> }) : { players: [] };
+    const j: { players?: Array<Omit<OnlinePlayer, "server">>; error?: string } = r.ok ? ((await r.json()) as any) : { error: "http " + r.status };
     const players = Array.isArray(j.players) ? j.players.map((p) => ({ ...p, server: srv })) : [];
-    caches[srv] = { at: Date.now(), players };
+    caches[srv] = { at: Date.now(), players, failed: !!j.error };
   } catch {
-    caches[srv] = { at: Date.now(), players: [] };
+    caches[srv] = { at: Date.now(), players: [], failed: true };
   }
   return caches[srv].players;
 }
@@ -49,10 +49,12 @@ export async function getPresenceFor(srv: ServerId, opts: PresenceOpts = {}): Pr
   return run;
 }
 
-/** Positions for proximity voice: at most ~250ms old (shares one in-flight fetch). */
-export async function presenceFresh(srv: ServerId): Promise<OnlinePlayer[]> {
-  if (Date.now() - caches[srv].at < 250 || !TOKEN) return caches[srv].players;
-  return inflight[srv] ??= fetchPresence(srv).finally(() => { delete inflight[srv]; });
+/** Positions for proximity voice: at most ~250ms old (shares one in-flight fetch).
+ *  null = the game server didn't answer (lag, restart), which is not "nobody is online". */
+export async function presenceFresh(srv: ServerId): Promise<OnlinePlayer[] | null> {
+  if (TOKEN && Date.now() - caches[srv].at >= 250)
+    await (inflight[srv] ??= fetchPresence(srv).finally(() => { delete inflight[srv]; }));
+  return caches[srv].failed ? null : caches[srv].players;
 }
 
 /** Online players across every enabled server (each tagged with its server). */
