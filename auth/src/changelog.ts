@@ -28,6 +28,7 @@ export const CHANGELOG: Release[] = [
       "Starfighters and Quinjets now take damage. Shoot one enough, crash it or let a creeper near it, and it explodes.",
       "The Web Shooter reaches 100 blocks, pulls much harder, and flings you past where the web landed.",
       "Press C to cloak the Quinjet.",
+      "New world: Space, with a full-size Star Destroyer and the Death Star to walk through and fly around. Bring a starfighter, and mind the edges: there is no ground below.",
     ],
   },
   {
