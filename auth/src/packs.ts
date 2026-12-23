@@ -261,7 +261,7 @@ const PAGE_CSS = `<style>
 .pk-pic img{width:120px;height:120px;object-fit:contain}
 .pk-pic img.px{width:80px;height:80px}
 .pk img.px{image-rendering:pixelated}
-.pk-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.55rem;margin:.2rem 0 1rem}
+.pk-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(70px,1fr);gap:.55rem;margin:0 -4px .8rem;padding:4px;overflow-x:auto;scrollbar-width:thin}
 .pk-tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.6rem .3rem .55rem;border:2px solid var(--line);border-radius:14px;background:var(--panel2);color:#aeb6c2;text-decoration:none;font-weight:600;font-size:.88rem;text-align:center;transition:border-color .15s,background .15s}
 .pk-tab img{width:56px;height:56px;object-fit:contain;opacity:.6;transition:opacity .15s}
 .pk-tab img.px{width:44px;height:44px;margin:6px}
@@ -277,7 +277,7 @@ const PAGE_CSS = `<style>
 .pk-art img.px{width:84px;height:84px;flex-basis:84px;margin:0 .35rem}
 .pk-hero[data-v=marvel] .pk-art img{margin-left:-46px}
 .pk-here{font-weight:700;color:#fff;margin-right:.3rem;padding:.2rem .6rem;border-radius:999px;background:rgba(var(--g),.5);font-size:.8rem}
-@media (max-width:760px){.pk-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem}.pk-tab{font-size:.76rem;padding:.4rem .15rem}.pk-tab img{width:42px;height:42px}.pk-tab img.px{width:34px;height:34px;margin:4px}
+@media (max-width:760px){.pk-tabs{grid-auto-columns:minmax(76px,1fr);gap:.4rem}.pk-tab{font-size:.76rem;padding:.4rem .15rem}.pk-tab img{width:42px;height:42px}.pk-tab img.px{width:34px;height:34px;margin:4px}
 .pk-hero{flex-direction:column;align-items:flex-start;gap:.3rem;padding:.9rem 1rem}.pk-hero h2{font-size:1.7rem}.pk-art{align-self:center;max-width:100%}.pk-art img{width:96px;height:96px;flex-basis:96px}.pk-art img.px{width:52px;height:52px;flex-basis:52px}.pk-hero[data-v=marvel] .pk-art img{margin-left:-30px}}
 .pk-top code{font-size:.72rem;color:var(--dim)}
 .pk-meta{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}
