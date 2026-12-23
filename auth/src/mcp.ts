@@ -1,7 +1,7 @@
 // Claude ⇄ Minecraft: a remote MCP endpoint (Streamable HTTP, stateless JSON
 // responses) at POST /mcp. Open to every signed-in player, authenticated with a
 // personal bearer token minted at /claude (stored as SHA-256; shown once) or a
-// claude.ai OAuth connector. run_command is gated per caller (owner: full allowlist; players: a self-only subset). The
+// claude.ai OAuth connector. run_command is the same allowlist for every player (owner's call, 2026-12-23). The
 // heavy lifting — scans, batched placement, undo journals, the avatar — lives in
 // the ClaudeBuild plugin inside the game container; this layer decides WHO may do
 // WHAT, WHERE (build rights = owner, shared member, or the open lobby).
@@ -223,18 +223,6 @@ const ALLOWED_CMDS_MODERN: RegExp[] = [
   /^(list|seed)$/i,
   /^mv (list|who|info [A-Za-z0-9_-]{1,32})$/i,
 ];
-// What a player who isn't the server owner may run (on top of the allowlist below).
-const PLAYER_CMD = /^(summon|time|weather|give|clear|effect|enchant|xp|experience|spawnpoint|gamemode|tp|teleport|execute|replaceitem|list|seed|mv)\b/i;
-/** The player a self-only command acts on (null for summon, time, weather, list...). */
-function playerCmdTarget(cmd: string): string | null {
-  const m = cmd.match(/^(?:give|clear|enchant|spawnpoint|tp|teleport) (\S+)/i)
-    || cmd.match(/^effect (?:give|clear) (\S+)/i) || cmd.match(/^effect (\S+)/i)
-    || cmd.match(/^(?:xp|experience) (?:add|set) (\S+)/i) || cmd.match(/^xp \S+ (\S+)/i)
-    || cmd.match(/^gamemode \S+ (\S+)/i) || cmd.match(/^execute as (\S+)/i) || cmd.match(/^execute (\S+) ~/i)
-    || cmd.match(/^replaceitem entity (\S+)/i) || cmd.match(/^replaceitem (block)/i);
-  return m ? m[1] : null;
-}
-
 function commandAllowed(cmd: string, srv: ServerId = "18"): boolean {
   return (SERVERS[srv].modern ? ALLOWED_CMDS_MODERN : ALLOWED_CMDS).some((r) => r.test(cmd));
 }
@@ -562,7 +550,7 @@ const TOOLS = [
   },
   {
     name: "run_command",
-    description: "Run a console command and get its output. Every player may: summon (mobs, animals, armor stands, boats...), time, weather, locate, list, seed, mv list/who/info, and give/clear/effect/enchant/xp/gamemode/spawnpoint/tp aimed at themselves. Server owner only: gamerule, kill, say/tell, and commands aimed at other players. Allowed commands per server: 1.8 server (1.12 syntax): time, weather, gamerule (common gameplay rules), gamemode, tp/teleport, execute <player> ~ ~ ~ locate <Structure>, give, replaceitem (block, or yourself), clear/spawnpoint (yourself), effect, enchant, xp, summon (mobs, armor stands, minecarts, boats, fireworks — no NBT), kill @e[type=<mob>,r=<1-64>,x=..,y=..,z=..] (mobs only), list, seed, mv list/who/info, say/tell. 26 server (modern syntax): time, weather, gamerule, gamemode, tp, give, clear, effect give/clear, enchant, xp/experience add|set, summon <mob> (no bosses/TNT), kill @e[type=<mob>,x=..,y=..,z=..,distance=..N] (N ≤ 64), execute as <player> at @s run minecraft:locate structure|biome <id> (e.g. #minecraft:village), list, seed, mv list/who/info, say, tell/msg. Difficulty: use command_center. No leading slash. Block edits go through `build` (undo + build rights); container contents through `container`. Server-admin commands (stop, op, ban, permissions, world deletion…) are refused.",
+    description: "Run a console command and get its output. Same commands for every player. give/effect/enchant/xp/gamemode/tp may target any player: only aim them at someone else when the signed-in player asks for it. clear and spawnpoint only work on the signed-in player. On 26, gamerule, kill, time and weather act in the world the player is standing in (gamerule and kill need them online there). Allowed commands per server: 1.8 server (1.12 syntax): time, weather, gamerule (common gameplay rules), gamemode, tp/teleport, execute <player> ~ ~ ~ locate <Structure>, give, replaceitem (block, or yourself), clear/spawnpoint (yourself), effect, enchant, xp, summon (mobs, armor stands, minecarts, boats, fireworks — no NBT), kill @e[type=<mob>,r=<1-64>,x=..,y=..,z=..] (mobs only), list, seed, mv list/who/info, say/tell. 26 server (modern syntax): time, weather, gamerule, gamemode, tp, give, clear, effect give/clear, enchant, xp/experience add|set, summon <mob> (no bosses/TNT), kill @e[type=<mob>,x=..,y=..,z=..,distance=..N] (N ≤ 64), execute as <player> at @s run minecraft:locate structure|biome <id> (e.g. #minecraft:village), list, seed, mv list/who/info, say, tell/msg. Difficulty: use command_center. No leading slash. Block edits go through `build` (undo + build rights); container contents through `container`. Server-admin commands (stop, op, ban, permissions, world deletion…) are refused.",
     inputSchema: { type: "object", properties: { command: { type: "string" }, server: serverProp }, required: ["command"] },
   },
   MAP_TOOL,
@@ -710,7 +698,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const buildIn: Record<string, string[]> = {};
         for (const s of enabledServers()) buildIn[serverLabel(s)] = buildableWorlds(u, s);
         const stW = (st as any)?.world;
-        return ok({ player: target, server: serverLabel(srv), online_on: where ? serverLabel(where.server) : null, ...st, ...(typeof stW === "string" ? { world: worldLabel(stW, srv), world_id: stW } : {}), you_can_build_in: buildIn, can_run_commands: caller.owner ? "all" : "player set (summon, time, weather, locate, and commands on yourself)" });
+        return ok({ player: target, server: serverLabel(srv), online_on: where ? serverLabel(where.server) : null, ...st, ...(typeof stW === "string" ? { world: worldLabel(stW, srv), world_id: stW } : {}), you_can_build_in: buildIn, can_run_commands: "all" });
       }
       case "list_places": {
         const mv = worldArg(a);
@@ -1085,7 +1073,6 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (type === "shadewing" || type === "emberwing") {                     // Mythos dragon: tamed, saddled, rideable by its owner
           const player = String(a?.player || u.username).trim();
           if (!new RegExp(`^${NAME}$`).test(player)) return fail("Invalid player name.");
-          if (player.toLowerCase() !== u.username.toLowerCase() && !caller.owner) return fail("Only the server owner can give pets to other players.");
           if (!isEnabled("26")) return fail("The 26 server isn't set up.");
           const here = (await getPresence()).find((x) => x.server === "26" && x.name.toLowerCase() === player.toLowerCase());
           if (!here) return fail(`${player} needs to be online on the 26 server.`);
@@ -1095,7 +1082,6 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (!PET_TYPES.has(type)) return fail(`type: ${[...PET_TYPES].join(" | ")}`);
         const player = String(a?.player || u.username).trim();
         if (!new RegExp(`^${NAME}$`).test(player)) return fail("Invalid player name.");
-        if (player.toLowerCase() !== u.username.toLowerCase() && !caller.owner) return fail("Only the server owner can give pets to other players.");
         if (!isEnabled("26")) return fail("The 26 server isn't set up.");
         const here = (await getPresence()).find((x) => x.server === "26" && x.name.toLowerCase() === player.toLowerCase());
         if (!here) return fail(`${player} needs to be online on the 26 server.`);
@@ -1115,12 +1101,6 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
       case "run_command": {
         const cmd = String(a?.command ?? "").replace(/^\s*\/+/, "").trim().replace(/\s+/g, " ");
         if (!cmd || cmd.length > 200 || !/^[\x20-\x7E]+$/.test(cmd)) return fail("Give one plain-ASCII command.");
-        if (!caller.owner) {
-          // Players: spawn mobs and animals, time/weather, locate, and commands on themselves only.
-          if (!PLAYER_CMD.test(cmd)) return fail("Players can use summon, time, weather, locate, list, seed, mv list/who/info, and give/clear/effect/enchant/xp/gamemode/spawnpoint/tp on themselves. The rest (gamerule, kill, say, tell, acting on other players) is for the server owner.");
-          const who = playerCmdTarget(cmd);
-          if (who && who.toLowerCase() !== u.username.toLowerCase()) return fail(`That command can only target you (${u.username}).`);
-        }
         if (/^give \S+ (minecraft:)?(command_block|chain_command_block|repeating_command_block|command_block_minecart|structure_block|structure_void|barrier|bedrock|mob_spawner|spawn_egg|monster_egg|end_portal_frame|tnt|tnt_minecart|knowledge_book|debug_stick)\b/i.test(cmd)
           || /^replaceitem .* (minecraft:)?(command_block|chain_command_block|repeating_command_block|structure_block|barrier|bedrock|mob_spawner|spawn_egg|tnt)\b/i.test(cmd)) return fail("That item isn't allowed.");
         // Commands that act on a player's own stuff may only target the signed-in player.
@@ -1134,6 +1114,12 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         if (tpm) {
           const p = (await getPresence()).find((x) => x.server === srv && x.name.toLowerCase() === tpm[1].toLowerCase());
           if (p) run = `execute in ${dimensionKey(p.world)} run ${cmd}`;
+        }
+        // Game rules, weather and entity selectors are per world on 26, and the console sits in the lobby: run these where the caller stands.
+        if (SERVERS[srv].modern && /^(gamerule|kill|time|weather) /i.test(cmd)) {
+          const me = (await getPresence()).find((x) => x.server === srv && x.name.toLowerCase() === u.username.toLowerCase());
+          if (me) run = `execute as ${me.name} at @s run ${cmd}`;
+          else if (/^(gamerule|kill) /i.test(cmd)) return fail("Be online on that server first: this acts in the world you're standing in.");
         }
         // A console `summon` on 26 lands in the lobby: run it in the caller's world (at them when no position is given).
         if (SERVERS[srv].modern && /^summon /i.test(cmd)) {
@@ -1277,7 +1263,6 @@ export function mountMcp(app: Hono): void {
       Array<{ token_hash: string; expires_at: number; name: string; issued_at: number | null; last_used_at: number | null }>;
     const when = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "never");
     const url = `${config.publicBaseUrl || "https://minecraft.mncoleman.com"}/mcp`;
-    const owner = (() => { const r = db.query("SELECT email FROM users WHERE id = ?").get(s.sub) as { email: string | null } | null; return !!r?.email && r.email.toLowerCase() === OWNER_EMAIL; })();
     const jobs = (db.query("SELECT COUNT(*) AS n FROM mcp_jobs WHERE user_id = ?").get(s.sub) as { n: number }).n;
     const body = `
       ${pageHead({
@@ -1289,7 +1274,7 @@ export function mountMcp(app: Hono): void {
         { k: "Connected apps", v: conns.length, f: conns.length ? esc(conns[0].name) : "", tone: conns.length ? "18" : undefined, icon: "link" },
         { k: "Tokens", v: rows.length, f: "personal access tokens", icon: "key" },
         { k: "Builds by AI", v: jobs, f: "all time", tone: "26", icon: "pickaxe" },
-        { k: "Console commands", v: owner ? "On" : "Owner only", sm: true, f: owner ? "server owner" : "", tone: "acc", icon: "terminal" },
+        { k: "Console commands", v: "On", sm: true, f: "same for every player", tone: "acc", icon: "terminal" },
       ])}
       <div class="cols">
       <div>

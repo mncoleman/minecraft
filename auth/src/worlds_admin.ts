@@ -331,7 +331,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
     `<span class="row" style="margin:0;gap:.4rem">
       ${w.seed ? `<code class="hint" data-copy style="font-size:.74rem" title="World seed (${w.server === "18" ? "Java 1.12.2" : "Java 26"}) — click to copy">${esc(w.seed)}</code>` : ""}
       <a class="pill" href="/worlds/${w.id}/notes">${icon("note")} Notes</a>
-      ${isLobby(w.mv_world_name) && !me.admin ? "" : `<a class="pill" href="/worlds/${w.id}/console">${icon("terminal")} Command</a>`}
+      <a class="pill" href="/worlds/${w.id}/console">${icon("terminal")} Command</a>
       ${w.seed ? `<a class="pill" href="${mapUrl(w.seed, w.server)}" target="_blank" rel="noopener" title="Open the Chunkbase seed map${w.server === "18" ? " — set the version to Java 1.12" : ""}">${icon("map")} Map</a>` : ""}
       ${hopButton(w)}
     </span>`;
@@ -1352,7 +1352,6 @@ export function mountWorlds(app: Hono): void {
     const w = getWorld(c.req.param("id"));
     if (!w) return redirect(c, "?err=" + encodeURIComponent("World not found."));
     if (!canAccess(w, m)) return redirect(c, "?err=" + encodeURIComponent("You don't have access to that world."));
-    if (isLobby(w.mv_world_name) && !m.admin) return redirect(c, "?err=" + encodeURIComponent("The lobby's Command Center is admin-only."));
     const curDiff = ((await readMvWorld(w.mv_world_name, w.server)).difficulty || "").toLowerCase(); // live
     return c.html(consolePage(w, m, await getPresence(), curDiff, c.req.query("msg"), c.req.query("err")));
   });
@@ -1366,7 +1365,6 @@ export function mountWorlds(app: Hono): void {
     if (!here) return c.html(commandIdlePage(m, "You're not in the game right now", "Hit <b>Play</b> and join, then come back. This page picks up the world you're in automatically.", msg, err));
     const w = getWorldByMv(here.world, here.server);
     if (!w || w.status !== "active") return c.html(commandIdlePage(m, `You're in <code>${esc(here.world)}</code> on ${serverLabel(here.server)}`, "That place isn't one of the panel's worlds (for example the Nether or the End), so there are no controls for it. Head back to a world, or use the <a href=\"/worlds\">Worlds</a> page.", msg, err));
-    if (isLobby(w.mv_world_name) && !m.admin) return c.html(commandIdlePage(m, `You're in the Lobby on ${serverLabel(here.server)}`, "The Lobby's Command Center is admin-only. Hop into your own world (or anyone's) on the <a href=\"/worlds\">Worlds</a> page and this page will follow you there.", msg, err));
     const curDiff = ((await readMvWorld(w.mv_world_name, w.server)).difficulty || "").toLowerCase();
     c.header("Cache-Control", "no-store");
     return c.html(consolePage(w, m, all, curDiff, msg, err, true));
@@ -1377,7 +1375,6 @@ export function mountWorlds(app: Hono): void {
     const w = getWorld(c.req.param("id"));
     if (!w) return redirect(c, "?err=" + encodeURIComponent("World not found."));
     if (!canAccess(w, m)) return redirect(c, "?err=" + encodeURIComponent("You don't have access to that world."));
-    if (isLobby(w.mv_world_name) && !m.admin) return redirect(c, "?err=" + encodeURIComponent("The lobby's Command Center is admin-only."));
     const form = await c.req.parseBody();
     const back = (q: string) => c.redirect(`${ccBack(w, form)}?${q}`);
     const cmd = String(form.cmd ?? "");
