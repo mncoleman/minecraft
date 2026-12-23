@@ -8,7 +8,16 @@ public final class FlightMath {
     /** Looking this close to level flies level. */
     public static final float LEVEL_DEGREES = 10;
 
+    /** Blocks ahead of the jet's middle where the nose starts: between the pilot's seat (3.75) and the first bay seats (1.5). */
+    public static final double NOSE = 2.6;
+
     private FlightMath() {}
+
+    /** Whether someone this far from the jet's middle (world x and z) stands by its nose rather than its bay. */
+    public static boolean atNose(double dx, double dz, float yaw) {
+        double y = Math.toRadians(yaw);
+        return -Math.sin(y) * dx + Math.cos(y) * dz >= NOSE;
+    }
 
     /** Moves the speed v towards what the keys ask for (each -1, 0 or 1) and returns it. */
     public static Vector3f steer(Vector3f v, Vector3f keys, float pitch, boolean sprint, boolean air) {

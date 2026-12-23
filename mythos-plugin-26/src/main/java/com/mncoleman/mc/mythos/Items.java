@@ -358,7 +358,7 @@ public final class Items {
     private void registerHeroes() {
         def("kestrel", Domain.HEROES, "Unpacks into a jet: you fly, eight friends ride in the bay.", () ->
             edit(base(Material.PAPER, "kestrel", named("Stealth Jet", 0x8FD8F0), ItemRarity.EPIC,
-                List.of("Right-click open ground to unpack it.", "Right-click it to fly; friends sit in the bay.", "Guns, homing missiles, and a ramp."), null),
+                List.of("Right-click open ground to unpack it.", "Right-click the nose to fly, the back to ride.", "Guns, homing missiles, and a ramp."), null),
                 m -> { m.setItemModel(art("kestrel")); m.setMaxStackSize(1); }));
         def("stormmaul", Domain.HEROES, "Throw it and it comes back; call lightning; F launches you.", () ->
             edit(base(Material.MACE, "stormmaul", named("Thunder Hammer", 0xC8D2E0), ItemRarity.EPIC,

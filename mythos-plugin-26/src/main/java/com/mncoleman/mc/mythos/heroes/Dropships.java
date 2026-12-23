@@ -60,7 +60,7 @@ import java.util.UUID;
  * The Stealth Jet: a jet with a pilot's seat, eight seats in a bay, a ramp, guns and homing missiles.
  * The model (models/jet.py) and the seats are BetterModel's; the thing it is attached to is an
  * invisible, invulnerable sniffer without a mind of its own (peaceful, and wide enough to keep the
- * cabin out of walls). The owner flies; anyone may ride in the bay. Weapons never break blocks and
+ * cabin out of walls). Anyone may fly it or ride in the bay; only the owner packs it up. Weapons never break blocks and
  * never hurt the people aboard.
  */
 public final class Dropships implements Listener {
@@ -175,7 +175,7 @@ public final class Dropships implements Listener {
     }
 
     public void help(Player p) {
-        p.sendMessage(Component.text(name(), NamedTextColor.AQUA).append(Component.text(": right-click it to fly. Friends right-click it to sit in the bay (" + SEATS + " seats).", NamedTextColor.GRAY)));
+        p.sendMessage(Component.text(name(), NamedTextColor.AQUA).append(Component.text(": right-click it to fly. Friends right-click the nose to fly it, or further back to sit in the bay (" + SEATS + " seats).", NamedTextColor.GRAY)));
         p.sendMessage(Component.text("W flies where you look, S slows and backs up, jump climbs, sneak descends, sprint is full speed. Left-click fires the guns, F fires a homing missile.", NamedTextColor.GRAY));
         p.sendMessage(Component.text("Sneak on the ground to get out; double-tap sneak to bail out in the air. The ramp opens when you land: /jet ramp, or sneak + right-click from outside, works it by hand. "
             + "Sneak + punch (or /jet pack) packs it up. Sneak + F (or /jet cloak) hides it, /jet hover parks it in the air. Open the ramp in flight and double-tap sneak to jump out of the back; a chute opens near the ground.", NamedTextColor.GRAY));
@@ -246,7 +246,10 @@ public final class Dropships implements Listener {
         if ((last != null && Math.abs(now - last) < 2) || p.getVehicle() != null) return;
         if (p.isSneaking()) { setRamp(jet, !rampOpen(jet)); return; }
         Map<String, Player> in = riders(jet);
-        if (owns(p, jet) && !in.containsKey(PILOT)) { board(p, jet, PILOT); return; }
+        // the owner flies from any side; anyone else takes the stick at the nose and a bay seat further back
+        Location at0 = jet.getLocation(), from = p.getLocation();
+        boolean nose = FlightMath.atNose(from.getX() - at0.getX(), from.getZ() - at0.getZ(), jet.getYaw()), taken = in.containsKey(PILOT);
+        if (!taken && (nose || owns(p, jet))) { board(p, jet, PILOT); return; }
         String best = null; double bestD = Double.MAX_VALUE;
         for (int i = 1; i <= SEATS; i++) {                          // the free seat nearest to them
             if (in.containsKey(BAY + i)) continue;
@@ -256,21 +259,23 @@ public final class Dropships implements Listener {
             double d = p.getLocation().toVector().distanceSquared(new Vector(at.x, at.y, at.z));
             if (d < bestD) { bestD = d; best = BAY + i; }
         }
-        if (best == null) bar(p, "The bay is full.", NamedTextColor.RED); else board(p, jet, best);
+        if (best == null) bar(p, "The bay is full.", NamedTextColor.RED); else if (board(p, jet, best))
+            bar(p, taken ? "Strapped in. Sneak to get out." : "Strapped in. To fly, get out (sneak) and right-click the nose.", NamedTextColor.AQUA);
     }
 
-    private void board(Player p, Sniffer jet, String bone) {
+    private boolean board(Player p, Sniffer jet, String bone) {
         HitBox hb = seat(jet, bone);
-        if (hb == null) { bar(p, "The " + name() + " isn't ready yet, try again.", NamedTextColor.RED); return; }
+        if (hb == null) { bar(p, "The " + name() + " isn't ready yet, try again.", NamedTextColor.RED); return false; }
         if (bone.equals(PILOT)) {
             hb.mountController(new Stick());
             gunReady.put(p.getUniqueId(), System.currentTimeMillis() + 600);
         }
         p.setSneaking(false);
         hb.mount(BukkitAdapter.adapt(p));
-        if (p.getVehicle() == null) return;
+        if (p.getVehicle() == null) return false;
         jet.getWorld().playSound(jet.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, 1f);
-        bar(p, bone.equals(PILOT) ? "Hold jump to take off. Left-click: guns. F: missile." : "Strapped in. Sneak to get out.", NamedTextColor.AQUA);
+        if (bone.equals(PILOT)) bar(p, "Hold jump to take off. Left-click: guns. F: missile.", NamedTextColor.AQUA);
+        return true;
     }
 
     /** Off the seat; on the ground they step out behind the ramp. */
@@ -387,7 +392,7 @@ public final class Dropships implements Listener {
     public void tick() {
         Set<Unseen> hide = new HashSet<>();
         try { fly(hide); }
-        catch (RuntimeException ex) { plugin.getLogger().warning("Jets: " + ex); hide.clear(); }        // better seen than stuck unseen
+        catch (RuntimeException ex) { plugin.getLogger().log(java.util.logging.Level.WARNING, "Jets", ex); hide.clear(); }        // better seen than stuck unseen
         for (Unseen u : List.copyOf(unseen)) if (!hide.contains(u)) { unseen.remove(u); sight(u, true); }
         for (Unseen u : hide) if (unseen.add(u)) sight(u, false);
     }

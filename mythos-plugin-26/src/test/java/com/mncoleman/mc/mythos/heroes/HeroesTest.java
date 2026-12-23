@@ -37,6 +37,16 @@ class HeroesTest {
         assertEquals(new Vector3f(), v);
     }
 
+    @Test void theNoseIsAheadWhicheverWayTheJetFaces() {
+        assertTrue(FlightMath.atNose(2, 5, 0));             // yaw 0 faces south (+z)
+        assertTrue(FlightMath.atNose(-5, 2, 90));           // west
+        assertTrue(FlightMath.atNose(0, -5, 180));
+        assertTrue(FlightMath.atNose(5, 0, -90));
+        assertFalse(FlightMath.atNose(3, 1.5, 0));          // beside the front bay seats
+        assertFalse(FlightMath.atNose(0, -7, 0));           // behind the ramp
+        assertFalse(FlightMath.atNose(5, 0, 90));
+    }
+
     @Test void aSuitCountsOnlyWhole() {
         assertEquals(Suit.TEMPEST, Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "tempest_boots"));
         assertNull(Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "gecko_boots"));

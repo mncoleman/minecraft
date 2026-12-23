@@ -123,7 +123,7 @@ const MYTHOS: Item[] = [
   { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable", "Fire"],
     stat: "Hatch your own red fire dragon. Rides like the Shadewing; left-click breathes fire. Sneak on the ground to get off." },
   ...([
-    ["kestrel", "Stealth Jet", "Your own stealth jet: right-click open ground to unpack it, right-click it to fly. Eight friends can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
+    ["kestrel", "Stealth Jet", "Your own stealth jet: right-click open ground to unpack it, right-click it to fly. Friends can fly it from the nose, and eight can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
     ["stormmaul", "Thunder Hammer", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only you can lift it, F with empty hands calls it back from anywhere.", []],
     ["comet_shield", "Throwing Shield", "Right-click blocks. Left-click the air to throw it (also from your off hand): it bounces off walls and between foes and returns.", []],
     ["grapple", "Grapple Launcher", "Right-click a wall to swing to it, or a mob to reel it in.", []],
