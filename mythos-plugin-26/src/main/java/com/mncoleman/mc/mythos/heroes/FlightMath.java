@@ -36,6 +36,14 @@ public final class FlightMath {
         return v;
     }
 
+    /** How far along a line of sight a thing of this radius lies, or -1 when it isn't on it. */
+    public static double pointedAt(org.bukkit.util.Vector eye, org.bukkit.util.Vector dir, org.bukkit.util.Vector at, double radius) {
+        var to = at.clone().subtract(eye);
+        if (to.lengthSquared() <= radius * radius) return 0;
+        double along = to.dot(dir);
+        return along > 0 && to.subtract(dir.clone().multiply(along)).lengthSquared() <= radius * radius ? along : -1;
+    }
+
     /** Ant-Man's size one step nearer the size he wants: the same share every step, so shrinking looks as quick as growing. */
     public static double resize(double now, double want) { return want > now ? Math.min(want, now * 1.35) : Math.max(want, now / 1.35); }
 

@@ -64,7 +64,7 @@ import java.util.UUID;
  * never hurt the people aboard.
  */
 public final class Dropships implements Listener {
-    public static final String MODEL = "kestrel", ITEM = "kestrel", PILOT = "p_seat", BAY = "sp_bay";
+    public static final String MODEL = "kestrel", ITEM = "kestrel", REMOVER = "jet_remover", PILOT = "p_seat", BAY = "sp_bay";
     public static final int SEATS = 8;
 
     private final MythosPlugin plugin;
@@ -194,6 +194,46 @@ public final class Dropships implements Listener {
         return true;
     }
 
+    // ------------------------------------------------------------------ the remover: anyone's jet, near or far, for good
+
+    private static final double REMOVER_REACH = 100;
+    private final Map<UUID, Long> removed = new HashMap<>();
+
+    private boolean remover(Player p) { return plugin.items().is(p.getInventory().getItemInMainHand(), REMOVER); }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onRemover(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND || e.getAction() == Action.PHYSICAL || !plugin.items().is(e.getItem(), REMOVER)) return;
+        e.setCancelled(true);
+        remove(e.getPlayer(), null);
+    }
+
+    /** Takes a jet away for good: the one clicked, or the nearest one they point at. Walls don't matter, since stuck jets are what it is for. */
+    private void remove(Player p, Sniffer jet) {
+        if (p.getVehicle() != null) return;
+        long now = System.currentTimeMillis();                    // one click can arrive as several events
+        Long last = removed.put(p.getUniqueId(), now);
+        if (last != null && now - last < 400) return;
+        if (jet == null) {
+            Vector eye = p.getEyeLocation().toVector(), dir = p.getEyeLocation().getDirection();
+            double best = REMOVER_REACH;
+            for (UUID id : loaded) {
+                if (!(plugin.getServer().getEntity(id) instanceof Sniffer s) || !s.isValid() || !s.getWorld().equals(p.getWorld())) continue;
+                double along = FlightMath.pointedAt(eye, dir, s.getLocation().toVector().add(new Vector(0, 2, 0)), 5);
+                if (along >= 0 && along < best) { best = along; jet = s; }
+            }
+        }
+        if (jet == null) { bar(p, "Point at a " + name() + " and click.", NamedTextColor.GRAY); return; }
+        if (!riders(jet).isEmpty()) { bar(p, "Someone is aboard.", NamedTextColor.RED); return; }
+        Location at = jet.getLocation().add(0, 2, 0);
+        close(jet);
+        jet.remove();
+        at.getWorld().spawnParticle(Particle.EXPLOSION, at, 12, 3, 1, 3, 0);
+        at.getWorld().spawnParticle(Particle.LARGE_SMOKE, at, 80, 3, 1, 3, .05);
+        at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 1f);
+        bar(p, name() + " destroyed.", NamedTextColor.AQUA);
+    }
+
     private void close(Sniffer jet) {
         loaded.remove(jet.getUniqueId()); flights.remove(jet.getUniqueId());
         var reg = BetterModel.registryOrNull(jet.getUniqueId());
@@ -244,6 +284,7 @@ public final class Dropships implements Listener {
         long now = p.getWorld().getFullTime();
         Long last = clickTick.put(p.getUniqueId(), now);          // both hands and nested hitboxes report the same click
         if ((last != null && Math.abs(now - last) < 2) || p.getVehicle() != null) return;
+        if (remover(p)) { remove(p, jet); return; }
         if (p.isSneaking()) { setRamp(jet, !rampOpen(jet)); return; }
         Map<String, Player> in = riders(jet);
         // the owner flies from any side; anyone else takes the stick at the nose and a bay seat further back
@@ -478,7 +519,7 @@ public final class Dropships implements Listener {
         if (jet == null) return;
         e.setCancelled(true);
         Player p = e.getPlayer();
-        if (p.getVehicle() == null && p.isSneaking()) pack(p, jet);
+        if (remover(p)) remove(p, jet); else if (p.getVehicle() == null && p.isSneaking()) pack(p, jet);
     }
 
     @EventHandler

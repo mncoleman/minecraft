@@ -314,6 +314,11 @@ d.polygon([(14, 4), (17, 4), (19, 9), (18, 12), (13, 12), (12, 9)], fill=(232, 1
 for x in (10, 18): d.rectangle([x, 16, x + 3, 27], fill=(108, 117, 129, 255), outline=(47, 51, 58, 255)); d.rectangle([x + 1, 28, x + 2, 29], fill=(255, 150, 50, 255))
 d.line([(9, 20), (6, 28)], fill=(47, 51, 58, 255), width=2); d.line([(22, 20), (25, 28)], fill=(47, 51, 58, 255), width=2)
 flat("kestrel", im)
+ring = Image.new("RGBA", (32, 32)); d = ImageDraw.Draw(ring)              # the remover: the jet, crossed out
+d.ellipse([0, 0, 31, 31], outline=(40, 10, 12, 255), width=5); d.line([(5, 26), (26, 5)], fill=(40, 10, 12, 255), width=5)
+d.ellipse([1, 1, 30, 30], outline=(226, 54, 48, 255), width=3); d.line([(5, 26), (26, 5)], fill=(226, 54, 48, 255), width=3)
+small = im.resize((22, 22), Image.NEAREST); im = Image.new("RGBA", (32, 32)); im.paste(small, (5, 5), small); im.alpha_composite(ring)
+flat("jet_remover", im)
 
 
 # --- 3D items ----------------------------------------------------------------------------------

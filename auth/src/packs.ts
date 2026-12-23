@@ -131,6 +131,7 @@ const MYTHOS: Item[] = [
     stat: "Your own red fire dragon.\n- `Right-click` the ground: hatch it\n- `Right-click` the dragon: ride\n- Look around: steer\n- `Jump`: climb\n- `Left-click`: breathe fire\n- `Sneak` on the ground: get off" },
   ...([
     ["kestrel", "Quinjet", "Your own jet, with room for eight friends in the bay.\n- `Right-click` open ground: unpack it\n- `Right-click` the nose: fly it (friends can too)\n- `Right-click` the back: ride in the bay\n- Hold `jump`: take off and climb\n- `W`: fly where you look\n- `Sprint`: full speed\n- `S`: slow down, then back up\n- `Sneak`: descend; on the ground, get out\n- Double-tap `sneak`: bail out in the air\n- `Left-click`: guns\n- `F`: homing missile\n- `Sneak` + `F`: cloak\n- `/jet hover`: hold still in the air\n- `/jet pack`: pack it up", ["Rideable", "Flies"]],
+    ["jet_remover", "Quinjet Remover", "Destroys a parked Quinjet for good, anyone's.\n- Point at it and `click`, from up to 100 blocks away\n- Works through walls, so stuck jets are no problem\n- Won't work while someone is aboard\n- To keep your jet, use `/jet pack` instead", []],
     ["stormmaul", "Mjolnir", "- `Right-click`: throw it; it flies back to your hand\n- `Sneak` + `left-click`: lightning where you look\n- `Sneak` + `right-click`: blast that kills every mob within 10 blocks\n- `F`: launch yourself; hold `F` or `jump` to keep flying\n- `Sneak` + `F`: put it down where only you can lift it\n- `F` with empty hands: call it back from anywhere", []],
     ["comet_shield", "Captain America's Shield", "- `Right-click`: block\n- `Left-click` the air: throw it, from either hand\n- It bounces off walls and between foes, then returns", []],
     ["grapple", "Web Shooter", "- `Right-click` a wall: swing to it\n- `Right-click` a mob: reel it in", []],
@@ -141,7 +142,7 @@ const MYTHOS: Item[] = [
     ["suit_duskfox", "Black Panther Suit", "- Very fast and strong\n- Sees in the dark\n- No fall damage", []],
     ["suit_falcon", "Falcon Suit", "- Hold `jump`: jetpack\n- Tap `jump` in the air: open the wings\n- Hold `jump` while gliding: speed up\n- `F`: take out two uzis, or put them away\n- Hold `right-click`: rapid fire, unlimited ammo\n- No fall damage", ["Flies"]],
     ["suit_antman", "Ant-Man Suit", "Use an empty hand:\n- `Left-click`: shrink to the size of a coin\n- `Right-click`: grow 20 blocks tall\n- Same click again: normal size\n- `F`: put the size control away, or take it out\n- No fall damage", []],
-  ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" ? G.aircraft : G.gadgets, tags, stat: d })),
+  ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" || id === "jet_remover" ? G.aircraft : G.gadgets, tags, stat: d })),
 ];
 // ── item names ───────────────────────────────────────────────────────────────
 // Declared in one file, plugins/Mythos/names.yml on the 26 server (`id: "Name"`).

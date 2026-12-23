@@ -63,6 +63,14 @@ class HeroesTest {
         assertEquals(1.7, v.length(), 1e-3);
     }
 
+    @Test void theRemoverFindsWhatYouPointAt() {
+        var eye = new org.bukkit.util.Vector(0, 0, 0); var south = new org.bukkit.util.Vector(0, 0, 1);
+        assertEquals(40, FlightMath.pointedAt(eye, south, new org.bukkit.util.Vector(3, 2, 40), 5), 1e-9);
+        assertEquals(-1, FlightMath.pointedAt(eye, south, new org.bukkit.util.Vector(9, 0, 40), 5));      // beside it
+        assertEquals(-1, FlightMath.pointedAt(eye, south, new org.bukkit.util.Vector(0, 0, -40), 5));     // behind you
+        assertEquals(0, FlightMath.pointedAt(eye, south, new org.bukkit.util.Vector(0, 2, -2), 5));       // standing in it
+    }
+
     @Test void namesReadAsIds() throws Exception {
         var slug = com.mncoleman.mc.mythos.Items.class.getDeclaredMethod("slug", String.class); slug.setAccessible(true);
         assertEquals("captain_americas_shield", slug.invoke(null, "Captain America's Shield"));

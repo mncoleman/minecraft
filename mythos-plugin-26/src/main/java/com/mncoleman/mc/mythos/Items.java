@@ -396,6 +396,9 @@ public final class Items {
         def("falcon_uzi", Domain.HEROES, "the Falcon suit's uzi: F takes out a pair", () ->
             edit(base(Material.PAPER, "falcon_uzi", named("Uzi", 0xC23B45), ItemRarity.RARE, List.of("Part of the Falcon suit. Hold right-click to fire.", "F puts them away."), null),
                 m -> { m.setItemModel(art("falcon_uzi")); m.setMaxStackSize(1); }));
+        def("jet_remover", Domain.HEROES, "destroys a jet: point and click", () ->
+            edit(base(Material.PAPER, "jet_remover", named("Quinjet Remover", 0xE2483C), ItemRarity.UNCOMMON, List.of("Point at a jet and click: it is gone for good.", "Works from 100 blocks, through walls.", "Not while someone is aboard."), null),
+                m -> { m.setItemModel(art("jet_remover")); m.setMaxStackSize(1); }));
         def("size_control", Domain.HEROES, "the Ant-Man suit's size control: in the empty hand while the suit is on", () ->
             edit(base(Material.PAPER, "size_control", named("Size Control", 0xB3262E), ItemRarity.RARE, List.of("Part of the Ant-Man suit.", "Left-click: tiny. Right-click: giant. Again: normal.", "F puts it away."), null),
                 m -> { m.setItemModel(art("size_control")); m.setMaxStackSize(1); }));
