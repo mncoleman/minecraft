@@ -913,6 +913,21 @@ function globePng(w: World): Promise<{ png: Uint8Array; keep: boolean }> {
   return p;
 }
 
+/** Draws the planets nobody has looked at yet, one every few seconds, so Home never waits for them. */
+export function warmGlobes(): void {
+  const round = async () => {
+    for (const w of listAllWorlds()) {
+      if (w.status !== "active" || !isEnabled(w.server)) continue;
+      try { await globePng(w); } catch (e: any) { console.error("[map] planet", w.mv_world_name, e?.message || e); }
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+  };
+  let busy = false;
+  const go = () => { if (busy) return; busy = true; round().finally(() => { busy = false; }); };
+  setTimeout(go, 20_000);
+  setInterval(go, 10 * 60_000);
+}
+
 // ── pages + JSON API ─────────────────────────────────────────────────────────
 // Map assets: Leaflet (vendored from node_modules) + the map client.
 const LEAFLET_DIR = new URL("../node_modules/leaflet/dist/", import.meta.url).pathname;

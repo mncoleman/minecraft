@@ -12,6 +12,7 @@ const TYPE_EXEC = 2;
 // (auth response is type 2; value response is type 0)
 const ID_AUTH = 1;
 const ID_EXEC = 2;
+const ID_END = 3;
 
 function buildPacket(id: number, type: number, body: string): Buffer {
   const bodyBuf = Buffer.from(body, "ascii");
@@ -35,7 +36,7 @@ function runOnce(command: string, timeoutMs: number, srv: ServerId): Promise<str
   return new Promise((resolve, reject) => {
     if (!PASSWORD) return reject(new Error(`RCON password not set for server ${SERVERS[srv].label}`));
     let buf = Buffer.alloc(0);
-    let authed = false;
+    let authed = false, marked = false;
     let out = "";
     let settle: ReturnType<typeof setTimeout> | null = null;
     let done = false;
@@ -69,10 +70,17 @@ function runOnce(command: string, timeoutMs: number, srv: ServerId): Promise<str
               if (id === -1) { clearTimeout(guard); try { sock.end(); } catch {} return fail(new Error("RCON auth failed")); }
               authed = true;
               sock.write(buildPacket(ID_EXEC, TYPE_EXEC, command));
+            } else if (id === ID_END) {                 // the answer to our marker: the command's own is complete
+              if (settle) clearTimeout(settle);
+              clearTimeout(guard);
+              return finish(sock);
             } else {
               out += body;
+              // Long answers come in several packets. The server answers in order, so an empty packet sent now is
+              // answered after the last of them. (Not together with the command: it reads one packet at a time.)
+              if (!marked) { marked = true; sock.write(buildPacket(ID_END, 0, "")); }
               if (settle) clearTimeout(settle);
-              // small debounce to gather fragmented multi-packet responses
+              // in case a server ignores the marker
               settle = setTimeout(() => { clearTimeout(guard); finish(sock); }, 120);
             }
           }

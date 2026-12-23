@@ -24,7 +24,7 @@ import { mountPacks } from "./packs.ts";
 import { mountPlugins } from "./plugins.ts";
 import { mountSkins } from "./skins.ts";
 import { mountMcp } from "./mcp.ts";
-import { mountMap, startMapRenderer, setBlueMapProbe, setBlueMapStatusProbe } from "./map.ts";
+import { mountMap, startMapRenderer, warmGlobes, setBlueMapProbe, setBlueMapStatusProbe } from "./map.ts";
 import { mountBlueMap, startBlueMapSync, blueMapMaps, blueMapStatus } from "./bluemap.ts";
 import { reconcile, bootstrapWorlds } from "./worlds.ts";
 import { startHopAutoRoute, startLocationLogger } from "./presence.ts";
@@ -56,6 +56,8 @@ app.use("*", async (c, next) => {
     const v = c.req.query("v");
     if (v && v === fileVersion(c.req.path)) c.res.headers.set("Cache-Control", `${c.req.path.startsWith("/items/") ? "private" : "public"}, max-age=31536000, immutable`);
   }
+  // Anything that says nothing about caching (JSON, errors, plain text) may be about one player: Cloudflare must not keep it.
+  if (!c.res.headers.has("cache-control")) c.res.headers.set("Cache-Control", "private, no-store");
 });
 
 const PUBLIC = new URL("../public", import.meta.url).pathname;
@@ -202,6 +204,7 @@ startLocationLogger();
 
 // Map tab: re-render mapped worlds' terrain + area floor plans every 10 minutes.
 startMapRenderer();
+warmGlobes();
 // BlueMap (26): map configs with secret masks + Map-tab markers, every 10 minutes.
 startBlueMapSync();
 startClaudeJournalSweep();

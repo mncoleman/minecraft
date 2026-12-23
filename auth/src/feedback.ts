@@ -174,7 +174,8 @@ let issueInflight: Promise<Map<number, LiveIssue>> | null = null;
 async function fetchIssueStatuses(): Promise<Map<number, LiveIssue>> {
   if (!config.github.token || !/^[\w.-]+\/[\w.-]+$/.test(config.github.repo)) return new Map<number, LiveIssue>();
   if (issueCache && Date.now() - issueCache.at < ISSUE_TTL_MS) return issueCache.map;
-  return issueInflight ??= loadIssueStatuses().finally(() => { issueInflight = null; });
+  const fresh = issueInflight ??= loadIssueStatuses().finally(() => { issueInflight = null; });
+  return issueCache ? issueCache.map : fresh;             // show what we have; the refresh is there for the next look
 }
 
 async function loadIssueStatuses(): Promise<Map<number, LiveIssue>> {
