@@ -33,3 +33,17 @@ clients/26/index.html.gz
 # 26.x server runtime data + ClaudeBuild-26 build output
 server26/data/
 build-plugin-26/lib/
+
+# Marvel skins made by other people, and the suit art made from them: on the Mac
+# and the server only, never in this public repository. hero_art.py draws the suits
+# from mythos-plugin-26/models/skins/<suit>.png, or our own designs without them.
+mythos-plugin-26/models/skins/
+mythos-plugin-26/models/hero_preview.png
+mythos-plugin-26/pack/assets/mythos/textures/entity/equipment/humanoid/
+mythos-plugin-26/pack/assets/mythos/textures/entity/equipment/humanoid_leggings/
+mythos-plugin-26/pack/assets/mythos/textures/item/suit_*.png
+mythos-plugin-26/pack/assets/mythos/textures/item/*_helmet.png
+mythos-plugin-26/pack/assets/mythos/textures/item/*_chestplate.png
+mythos-plugin-26/pack/assets/mythos/textures/item/*_leggings.png
+mythos-plugin-26/pack/assets/mythos/textures/item/*_boots.png
+auth/public/skins/mv-*.png

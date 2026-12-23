@@ -357,15 +357,15 @@ public final class Items {
 
     private void registerHeroes() {
         def("kestrel", Domain.HEROES, "Unpacks into a jet: you fly, eight friends ride in the bay.", () ->
-            edit(base(Material.PAPER, "kestrel", named("Stealth Jet", 0x8FD8F0), ItemRarity.EPIC,
+            edit(base(Material.PAPER, "kestrel", named("Quinjet", 0x8FD8F0), ItemRarity.EPIC,
                 List.of("Right-click open ground to unpack it.", "Right-click the nose to fly, the back to ride.", "Guns, homing missiles, and a ramp."), null),
                 m -> { m.setItemModel(art("kestrel")); m.setMaxStackSize(1); }));
         def("stormmaul", Domain.HEROES, "Throw it and it comes back; call lightning; F launches you.", () ->
-            edit(base(Material.MACE, "stormmaul", named("Thunder Hammer", 0xC8D2E0), ItemRarity.EPIC,
+            edit(base(Material.MACE, "stormmaul", named("Mjolnir", 0xC8D2E0), ItemRarity.EPIC,
                 List.of("Right-click: throw it. It comes back.", "Sneak + right-click: call lightning.", "F: launch. Hold F or jump: fly.", "Sneak + F: put it down; only you can lift it.", "F with empty hands calls it back."), null),
                 m -> { m.setItemModel(art("stormmaul")); m.setUnbreakable(true); m.addEnchant(Enchantment.DENSITY, 3, true); m.setEnchantmentGlintOverride(false); }));
         def("comet_shield", Domain.HEROES, "Blocks like a shield; left-click the air to throw it.", () ->
-            edit(base(Material.SHIELD, "comet_shield", named("Throwing Shield", 0x6F9BE8), ItemRarity.EPIC,
+            edit(base(Material.SHIELD, "comet_shield", named("Captain America's Shield", 0x6F9BE8), ItemRarity.EPIC,
                 List.of("Right-click: block.", "Left-click the air: throw it. It bounces off", "walls and between foes, and comes back.", "Works from your off hand too."), null),
                 m -> { m.setItemModel(art("comet_shield")); m.setUnbreakable(true); }));
         def("grapple", Domain.HEROES, "Swing to walls and reel in mobs.", () ->
@@ -392,6 +392,7 @@ public final class Items {
                         worn.setEquipSound(org.bukkit.Sound.ITEM_ARMOR_EQUIP_NETHERITE);
                         worn.setModel(art(suit.id));
                         m.setEquippable(worn);
+                        if (suit == Suit.FALCON && slot == 1) m.setGlider(true);          // its wings glide like an elytra
                     }));
             }
         }

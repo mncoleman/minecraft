@@ -96,7 +96,14 @@ async function readKind(sub: string, kind: Kind): Promise<Item[]> {
 }
 
 // Mythos items (ids from mythos-plugin-26 Items.java; keep in sync when items are added).
-const MYTHOS_GROUPS = ["Mistborn: metal vials", "Mistborn: gear", "Lord of the Rings", "Creatures", "Heroes: jet, gear and suits"];
+// Sections, by genre; each genre is its own tab on the page (GENRES).
+const G = { vials: "Metal vials", mistborn: "Mistborn gear", lotr: "Lord of the Rings", dragons: "Dragons", suits: "Suits", gadgets: "Weapons & gadgets", aircraft: "Aircraft" } as const;
+const GENRES = {
+  marvel: [G.suits, G.gadgets, G.aircraft],
+  mistborn: [G.vials, G.mistborn],
+  middleearth: [G.lotr],
+  dragons: [G.dragons],
+};
 const METALS: Array<[string, string]> = [
   ["iron", "Pull on nearby metal"], ["steel", "Push on nearby metal"], ["tin", "Night vision, senses mobs"],
   ["pewter", "Strength, speed, jump, resistance"], ["zinc", "Riot: mobs turn on each other"], ["brass", "Soothe: mobs calm and slow"],
@@ -104,12 +111,12 @@ const METALS: Array<[string, string]> = [
   ["atium", "Resistance V and shadows of the future"],
 ];
 const MYTHOS: Item[] = [
-  ...METALS.map(([m, d]) => ({ name: `mythos:vial_${m}`, label: `${m[0].toUpperCase()}${m.slice(1)} vial`, kind: "mythos" as Kind, group: MYTHOS_GROUPS[0], tags: m === "atium" ? ["Rare"] : [], stat: d })),
+  ...METALS.map(([m, d]) => ({ name: `mythos:vial_${m}`, label: `${m[0].toUpperCase()}${m.slice(1)} vial`, kind: "mythos" as Kind, group: G.vials, tags: m === "atium" ? ["Rare"] : [], stat: d })),
   ...([
     ["metal_vial_case", "Metal Vial Case", "Right-click to open the burn menu"],
     ["coin", "Coin", "Throw it, then steelpush it"],
     ["lerasium_bead", "Lerasium Bead", "Eat it to become Mistborn"],
-  ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[1], tags: [], stat: d })),
+  ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: G.mistborn, tags: [], stat: d })),
   ...([
     ["sting", "Sting", "Glows blue when orcs are near"], ["anduril", "Andúril", "Flame of the West"], ["glamdring", "Glamdring", "Gandalf's sword"],
     ["mithril_shirt", "Mithril Shirt", "Light, unbreakable, strong as diamond"], ["elven_cloak", "Elven Cloak", "Sneak while wearing it to vanish"],
@@ -117,28 +124,29 @@ const MYTHOS: Item[] = [
     ["one_ring", "The One Ring", "Offhand: invisible, ignored by monsters. It corrupts."], ["lembas", "Lembas", "One bite fills you"],
     ["miruvor", "Miruvor", "Regeneration"], ["dwarven_pickaxe", "Dwarven Pickaxe", "Haste while held"],
     ["elven_bow", "Elven Bow", "Power III, Infinity, unbreakable"], ["athelas", "Athelas", "Heals and cleanses"],
-  ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[2], tags: [], stat: d })),
-  { name: "mythos:shadewing_egg", label: "Shadewing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable"],
+  ] as const).map(([id, l, d]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: G.lotr, tags: [], stat: d })),
+  { name: "mythos:shadewing_egg", label: "Shadewing Egg", kind: "mythos" as Kind, group: G.dragons, tags: ["Rideable"],
     stat: "Hatch your own night dragon (right-click the ground). Right-click to ride, jump climbs, look steers, left-click shoots fireballs. Sneak on the ground to get off." },
-  { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: MYTHOS_GROUPS[3], tags: ["Rideable", "Fire"],
+  { name: "mythos:emberwing_egg", label: "Emberwing Egg", kind: "mythos" as Kind, group: G.dragons, tags: ["Rideable", "Fire"],
     stat: "Hatch your own red fire dragon. Rides like the Shadewing; left-click breathes fire. Sneak on the ground to get off." },
   ...([
-    ["kestrel", "Stealth Jet", "Your own stealth jet: right-click open ground to unpack it, right-click it to fly. Friends can fly it from the nose, and eight can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
-    ["stormmaul", "Thunder Hammer", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only you can lift it, F with empty hands calls it back from anywhere.", []],
-    ["comet_shield", "Throwing Shield", "Right-click blocks. Left-click the air to throw it (also from your off hand): it bounces off walls and between foes and returns.", []],
+    ["kestrel", "Quinjet", "Your own Quinjet: right-click open ground to unpack it, right-click it to fly. Friends can fly it from the nose, and eight can sit in the bay. Left-click guns, F homing missile, sneak + F cloak, /jet hover, /jet pack to pack it up.", ["Rideable", "Flies"]],
+    ["stormmaul", "Mjolnir", "Right-click throws it and it comes back. Sneak + right-click calls lightning, F launches you (hold F or jump to fly), sneak + F puts it down where only you can lift it, F with empty hands calls it back from anywhere.", []],
+    ["comet_shield", "Captain America's Shield", "Right-click blocks. Left-click the air to throw it (also from your off hand): it bounces off walls and between foes and returns.", []],
     ["grapple", "Grapple Launcher", "Right-click a wall to swing to it, or a mob to reel it in.", []],
-    ["suit_skywright", "Flying Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
-    ["suit_vanguard", "Super Soldier Suit", "Faster, tougher, jumps higher", []],
-    ["suit_tempest", "Storm Suit", "Stronger and tougher; lightning never hurts you", []],
-    ["suit_gecko", "Wall-Climber Suit", "Climb walls, jump high, no fall damage", []],
-    ["suit_duskfox", "Night Stalker Suit", "Very fast, strong, sees in the dark, no fall damage", []],
-  ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: MYTHOS_GROUPS[4], tags, stat: d })),
+    ["suit_skywright", "Iron Man Suit", "Fly (double-tap jump), fireproof; empty-hand left-click fires a pulse bolt", ["Flies"]],
+    ["suit_vanguard", "Captain America Suit", "Faster, tougher, jumps higher. Pairs with the shield", []],
+    ["suit_tempest", "Thor Suit", "Stronger and tougher; lightning never hurts you", []],
+    ["suit_gecko", "Spider-Man Suit", "Climb walls, jump high, no fall damage", []],
+    ["suit_duskfox", "Black Panther Suit", "Very fast, strong, sees in the dark, no fall damage", []],
+    ["suit_falcon", "Falcon Suit", "Hold jump for the jetpack. Tap jump in the air to open the wings, then hold it to speed up. No fall damage", ["Flies"]],
+  ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" ? G.aircraft : G.gadgets, tags, stat: d })),
 ];
 // ── item names ───────────────────────────────────────────────────────────────
 // Declared in one file, plugins/Mythos/names.yml on the 26 server (`id: "Name"`).
 // The plugin writes it with every item it has; Admin > Item names edits it.
 const NAMES_FILE = () => `${SERVERS["26"].gamedataDir}/plugins/Mythos/names.yml`;
-const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox)_(helmet|chestplate|leggings|boots)$/;
+const SUIT_PIECE = /^(skywright|vanguard|tempest|gecko|duskfox|falcon)_(helmet|chestplate|leggings|boots)$/;
 const NAME_MAX = 40;
 
 async function itemNames(): Promise<Record<string, string>> {
@@ -277,7 +285,6 @@ async function packsPage(m: { username: string; admin: boolean }, online26: bool
   };
   const gunGroups = [...GUN_GROUPS.map(([, g]) => g), "Other guns"].filter(count);
   const gearGroups = OTHER_GROUPS.filter(count);
-  const mythGroups = MYTHOS_GROUPS.filter(count);
   // Areas: one sticky nav row each; chips jump to a section.
   const areas: Array<{ id: string; view: string; short: string; title: string; groups: string[]; help: string }> = [];
 
@@ -298,15 +305,20 @@ If you said no, rejoin and accept, or download it: <a href="${esc(PACK_URL())}">
 <p style="margin:.4rem 0 0">Build your craft from blocks, put a <b>sign</b> on it with the craft type on the first line (e.g. <code>Airskiff</code> or <code>Airship</code>), then right-click the sign to pilot it. <code>/release</code> lets go.</p></div>
 </div>`;
 
-  const mythosHelp = `<p style="margin:.2rem 0"><b>Mistborn powers.</b> Press <b>Become Mistborn</b> (you need to be in the game), then give yourself some metal vials below.
+  const mistbornHelp = `<p style="margin:.2rem 0"><b>Mistborn powers.</b> Press <b>Become Mistborn</b> (you need to be in the game), then give yourself some metal vials below.
 Drink a vial to fill that metal, then type <code>/burn</code> to pick a metal to burn (or right-click a <b>Metal Vial Case</b>). <code>/burn off</code> stops.
 Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/allomancy help</code> explains every metal and <code>/allomancy recipes</code> shows how to craft vials.</p>
-<p style="margin:.4rem 0 .6rem"><b>Lord of the Rings.</b> Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>
-<p style="margin:.4rem 0 .6rem"><b>Heroes.</b> The <b>${esc(mythos.find((i) => i.name === "mythos:kestrel")!.label)}</b> is a jet you fly with up to eight friends in the bay. A <b>suit</b> comes in a case: right-click it to put the whole suit on; its powers need all four pieces. Accept the server pack when you join so you can see them.</p>
 <button id="pk-mistborn" type="button">Become Mistborn</button>`;
+  const lotrHelp = `<p style="margin:.2rem 0">Artefacts with their own powers: give one to yourself and hover it in game to read what it does. <code>/lotr list</code> lists them.</p>`;
+  const marvelHelp = `<p style="margin:.2rem 0">A <b>suit</b> is armor with powers. It comes in a case: right-click it to put the whole suit on; the powers need all four pieces. To only change how you look, use a <a href="/skins">skin</a> instead.</p>
+<p style="margin:.4rem 0 0">The <b>${esc(mythos.find((i) => i.name === "mythos:kestrel")!.label)}</b> is a jet you fly with up to eight friends in the bay. Accept the server pack when you join so you can see all of this.</p>`;
+  const dragonHelp = `<p style="margin:.2rem 0">Right-click the ground with an egg to hatch your own dragon, then right-click it to ride. Accept the server pack when you join so you can see it.</p>`;
 
   areas.push(
-    { id: "pk-area-mythos", view: "magic", short: "Magic &amp; Legends", title: "Magic &amp; legends: Mistborn, Middle-earth, dragons &amp; heroes", groups: mythGroups, help: mythosHelp },
+    { id: "pk-area-marvel", view: "marvel", short: "Marvel", title: "Marvel", groups: GENRES.marvel.filter(count), help: marvelHelp },
+    { id: "pk-area-mistborn", view: "mistborn", short: "Mistborn", title: "Mistborn", groups: GENRES.mistborn.filter(count), help: mistbornHelp },
+    { id: "pk-area-middleearth", view: "middle-earth", short: "Middle-earth", title: "Middle-earth", groups: GENRES.middleearth.filter(count), help: lotrHelp },
+    { id: "pk-area-dragons", view: "dragons", short: "Dragons", title: "Dragons", groups: GENRES.dragons.filter(count), help: dragonHelp },
     { id: "pk-area-guns", view: "guns", short: "Guns", title: "Guns", groups: gunGroups, help: qaHelp },
     { id: "pk-area-gear", view: "gear", short: "Gear", title: "Ammo, gear &amp; armor", groups: gearGroups, help: "" },
   );
@@ -316,7 +328,7 @@ Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/a
     ...areas.filter((a) => a.groups.length).map((a) => ({ id: a.view, label: a.short, count: a.groups.reduce((n, g) => n + count(g), 0) })),
     { id: "vehicles", label: "Vehicles", count: 2 },
   ];
-  const want = viewQ === "mythos" ? "magic" : viewQ;   // old links used ?view=mythos
+  const want = viewQ === "mythos" || viewQ === "magic" ? "mistborn" : viewQ;   // old links
   const view = views.some((v) => v.id === want) ? want! : views[0].id;
   const tabs = subtabs(views.map((v) => ({ id: v.id, href: `/packs?view=${v.id}`, label: v.label, count: v.count })), view);
   const cur = areas.find((a) => a.view === view);
@@ -325,13 +337,14 @@ Steel pushes and iron pulls on nearby metal (look at it while burning); <code>/a
 <div class="pk-rows"><div class="pk-row">${cur.groups.map(chip).join("")}</div></div>
 </nav>` : "";
   const areaHtml = cur ? `<div class="pk-areablock" id="${cur.id}">
-${cur.help ? `<details class="card pk-help"${cur.id === "pk-area-mythos" ? " open" : ""}><summary>How it works</summary>${cur.help}</details>` : ""}
+${cur.help ? `<details class="card pk-help"${cur.id === "pk-area-marvel" || cur.id === "pk-area-mistborn" ? " open" : ""}><summary>How it works</summary>${cur.help}</details>` : ""}
 ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-area-vehicles">${vehicles}</div>`;
 
   const body = PAGE_CSS +
-    pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Custom Packs", sub: `Guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
+    pageHead({ eyebrow: multiServer() ? "26 server" : "Extras", title: "Items", sub: `Marvel, fantasy, guns, gear and vehicles added to ${theServer("26")}. Give yourself items here instead of typing commands.`, actions: status }) +
     tiles([
-      { k: "Magic & legends", v: MYTHOS.length, tone: "26" },
+      { k: "Marvel", v: GENRES.marvel.reduce((n, g) => n + count(g), 0), tone: "26" },
+      { k: "Fantasy", v: [...GENRES.mistborn, ...GENRES.middleearth, ...GENRES.dragons].reduce((n, g) => n + count(g), 0) },
       { k: "Guns", v: guns.length },
       { k: "Ammo types", v: items.filter((i) => i.kind === "ammo").length },
       { k: "Full-auto", v: guns.filter((g) => g.tags.includes("Full-auto")).length },
@@ -340,11 +353,11 @@ ${cur.groups.map(section).join("")}</div>` : `<div class="pk-areablock" id="pk-a
     tabs +
     nav +
     areaHtml +
-    (items.length || view === "vehicles" || view === "magic" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
+    (items.length || cur?.groups.length || view === "vehicles" ? "" : `<div class="empty">Couldn't read the QualityArmory item list right now.</div>`) +
     `<p id="pk-none" class="empty" style="display:none">Nothing matches that search.</p>` +
     `<div id="pk-toast" role="status" aria-live="polite"></div>` + PAGE_JS;
 
-  return shell({ title: "Custom Packs", active: "packs", username: m.username, admin: m.admin, body, wide: true });
+  return shell({ title: "Items", active: "packs", username: m.username, admin: m.admin, body, wide: true });
 }
 
 // ── routes ───────────────────────────────────────────────────────────────────
@@ -352,10 +365,10 @@ async function namesPage(username: string, msg?: string, err?: string): Promise<
   const names = await itemNames();
   const groups = new Map<string, string[]>();
   for (const id of Object.keys(names)) {
-    const g = MYTHOS.find((i) => i.name === `mythos:${id}`)?.group ?? (SUIT_PIECE.test(id) ? MYTHOS_GROUPS[4] : "Other");
+    const g = MYTHOS.find((i) => i.name === `mythos:${id}`)?.group ?? (SUIT_PIECE.test(id) ? G.suits : "Other");
     groups.set(g, [...(groups.get(g) ?? []), id]);
   }
-  const order = [MYTHOS_GROUPS[4], ...[...groups.keys()].filter((g) => g !== MYTHOS_GROUPS[4])].filter((g) => groups.has(g));
+  const order = [...GENRES.marvel, ...[...groups.keys()].filter((g) => !(GENRES.marvel as string[]).includes(g))].filter((g) => groups.has(g));
   const body = pageHead({ eyebrow: "Admin", title: "Item names", sub: "What each item is called, in the game and on the Packs page. Items players carry are renamed too; ones in chests when somebody picks them up and rejoins.", actions: `<a class="btn btn-ghost" href="/admin">Back to Admin</a>` }) +
     (order.length ? `<form method="post" action="/admin/names">
 ${order.map((g) => panel(esc(g), `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${groups.get(g)!.map((id) =>

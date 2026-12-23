@@ -35,4 +35,14 @@ public final class FlightMath {
         if (want.lengthSquared() == 0 && v.lengthSquared() < 9e-4f) v.set(0);
         return v;
     }
+
+    /** Jetpack lift with the wings folded: climbs faster the longer jump is held, and drifts the way you walk. */
+    public static org.bukkit.util.Vector lift(float yaw, boolean w, boolean s, boolean a, boolean d, long millis) {
+        double y = Math.toRadians(yaw), f = (w ? 1 : 0) - (s ? 1 : 0), l = (a ? 1 : 0) - (d ? 1 : 0), n = Math.max(1, Math.hypot(f, l));
+        double vx = (-Math.sin(y) * f + Math.cos(y) * l) / n, vz = (Math.cos(y) * f + Math.sin(y) * l) / n;
+        return new org.bukkit.util.Vector(vx * .5, Math.min(.65, .3 + millis / 2000.0), vz * .5);
+    }
+
+    /** Jetpack thrust with the wings open: settles at 1.7 blocks a tick the way you look. */
+    public static org.bukkit.util.Vector cruise(org.bukkit.util.Vector v, org.bukkit.util.Vector look) { return v.clone().multiply(.8).add(look.clone().multiply(.34)); }
 }

@@ -20,6 +20,17 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     date: "2026-12-22",
+    title: "Marvel suits, skins and a Falcon jetpack",
+    items: [
+      "Items has a Marvel tab: suits with powers, Mjolnir, Captain America's Shield, the Quinjet and more. Mistborn, Middle-earth and Dragons have their own tabs too.",
+      "New Falcon Suit: hold jump for the jetpack, tap jump in the air to open the wings, then hold it to go faster.",
+      "The suits, the shield and the hammer have a new look. Accept the server pack when you join to see them.",
+      "Six Marvel skins on the Skins page, if you only want the look.",
+      "Friends can fly your Quinjet: right-click near the nose for the pilot's seat.",
+    ],
+  },
+  {
+    date: "2026-12-22",
     title: "Better voice chat",
     items: [
       "Voices keep playing when your connection to the panel drops for a moment.",

@@ -1,0 +1,19 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "mythos:falcon"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "mythos:falcon"
+   }
+  ],
+  "wings": [
+   {
+    "texture": "mythos:falcon"
+   }
+  ]
+ }
+}

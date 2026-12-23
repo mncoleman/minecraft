@@ -73,6 +73,9 @@ public final class HeroGear implements Listener {
     /** Being pulled along by the hammer: when it began, and when F or jump last kept it going. */
     private record Pull(long start, long last) {}
     private final Map<UUID, Pull> pulled = new HashMap<>();
+    /** The Falcon's jetpack: since when jump has been held, and who is being lifted by it right now. */
+    private final Map<UUID, Long> jumpSince = new HashMap<>();
+    private final Set<UUID> lifted = new HashSet<>();
     private final Set<UUID> thrown = new HashSet<>();                       // a hammer or shield is in the air
     private final Set<ItemDisplay> flying = new HashSet<>();
     private final Map<UUID, Long> safeFall = new HashMap<>(), ready = new HashMap<>();
@@ -405,7 +408,7 @@ public final class HeroGear implements Listener {
 
     private void powers(Player p) {
         Suit s = worn(p);
-        flight(p, s == Suit.SKYWRIGHT || pulled.containsKey(p.getUniqueId()));
+        flight(p, s == Suit.SKYWRIGHT || pulled.containsKey(p.getUniqueId()) || lifted.contains(p.getUniqueId()));
         if (s == null) return;
         switch (s) {
             case SKYWRIGHT -> give(p, PotionEffectType.FIRE_RESISTANCE, 0);
@@ -413,6 +416,7 @@ public final class HeroGear implements Listener {
             case TEMPEST -> { give(p, PotionEffectType.STRENGTH, 1); give(p, PotionEffectType.RESISTANCE, 0); }
             case GECKO -> { give(p, PotionEffectType.JUMP_BOOST, 2); give(p, PotionEffectType.SPEED, 0); }
             case DUSKFOX -> { give(p, PotionEffectType.SPEED, 1); give(p, PotionEffectType.STRENGTH, 0); p.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 300, 0, true, false, false)); }
+            case FALCON -> { give(p, PotionEffectType.SPEED, 0); give(p, PotionEffectType.RESISTANCE, 0); }
         }
     }
 
@@ -436,7 +440,7 @@ public final class HeroGear implements Listener {
     @EventHandler public void onArmor(PlayerArmorChangeEvent e) { plugin.getServer().getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline()) powers(e.getPlayer()); }); }
     @EventHandler public void onJoin(PlayerJoinEvent e) { flight(e.getPlayer(), false); powers(e.getPlayer()); }
     @EventHandler public void onWorld(PlayerChangedWorldEvent e) { powers(e.getPlayer()); }
-    @EventHandler public void onQuit(PlayerQuitEvent e) { hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { hide(e.getPlayer()); pulled.remove(e.getPlayer().getUniqueId()); lifted.remove(e.getPlayer().getUniqueId()); jumpSince.remove(e.getPlayer().getUniqueId()); flight(e.getPlayer(), false); safeFall.remove(e.getPlayer().getUniqueId()); }
 
     public void shutdown() {
         for (Player p : plugin.getServer().getOnlinePlayers()) { hide(p); flight(p, false); }
@@ -448,6 +452,7 @@ public final class HeroGear implements Listener {
     public void tick() {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (pulled.containsKey(p.getUniqueId())) pull(p);
+            jetpack(p);
             if (p.getVehicle() != null) continue;
             if (p.isFlying() && worn(p) == Suit.SKYWRIGHT) {
                 p.getWorld().spawnParticle(Particle.SMALL_FLAME, p.getLocation(), 3, .12, 0, .12, .01);
@@ -458,6 +463,32 @@ public final class HeroGear implements Listener {
                 if (low || high) p.setVelocity(p.getVelocity().setY(p.isSneaking() ? 0 : high ? .32 : .42));
             }
         }
+    }
+
+    /** The Falcon's jetpack: held jump lifts you, and with the wings open it drives you where you look. */
+    private void jetpack(Player p) {
+        UUID id = p.getUniqueId();
+        var in = p.getCurrentInput();
+        if (!in.isJump() || p.getVehicle() != null || p.isDead() || p.isFlying() || pulled.containsKey(id) || worn(p) != Suit.FALCON) {
+            jumpSince.remove(id);
+            if (lifted.remove(id)) flight(p, worn(p) == Suit.SKYWRIGHT || pulled.containsKey(id));
+            return;
+        }
+        long now = System.currentTimeMillis(), held = now - jumpSince.computeIfAbsent(id, k -> now);
+        if (held < 300) return;                                           // a plain jump stays a plain jump
+        if (p.isGliding()) {
+            if (lifted.remove(id)) flight(p, false);
+            p.setVelocity(FlightMath.cruise(p.getVelocity(), p.getEyeLocation().getDirection()));
+        } else {
+            if (lifted.add(id)) flight(p, true);                         // or the server takes it for cheating
+            p.setVelocity(FlightMath.lift(p.getYaw(), in.isForward(), in.isBackward(), in.isLeft(), in.isRight(), held - 300));
+        }
+        p.setFallDistance(0);
+        double y = Math.toRadians(p.getYaw());
+        Location pack = p.getLocation().add(Math.sin(y) * .35, p.isGliding() ? .4 : .9, -Math.cos(y) * .35);
+        p.getWorld().spawnParticle(Particle.FLAME, pack, 3, .1, .05, .1, .01);
+        p.getWorld().spawnParticle(Particle.SMOKE, pack, 2, .1, .05, .1, .01);
+        if (p.getTicksLived() % 10 < 2) p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, .25f, .6f);
     }
 
     /** Hammer flight: it goes where you look for as long as F or jump is held. */
@@ -477,11 +508,11 @@ public final class HeroGear implements Listener {
         p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 3, .2, .3, .2, .05);
     }
 
-    /** While the hammer pulls you, a double tap of jump is not a request to fly like in creative. */
+    /** While the hammer or the jetpack carries you, a double tap of jump is not a request to fly like in creative. */
     @EventHandler
     public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent e) {
         Player p = e.getPlayer();
-        if (e.isFlying() && pulled.containsKey(p.getUniqueId()) && worn(p) != Suit.SKYWRIGHT && p.getGameMode() != GameMode.CREATIVE) e.setCancelled(true);
+        if (e.isFlying() && (pulled.containsKey(p.getUniqueId()) || lifted.contains(p.getUniqueId())) && worn(p) != Suit.SKYWRIGHT && p.getGameMode() != GameMode.CREATIVE) e.setCancelled(true);
     }
 
     private void pulse(Player p) {
@@ -502,8 +533,9 @@ public final class HeroGear implements Listener {
         switch (e.getCause()) {
             case FALL -> {
                 Suit s = worn(p);
-                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
+                if (s == Suit.GECKO || s == Suit.DUSKFOX || s == Suit.SKYWRIGHT || s == Suit.FALCON || System.currentTimeMillis() < safeFall.getOrDefault(p.getUniqueId(), 0L)) e.setCancelled(true);
             }
+            case FLY_INTO_WALL -> { if (worn(p) == Suit.FALCON) e.setCancelled(true); }
             case LIGHTNING -> { if (worn(p) == Suit.TEMPEST) e.setCancelled(true); }
             default -> { }
         }

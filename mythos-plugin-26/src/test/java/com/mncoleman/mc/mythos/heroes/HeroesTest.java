@@ -47,6 +47,22 @@ class HeroesTest {
         assertFalse(FlightMath.atNose(5, 0, 90));
     }
 
+    @Test void theJetpackLiftsAndDriftsWhereYouWalk() {
+        var up = FlightMath.lift(0, false, false, false, false, 0);
+        assertEquals(0, up.getX(), 1e-9); assertEquals(0, up.getZ(), 1e-9); assertTrue(up.getY() > 0);
+        assertEquals(.65, FlightMath.lift(0, false, false, false, false, 60_000).getY(), 1e-9);
+        assertTrue(FlightMath.lift(0, true, false, false, false, 0).getZ() > .4);         // yaw 0 faces south (+z)
+        assertTrue(FlightMath.lift(0, false, false, true, false, 0).getX() > .4);         // and east is on the left
+        assertTrue(FlightMath.lift(90, true, false, false, false, 0).getX() < -.4);
+        assertEquals(.5, Math.hypot(FlightMath.lift(30, true, false, true, false, 0).getX(), FlightMath.lift(30, true, false, true, false, 0).getZ()), 1e-9);
+    }
+
+    @Test void theWingsCruiseAtASteadySpeed() {
+        var look = new org.bukkit.util.Vector(0, 0, 1); var v = new org.bukkit.util.Vector();
+        for (int i = 0; i < 200; i++) v = FlightMath.cruise(v, look);
+        assertEquals(1.7, v.length(), 1e-3);
+    }
+
     @Test void aSuitCountsOnlyWhole() {
         assertEquals(Suit.TEMPEST, Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "tempest_boots"));
         assertNull(Suit.worn("tempest_helmet", "tempest_chestplate", "tempest_leggings", "gecko_boots"));

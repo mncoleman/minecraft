@@ -14,14 +14,15 @@ const DIR = new URL("../public/skins/", import.meta.url).pathname;
 const SAFE = /^[a-z0-9][a-z0-9._-]{0,60}\.png$/;
 
 function label(file: string): string {
-  const base = file.replace(/\.png$/, "").replace(/^me-/, "").replace(/^\d+\./, "");
+  const base = file.replace(/\.png$/, "").replace(/^(me|mv)-/, "").replace(/^\d+\./, "");
   return base.split(/[_-]/).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 }
 
 async function skinsPage(m: { username: string; admin: boolean }): Promise<string> {
   const files = (await readdir(DIR)).filter((f) => SAFE.test(f)).sort();
   const me = files.filter((f) => f.startsWith("me-"));
-  const presets = files.filter((f) => !f.startsWith("me-"));
+  const mv = files.filter((f) => f.startsWith("mv-"));
+  const presets = files.filter((f) => !/^(me|mv)-/.test(f));
   const card = (f: string) => `<div class="card sk-card">
   <canvas class="sk-fig" width="16" height="32" data-src="/skins/${esc(f)}" aria-label="${esc(label(f))}"></canvas>
   <b>${esc(label(f))}</b>
@@ -52,8 +53,10 @@ document.querySelectorAll(".sk-fig").forEach(function(cv){
 <li>Join again: other players see your new skin.</li>
 </ol>
 <p class="hint" style="margin:.5rem 0 0">The skin dropdown on that screen doesn't open in the current 26 client, so uploading is the way to change skins for now. Your choice is saved in your browser.</p>`;
-  const body = css + pageHead({ eyebrow: "You", title: "Skins", sub: "Pick a skin, download it, and add it in the game. Middle-earth characters and every built-in skin." }) + profileTabs("skin")
+  const body = css + pageHead({ eyebrow: "You", title: "Skins", sub: "Pick a skin, download it, and add it in the game. Marvel and Middle-earth characters and every built-in skin." }) + profileTabs("skin")
     + panel("How to change your skin", how)
+    + (mv.length ? panel("Marvel", `<div class="sk-grid">${mv.map(card).join("")}</div>
+<p class="hint" style="margin:.6rem 0 0">A skin only changes how you look. The suits with powers are armor: get them under <a href="/packs?view=marvel">Items, Marvel</a>.</p>`) : "")
     + panel("Middle-earth", `<div class="sk-grid">${me.map(card).join("")}</div>`)
     + panel("Built-in skins", `<div class="sk-grid">${presets.map(card).join("")}</div>`)
     + js;

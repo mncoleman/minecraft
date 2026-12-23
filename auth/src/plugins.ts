@@ -34,7 +34,7 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
         "Lord of the Rings items (Packs page): Sting glows near monsters and names them, the Phial of Galadriel toggles a light that follows you, the Palantir shows another player, the One Ring hides you but corrupts, the Elven Cloak hides you while sneaking.",
         "Auto-Drill: a dispenser that mines generator stone on a redstone pulse into a chest behind it (craft it; /mythos help).",
         "Lifts: right-click either iron door at a landing to call the car. Standing in the car, right-click for the floor panel, jump to go up a floor, sneak to go down one.",
-        "Heroes (Packs page): the {kestrel} carries a pilot and eight friends; the {stormmaul} and {comet_shield} can be thrown and come back; five suits have their own powers.",
+        "Marvel (Items, Marvel): the {kestrel} carries a pilot and eight friends; the {stormmaul} and {comet_shield} can be thrown and come back; six suits have their own powers.",
       ],
       claude: [
         "`lift` tool: list lifts, call a car, or turn a shaft you built into a working lift (create / remove).",
