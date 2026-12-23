@@ -636,8 +636,8 @@ function isOperator(username: string, srv: ServerId, mode: "old" | "new"): boole
 // Worlds that must never be deleted: Bukkit's defaults (the shared lobby is
 // "world") and the seeded bootstrap world (which would just be re-created on the
 // next boot, causing drift).
-// w_8e43eba3 is Cliff Build on 26 (was "cliffbuild" before the 2026-12-21 world-id migration).
-const PROTECTED_WORLDS = new Set(["world", "world_nether", "world_the_end", "cliffbuild", "w_8e43eba3", "overworld", "the_nether", "the_end"]);
+// "cliffbuild" is the retired 1.8 row only; its 26 copy (w_8e43eba3) is an ordinary world.
+const PROTECTED_WORLDS = new Set(["world", "world_nether", "world_the_end", "cliffbuild", "overworld", "the_nether", "the_end"]);
 export function isProtectedWorld(mv: string): boolean { return PROTECTED_WORLDS.has(mv); }
 
 /**
