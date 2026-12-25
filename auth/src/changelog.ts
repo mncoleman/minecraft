@@ -19,6 +19,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-25",
+    title: "Portals, and a smoother Quinjet",
+    items: [
+      "Portals: ask Claude to turn a doorway into a working portal. It can lead anywhere in the same world, or to another world.",
+      "The Quinjet flies as smoothly as the X-Wing and leans into its turns.",
+      "Clear view from the Quinjet's cockpit: nothing blocks the windshield any more.",
+      "Fall off the edge in Space and you land back on the landing pad.",
+    ],
+  },
+  {
     date: "2026-12-23",
     title: "May the Force be with you",
     items: [

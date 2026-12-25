@@ -198,7 +198,7 @@ public final class Dragons implements Listener {
         e.setCancelled(true);
         // One action per click: the main-hand event normally; an off-hand event only if no main-hand one came this tick
         // (some clients, and BetterModel hitboxes, can report the click on the off hand).
-        long tick = p.getWorld().getFullTime();
+        long tick = org.bukkit.Bukkit.getCurrentTick();
         Long last = clickTick.get(p.getUniqueId());
         if (last != null && last == tick) return;
         if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND && e.getHand() != org.bukkit.inventory.EquipmentSlot.OFF_HAND) return;

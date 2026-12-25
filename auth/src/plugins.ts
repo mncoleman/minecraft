@@ -37,6 +37,7 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
         "Marvel (Items, Marvel): the {kestrel} carries a pilot and eight friends; the {stormmaul} and {comet_shield} can be thrown and come back; seven suits have their own powers.",
       ],
       claude: [
+        "`portal` tool: turn an opening into a portal to anywhere in the same world or another world.",
         "`lift` tool: list lifts, call a car, or turn a shaft you built into a working lift (create / remove).",
         "`pet` tool with type `shadewing` or `emberwing`: a tamed, saddled dragon for the player, ready to ride.",
         "Players give themselves Mythos items on the Packs page.",
@@ -46,6 +47,7 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
         { title: "Allomancy", text: "Become Mistborn on the Packs page, drink metal vials, then /burn a metal. Steel pushes and iron pulls on nearby metal." },
         { title: "Lord of the Rings", text: "Sting, the Phial (a light that follows you), the Palantir, the One Ring, the Elven Cloak and more, on the Packs page." },
         { title: "Auto-Drill", text: "A dispenser that mines generator stone on a redstone pulse into a chest behind it. Craft it; /mythos help." },
+        { title: "Portals", text: "Ask Claude to build a doorway and make it a portal. Walk in and you come out at the place you chose, in this world or another one." },
         { title: "Lifts", text: "Right-click a landing's iron door to call the car. In the car: right-click for the floor panel, jump up one, sneak down one." },
         { title: "{kestrel}", text: "Right-click open ground with the kit to unpack it, then right-click the jet to fly. Friends can fly it too: right-click near the nose for the pilot's seat, further back for the bay. W flies where you look, jump climbs, sneak descends, sprint is full speed. Left-click guns, F homing missile. Sneak on the ground to get out, double-tap sneak to bail out. C or /jet cloak hides it from everyone else until it fires. /jet hover parks it in the air. Open the ramp in flight (/jet ramp) and double-tap sneak to jump out of the back; a chute opens near the ground. /jet pack packs it up." },
         { title: "Hero gear", text: "{stormmaul}: right-click throws, sneak + left-click lightning, sneak + right-click a blast that kills every mob within 10 blocks (not pets), F launches you (hold F or jump to fly), sneak + F puts it down where only its owner can lift it, F with empty hands (or /hammer) calls it back. {comet_shield}: right-click blocks, left-click the air throws it, off walls too. {grapple}: swing to walls. Suit cases: right-click to wear the whole suit." },
@@ -55,7 +57,7 @@ const CATALOG: Record<ServerId, PluginInfo[]> = {
     {
       name: "ClaudeBuild", title: "Claude Build", kind: "building",
       summary: "The loopback API Claude builds through: scan, batched block placement with undo, rail planning, and Claude's in-game avatar.",
-      claude: ["`scan`, `build`, `undo`, `job_status`, `plan_rail`, `build_rail`, `avatar`, `container`, `sign`."],
+      claude: ["`scan`, `build`, `undo`, `job_status`, `plan_rail`, `build_rail`, `avatar`, `container`, `sign`, `portal`."],
     },
     {
       name: "QualityArmory", title: "QualityArmory", kind: "gameplay",

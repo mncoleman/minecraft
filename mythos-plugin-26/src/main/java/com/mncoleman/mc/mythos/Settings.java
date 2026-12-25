@@ -38,7 +38,11 @@ public final class Settings {
     public final int drillMinInterval, drillRepeatTicks;
     public final Set<String> drillBlocks = new HashSet<>();
 
+    /** Worlds (folder names) where falling into the void takes you back to the spawn. */
+    public final Set<String> noGround = new HashSet<>();
+
     public Settings(FileConfiguration c, Logger log) {
+        noGround.addAll(c.getStringList("void-rescue-worlds"));
         for (String w : c.getStringList("allomancy.worlds")) worlds.add(w.toLowerCase(Locale.ROOT));
         vialAmount = c.getInt("allomancy.vial-amount", 100);
         reserveCap = c.getInt("allomancy.reserve-cap", 300);

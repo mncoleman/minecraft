@@ -16,13 +16,18 @@ class HeroesTest {
     }
 
     @Test void levelFlightHoldsItsHeight() {
-        Vector3f v = fly(new Vector3f(0, 0, 1), 8, false, true);
+        Vector3f v = fly(new Vector3f(0, 0, 1), 0, false, true);
         assertEquals(0, v.y, 1e-4); assertEquals(FlightMath.CRUISE, v.z, 1e-3);
     }
 
     @Test void lookingUpClimbsAndDownDives() {
         assertTrue(fly(new Vector3f(0, 0, 1), -40, false, true).y > .4);
         assertTrue(fly(new Vector3f(0, 0, 1), 40, false, true).y < -.4);
+    }
+
+    @Test void everySeatIsInsideTheJet() {
+        for (int i = 1; i <= Dropships.SEATS; i++) { Vector3f v = Dropships.seatSpot(Dropships.BAY + i); assertEquals(1.19, Math.abs(v.x), .01); assertTrue(v.z < 2 && v.z > -3); }
+        assertTrue(FlightMath.atNose(0, Dropships.seatSpot(Dropships.PILOT).z, 0));
     }
 
     @Test void sprintIsFasterAndTaxiingIsSlow() {

@@ -1,5 +1,8 @@
 # Mythos: Allomancy (Mistborn) + Lord of the Rings. /mythos reload re-reads this file.
 
+# Worlds with no ground (folder names): falling out of the bottom takes you back to the spawn. This one is Space.
+void-rescue-worlds: [w_065e97d7]
+
 allomancy:
   # Worlds where allomancy works (names, case-insensitive). Empty = every world.
   worlds: []

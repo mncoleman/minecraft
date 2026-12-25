@@ -108,6 +108,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(lotr, this);
         pm.registerEvents(drills, this);
         pm.registerEvents(lifts, this);
+        pm.registerEvents(new com.mncoleman.mc.mythos.works.Portals(this), this);
         if (getServer().getPluginManager().isPluginEnabled("BetterModel")) {      // Shadewing needs BetterModel's models
             dragons = new com.mncoleman.mc.mythos.beasts.Dragons(this);
             pm.registerEvents(dragons, this);
@@ -125,6 +126,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
             dropships = new com.mncoleman.mc.mythos.heroes.Dropships(this);
             pm.registerEvents(dropships, this);
             getServer().getScheduler().runTaskTimer(this, () -> dropships.tick(), 20L, 2L);
+            getServer().getScheduler().runTaskTimer(this, () -> dropships.drive(), 20L, 1L);
         } else getLogger().warning("BetterModel isn't installed: no dragons, no jet.");
         PluginCommand qc = getCommand("jet");
         if (qc != null) {
@@ -172,14 +174,19 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        if (lotr != null) lotr.restoreAll();
-        if (dragons != null) dragons.shutdown();
-        if (dropships != null) dropships.shutdown();
-        if (heroes != null) heroes.shutdown();
-        if (force != null) force.shutdown();
-        if (fighters != null) fighters.shutdown();
-        if (lifts != null) lifts.parkAll();
-        if (recipes != null) recipes.unregisterAll();
+        if (lotr != null) stop(lotr::restoreAll);
+        if (dragons != null) stop(dragons::shutdown);
+        if (dropships != null) stop(dropships::shutdown);
+        if (heroes != null) stop(heroes::shutdown);
+        if (force != null) stop(force::shutdown);
+        if (fighters != null) stop(fighters::shutdown);
+        if (lifts != null) stop(lifts::parkAll);
+        if (recipes != null) stop(recipes::unregisterAll);
+    }
+
+    /** One part failing to stop must not keep the others from cleaning up. */
+    private void stop(Runnable part) {
+        try { part.run(); } catch (RuntimeException ex) { getLogger().log(java.util.logging.Level.WARNING, "While stopping", ex); }
     }
 
     private void bind(String name, TabExecutor ex) {
@@ -245,6 +252,7 @@ public final class MythosPlugin extends JavaPlugin implements Listener {
                 Player who = a.length >= 3 ? getServer().getPlayerExact(a[1]) : null;
                 if (who != null && dropships != null && a[2].equals("c")) dropships.cloakKey(who);
             }
+            case "portals" -> s.sendMessage("portals: OK");                      // the panel asks before it places one that leads to another world
             case "drill" -> drillCommand(s, a);
             case "dragon" -> {
                 if (a.length >= 2 && a[1].equalsIgnoreCase("beckon")) {               // /mythos dragon beckon [player]

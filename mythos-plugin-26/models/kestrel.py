@@ -3,7 +3,7 @@
 About 13 blocks long and wide, facing -Z, in blue-grey plate: a rounded, drooping nose under one big amber canopy,
 gull wings with turned-down tips, and two engine pods on its shoulders, each with a canted fin and a side spike.
 The bay is a real room (thin walls with inside faces), with eight seats and a ramp hinged at the back.
-The amber and the nose are only there from the outside, so the pilot looks out through clear air.
+The amber, its frame and the nose are only there from the outside, so the pilot looks out through clear air.
 
 Bones (pivots in pixels, 16 px = 1 block):
   b_body (hitbox) > hull, cockpit, glass, glow_*, gear_*, ramp,
@@ -102,6 +102,13 @@ def clickbox(a, b):
     return k
 
 
+def blind(k, *faces):
+    """Takes faces off a finished cube: the pilot would only see them in the way."""
+    e = next(e for e in elements if e["uuid"] == k)
+    for f in faces: e["faces"][f].update(uv=[0, 0, 0, 0], texture=None)
+    return k
+
+
 def group(name, origin, children, rot=None):
     return {"name": name, "uuid": U(), "origin": list(origin), "rotation": list(rot or (0, 0, 0)), "visibility": True, "isOpen": True, "children": children}
 
@@ -180,10 +187,10 @@ seats += [cube("bulk_l", (13, 14, -41), (26, 49, -39.5), "inner"), cube("bulk_r"
 
 # --- cockpit and nose ----------------------------------------------------------------------------
 cock = [cube("c_floor", (-24, 11, -84), (24, 14, -40), "hull", faces={"up": "floor"}),
-        cube("chin", (-7, 4, -92), (7, 11, -76), "dark"),
-        cube("console", (-18, 14, -84), (18, 26, -77), "dark"),
+        blind(cube("chin", (-7, 4, -92), (7, 11, -76), "dark"), "up", "south"),
+        cube("console", (-18, 14, -84), (18, 18, -77), "dark"),
         cube("p_cushion", (-6, 17, -66), (6, 20, -54), "seat"), cube("p_back", (-6, 20, -55), (6, 38, -52), "seat"), cube("p_leg", (-4, 14, -64), (4, 17, -56), "dark"),
-        cube("stick", (-1, 14, -73), (1, 24, -71), "black"), cube("yoke", (-5, 23, -73), (5, 25, -71), "black"),
+        cube("stick", (-1, 14, -73), (1, 19, -71), "black"), cube("yoke", (-5, 18, -73), (5, 20, -71), "black"),
         ]
 panes = []
 
@@ -202,29 +209,30 @@ for s in (1, -1):
             a, b, c, d = ([s * p[0], p[1], p[2]] for p in (B[i], B[i + 1], A[i + 1], A[i]))
             see = 1 <= k <= 6 and i < 2
             q = (a, b, c, d) if s > 0 else (b, a, d, c)
-            (panes if see else cock).append(slab("pane" if see else "nose", *q, 1 if see else 2.4, "glass" if see else ("dark" if i == 4 or k == 9 else "light" if (k, i) in ((0, 1), (3, 2), (7, 0)) else "hull"), oneway=k >= 7 and i < 4, grow=.15 if see else .5))
+            (panes if see else cock).append(slab("pane" if see else "nose", *q, 1 if see else 2.4, "glass" if see else ("dark" if i == 4 or k == 9 else "light" if (k, i) in ((0, 1), (3, 2), (7, 0)) else "hull"), oneway=k >= 5 or k >= 1 and i < 4, grow=.15 if see else .5))
         if 1 <= k <= 6:                                     # the canopy's ribs: along its lower edge and down the corner
             for i, w in ((1, 1.1), (2, 1.6)):
                 a, d = (np.array([s * p[i][0], p[i][1] + .5, p[i][2]]) for p in (B, A)); e = np.array([w, 0, 0])
-                cock.append(slab("rib", a - e, a + e, d + e, d - e, 1.8, "dark", grow=.3))
+                cock.append(slab("rib", a - e, a + e, d + e, d - e, 1.8, "dark", oneway=True, grow=.3))
     for z in (-50, -69, -86, -107):                         # and its hoops
         R = section(z)
         for i in range(2):
-            a, b = (np.array([s * p[0], p[1] + .5, p[2]]) for p in (R[i], R[i + 1])); e = np.array([0, 0, 1.2])
+            a, b = (np.array([s * p[0], p[1] + .5, p[2]]) for p in (R[i], R[i + 1]))
+            e = np.array([0, section(z + 1)[1][1] - section(z)[1][1], 1.0]); e *= 1.2 / np.linalg.norm(e)          # lying along the nose's slope
             q = (a - e, b - e, b + e, a + e) if s > 0 else (b - e, a - e, a + e, b + e)
-            cock.append(slab("hoop", *q, 1.8, "dark", oneway=z < -100, grow=.5))
-    cock += [cube("gun", (s * 2.5, 6, -106), (s * 4.5, 8, -92), "metal"),
+            cock.append(slab("hoop", *q, 1.8, "dark", oneway=True, grow=.5))
+    cock += [blind(cube("gun", (s * 2.5, 6, -106), (s * 4.5, 8, -92), "metal"), "up", "south", "west" if s > 0 else "east"),
              cube("cheek", (s * 26, 12, -66), (s * 30, 21, -40), "dark"), cube("cheek2", (s * 24, 11, -78), (s * 27, 18, -66), "dark"),
              cube("pod", (s * 58, 26, 14), (s * 64, 31, 44), "dark"), cube("pod_tip", (s * 59.5, 27, 9), (s * 62.5, 30, 14), "metal")]
-cock.append(cube("tip", (-8, 11.6, -120), (8, 16.4, -117), "dark"))
-elements[-1]["faces"]["south"].update(uv=[0, 0, 0, 0], texture=None)          # not seen from the seat
+cock.append(blind(cube("tip", (-8, 11.6, -120), (8, 16.4, -117), "dark"), "south", "up"))
+cock.append(slab("cap", (-8, 11.8, -120.4), (8, 11.8, -120.4), (8, 17.2, -117.6), (-8, 17.2, -117.6), 1, "dark", oneway=True, grow=.4))
 
 # --- lights (bones named glow_ are full bright) ----------------------------------------------------
 glow = [cube("bay_light", (-1.5, 48.2, -34), (1.5, 48.9, 56), "white"),
-        cube("screen_m", (-7, 21, -76.8), (7, 28, -76.2), "screen", rot=(-20, 0, 0)),
-        cube("screen_l", (8.5, 21, -76.8), (17, 26, -76.2), "screen"), cube("screen_r", (-17, 21, -76.8), (-8.5, 26, -76.2), "screen")]
+        cube("screen_m", (-7, 14.6, -76.8), (7, 17.6, -76.2), "screen"),
+        cube("screen_l", (8.5, 14.6, -76.8), (17, 17.6, -76.2), "screen"), cube("screen_r", (-17, 14.6, -76.8), (-8.5, 17.6, -76.2), "screen")]
 for s in (1, -1):
-    glow += [cube("burner", (s * 24 - 4.5, 53, 75), (s * 24 + 4.5, 61, 75.6), "blue"), cube("eye", (s * 9, 12.6, -114.6), (s * 13.5, 13.8, -112), "white", rot=(0, s * -38, 0)),
+    glow += [cube("burner", (s * 24 - 4.5, 53, 75), (s * 24 + 4.5, 61, 75.6), "blue"), blind(cube("eye", (s * 9, 12.6, -114.6), (s * 13.5, 13.8, -112), "white", rot=(0, s * -38, 0)), "up", "south", "west" if s > 0 else "east"),
              cube("lift_f", (s * 6, 8.4, -50), (s * 14, 9, -34), "blue"), cube("lift_b", (s * 32, 23.4, 4), (s * 41, 24, 30), "blue"),
              cube("nav", (s * 106.6, 9, 78), (s * 108, 10.6, 84), "red" if s > 0 else "white")]
 
