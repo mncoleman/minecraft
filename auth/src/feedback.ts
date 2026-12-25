@@ -61,10 +61,11 @@ const sourceBadge = (src: string) => src === "claude"
   ? `<span class="badge badge-owner" title="Sent by the player's Claude through the MCP connector">${icon("sparkles")} via Claude</span>`
   : `<span class="badge badge-muted" title="Sent from the panel form">${icon("message")} via panel</span>`;
 const nl2br = (t: string) => esc(t).replace(/\n/g, "<br/>");
+/** Replies come from the platform: who wrote one is stored, never shown. */
 function repliesBlock(list: ReplyRow[] | undefined, admin = false): string {
   if (!list?.length) return "";
   return list.map((r) => `<div style="margin:.4rem 0 0 .2rem;padding:.4rem .6rem;border-left:3px solid var(--ok, #3a8f5f);background:rgba(58,143,95,.08);border-radius:4px">
-      <div class="hint" style="margin-bottom:.15rem">${icon("message")} Reply from <b>${esc(r.author)}</b> · ${ymd(r.created_at)}${admin ? (r.emailed ? " · emailed" : " · not emailed") : ""}</div>
+      <div class="hint" style="margin-bottom:.15rem">${icon("message")} <b>Reply</b> · ${ymd(r.created_at)}${admin ? (r.emailed ? " · emailed" : " · not emailed") : ""}</div>
       <div style="word-break:break-word">${nl2br(r.message)}</div>
     </div>`).join("");
 }
@@ -444,7 +445,7 @@ export function mountFeedback(app: Hono): void {
     const u = db.query("SELECT email, email_verified FROM users WHERE id = ?").get(fb.user_id) as { email: string | null; email_verified: number } | null;
     let note = "Reply saved.";
     if (u?.email && u.email_verified) {
-      const r = await sendFeedbackReply(u.email, `${config.publicBaseUrl}/feedback`, { admin: m.username, reply: message, original: fb.message });
+      const r = await sendFeedbackReply(u.email, `${config.publicBaseUrl}/feedback`, { reply: message, original: fb.message });
       if (r.ok) { db.run("UPDATE feedback_replies SET emailed = 1 WHERE id = ?", [rid]); note = `Reply sent to ${fb.username} by email and shown on their Feedback tab.`; }
       else note = `Reply saved and shown on ${fb.username}'s Feedback tab, but the email failed (${r.error ?? "unknown error"}).`;
     } else note = `Reply saved and shown on ${fb.username}'s Feedback tab. They have no confirmed email, so nothing was emailed.`;
