@@ -143,7 +143,7 @@ const MYTHOS: Item[] = [
     ["suit_vanguard", "Captain America Suit", "- Faster and tougher\n- Jumps higher\n- Pairs with the shield", []],
     ["suit_tempest", "Thor Suit", "With an empty hand or Mjolnir:\n- `Sneak` + `left-click`: lightning where you look\n- `Sneak` + `right-click`: blast that kills every mob within 10 blocks\n- Stronger and tougher\n- Lightning never hurts you", []],
     ["suit_gecko", "Spider-Man Suit", "- Walk into a wall: climb it\n- Jumps high\n- No fall damage", []],
-    ["suit_duskfox", "Black Panther Suit", "- Very fast and strong\n- Sees in the dark\n- No fall damage", []],
+    ["suit_duskfox", "Black Panther Suit", "- `Sneak` + `right-click` with an empty hand or a sword: energy burst that throws every mob within 10 blocks back and hurts it\n- Very fast and strong\n- Sees in the dark\n- No fall damage", []],
     ["suit_falcon", "Falcon Suit", "- Hold `jump`: jetpack\n- Tap `jump` in the air: open the wings\n- Hold `jump` while gliding: speed up\n- `F`: take out two uzis, or put them away\n- Hold `right-click`: rapid fire, unlimited ammo\n- No fall damage", ["Flies"]],
     ["suit_antman", "Ant-Man Suit", "Use an empty hand:\n- `Left-click`: shrink to the size of a coin\n- `Right-click`: grow 20 blocks tall\n- Same click again: normal size\n- `F`: put the size control away, or take it out\n- No fall damage", []],
   ] as Array<[string, string, string, string[]]>).map(([id, l, d, tags]) => ({ name: `mythos:${id}`, label: l, kind: "mythos" as Kind, group: id.startsWith("suit_") ? G.suits : id === "kestrel" || id === "jet_remover" ? G.aircraft : G.gadgets, tags, stat: d })),

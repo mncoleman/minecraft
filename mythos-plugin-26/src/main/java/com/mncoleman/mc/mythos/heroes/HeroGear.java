@@ -55,7 +55,7 @@ import java.util.UUID;
  * lights fires.
  */
 public final class HeroGear implements Listener {
-    public static final String HAMMER = "stormmaul", SHIELD = "comet_shield", GRAPPLE = "grapple", UZI = "falcon_uzi", CONTROL = "size_control", STORM = "storm_charge";
+    public static final String HAMMER = "stormmaul", SHIELD = "comet_shield", GRAPPLE = "grapple", UZI = "falcon_uzi", CONTROL = "size_control", STORM = "storm_charge", KINETIC = "kinetic_charge";
     /** Ant-Man's sizes: the smallest the game allows (a ninth of a block tall), and twenty blocks. */
     static final double TINY = .0625, GIANT = 20 / 1.8;
 
@@ -127,13 +127,17 @@ public final class HeroGear implements Listener {
             if (e.getHand() == EquipmentSlot.HAND) trigger(e.getPlayer(), e.getAction().isRightClick());
             return;
         }
-        if (e.getHand() != EquipmentSlot.HAND) return;
+        if (e.getHand() != EquipmentSlot.HAND) {                            // the burst took this click: no pearl or block from the other hand too
+            if (e.getAction().isRightClick() && kinetic(e.getPlayer()) && !aboardJet(e.getPlayer()) && e.getItem() != null && e.getItem().getType() != org.bukkit.Material.SHIELD) e.setCancelled(true);
+            return;
+        }
         if (e.getPlayer().isSneaking() && plugin.force() != null && plugin.force().has(e.getPlayer())) return;       // the Force took this click
         if (e.getAction() != Action.PHYSICAL && stormy(e.getPlayer()) && !aboardJet(e.getPlayer())) {
             e.setCancelled(true);
             if (e.getAction().isRightClick()) blast(e.getPlayer()); else lightning(e.getPlayer());
             return;
         }
+        if (e.getAction().isRightClick() && kinetic(e.getPlayer()) && !aboardJet(e.getPlayer())) { e.setCancelled(true); burst(e.getPlayer()); return; }
         if (e.getAction() != Action.PHYSICAL && CONTROL.equals(plugin.items().idOf(e.getItem()))) { control(e); return; }
         Player p = e.getPlayer();
         Action a = e.getAction();
@@ -171,7 +175,7 @@ public final class HeroGear implements Listener {
             return;
         }
         if (CONTROL.equals(held(p))) { e.setCancelled(true); return; }
-        if (STORM.equals(held(p))) inv.setItemInMainHand(null);              // only there while sneaking: the hand counts as empty
+        if (STORM.equals(held(p)) || KINETIC.equals(held(p))) inv.setItemInMainHand(null);              // only there while sneaking: the hand counts as empty
         if (inv.getItemInMainHand().isEmpty() && inv.getItemInOffHand().isEmpty() && isDown(p)) { e.setCancelled(true); summon(p); return; }
         if (!HAMMER.equals(held(p))) {
             if (worn(p) == Suit.FALCON && !p.isSneaking()) { e.setCancelled(true); draw(p); }        // sneak + F still swaps hands
@@ -512,7 +516,11 @@ public final class HeroGear implements Listener {
         plugin.getServer().getScheduler().runTask(plugin, () -> { if (p.isOnline() && !p.isDead()) { holster(p); p.updateInventory(); } });
     }
     /** So they never end up in an item frame or on an armour stand. */
-    @EventHandler(priority = EventPriority.LOWEST) public void onGunFrame(org.bukkit.event.player.PlayerInteractEntityEvent e) { frame(e); if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), true); } }
+    @EventHandler(priority = EventPriority.LOWEST) public void onGunFrame(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        frame(e);
+        if (kinetic(e.getPlayer()) && !aboardJet(e.getPlayer()) && blastable(e.getRightClicked(), e.getPlayer())) { e.setCancelled(true); burst(e.getPlayer()); return; }       // aimed right at a mob
+        if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), true); }
+    }
     @EventHandler(priority = EventPriority.LOWEST) public void onGunStand(org.bukkit.event.player.PlayerInteractAtEntityEvent e) { frame(e); if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), true); } }
     @EventHandler public void onGunPunch(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {
         if (armed(e.getPlayer())) { e.setCancelled(true); trigger(e.getPlayer(), false); }
@@ -528,7 +536,7 @@ public final class HeroGear implements Listener {
     private final Set<UUID> controls = new HashSet<>(), handsFree = new HashSet<>();
 
     /** Things a suit lends an empty hand, so that clicks in the air arrive (the game keeps a bare right-click to itself). */
-    private static boolean lent(String id) { return CONTROL.equals(id) || STORM.equals(id); }
+    private static boolean lent(String id) { return CONTROL.equals(id) || STORM.equals(id) || KINETIC.equals(id); }
 
     private void control(PlayerInteractEvent e) {
         Player p = e.getPlayer();
@@ -572,7 +580,7 @@ public final class HeroGear implements Listener {
         if (!on) handsFree.remove(id);
         PlayerInventory inv = p.getInventory();
         String lend = p.isDead() || aboardJet(p) || p.getVehicle() != null || thrown.contains(id) ? null
-            : on && !handsFree.contains(id) ? CONTROL : suit == Suit.TEMPEST && p.isSneaking() ? STORM : null;
+            : on && !handsFree.contains(id) ? CONTROL : suit == Suit.TEMPEST && p.isSneaking() ? STORM : suit == Suit.DUSKFOX && p.isSneaking() ? KINETIC : null;
         if (lend != null || controls.contains(id)) {
             for (int i = 0; i <= OFF_HAND; i++) {
                 String has = plugin.items().idOf(inv.getItem(i));
@@ -670,6 +678,43 @@ public final class HeroGear implements Listener {
             if (bolts++ < 8) w.strikeLightningEffect(le.getLocation());
             le.setNoDamageTicks(0);
             le.damage(100_000, p);                                          // through any armour, and it counts as your kill
+        }
+    }
+
+    // ------------------------------------------------------------------ the Black Panther suit's kinetic burst
+
+    /** Sneaking in the suit with an empty hand or an ordinary sword. */
+    private boolean kinetic(Player p) {
+        if (!p.isSneaking() || worn(p) != Suit.DUSKFOX) return false;
+        ItemStack main = p.getInventory().getItemInMainHand(); String id = plugin.items().idOf(main);
+        return main.isEmpty() || KINETIC.equals(id) || id == null && org.bukkit.Tag.ITEMS_SWORDS.isTagged(main.getType());
+    }
+
+    /** Sneak + right-click: throws every mob within ten blocks about ten blocks back, and hurts it. Spares what the hammer's blast spares. */
+    private void burst(Player p) {
+        if (!use(p, "burst", 3000)) return;
+        Location c = p.getLocation(); var w = p.getWorld();
+        p.swingMainHand();
+        w.playSound(c, Sound.ENTITY_WARDEN_SONIC_BOOM, 1f, 1.3f);
+        w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND, 1f, .8f);
+        var glow = new Particle.DustOptions(Color.fromRGB(Suit.DUSKFOX.rgb), 1.6f);
+        w.spawnParticle(Particle.DUST, c.clone().add(0, 1, 0), 60, .4, .6, .4, 0, glow, true);
+        new BukkitRunnable() {                                               // a ring of energy running outwards
+            double r = 1;
+            @Override public void run() {
+                for (int i = 0, n = (int) (r * 7); i < n; i++) {
+                    double a = Math.PI * 2 * i / n;
+                    w.spawnParticle(Particle.DUST, c.getX() + Math.cos(a) * r, c.getY() + .7, c.getZ() + Math.sin(a) * r, 2, .1, .3, .1, 0, glow, true);        // true: also for players with few particles
+                }
+                if ((r += 1.5) > BLAST) cancel();
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+        for (Entity en : w.getNearbyEntities(c, BLAST, BLAST, BLAST)) {
+            if (!blastable(en, p) || en.getLocation().distanceSquared(c) > BLAST * BLAST) continue;
+            LivingEntity le = (LivingEntity) en;
+            le.setNoDamageTicks(0);
+            le.damage(8, p);
+            if (!le.isDead()) le.setVelocity(FlightMath.shove(c.toVector(), le.getLocation().toVector(), p.getLocation().getYaw()));       // after the hit, whose own knockback it replaces
         }
     }
 

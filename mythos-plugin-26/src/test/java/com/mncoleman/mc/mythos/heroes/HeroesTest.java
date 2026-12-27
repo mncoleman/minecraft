@@ -125,6 +125,13 @@ class HeroesTest {
         assertEquals(12, Fighters.toward(10, 12, 6), 1e-3);
     }
 
+    @Test void theBurstThrowsAwayFromYouAndUp() {
+        var o = new org.bukkit.util.Vector();
+        var v = FlightMath.shove(o, new org.bukkit.util.Vector(-3, 2, 0), 0);
+        assertTrue(v.getX() < -1 && v.getY() > .4); assertEquals(0, v.getZ(), 1e-9);
+        assertTrue(FlightMath.shove(o, o, 0).getZ() > 1);                    // right on top of you: where you look
+    }
+
     @Test void theWebFlingsYouOnAndUp() {
         var v = HeroGear.flung(new org.bukkit.util.Vector(1, 0, 0));
         assertTrue(v.getX() > 1.5 && v.getY() > .9);

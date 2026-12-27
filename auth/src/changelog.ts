@@ -19,6 +19,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-27",
+    title: "Black Panther's energy burst",
+    items: [
+      "In the Black Panther Suit, sneak + right-click with an empty hand or a sword to send out a burst of energy. It throws every mob within 10 blocks back and hurts it. Pets, dragons and named mobs are safe.",
+    ],
+  },
+  {
     date: "2026-12-25",
     title: "Portals, and a smoother Quinjet",
     items: [

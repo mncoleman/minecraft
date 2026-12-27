@@ -405,6 +405,9 @@ public final class Items {
         def("storm_charge", Domain.HEROES, "the Thor suit's lightning: in the empty hand while sneaking", () ->
             edit(base(Material.PAPER, "storm_charge", named("Lightning", 0x9FD4FF), ItemRarity.RARE, List.of("Part of the Thor suit.", "Left-click: lightning where you look.", "Right-click: kill every mob within 10 blocks."), null),
                 m -> { m.setItemModel(art("storm_charge")); m.setMaxStackSize(1); }));
+        def("kinetic_charge", Domain.HEROES, "the Black Panther suit's energy: in the empty hand while sneaking", () ->
+            edit(base(Material.PAPER, "kinetic_charge", named("Kinetic Energy", 0x9D6BF0), ItemRarity.RARE, List.of("Part of the Black Panther suit.", "Right-click: throw every mob near you back."), null),
+                m -> { m.setItemModel(NamespacedKey.minecraft("amethyst_shard")); m.setMaxStackSize(1); }));
         // the film weapons: models from the downloaded SWRP pack (models/sw_import.py)
         String[][] sabers = {{"vader", "Darth Vader's Lightsaber"}, {"luke", "Luke's Lightsaber"}, {"kenobi", "Obi-Wan's Lightsaber"}, {"skywalker", "Anakin's Lightsaber"}, {"windu", "Mace Windu's Lightsaber"},
             {"yoda", "Yoda's Lightsaber"}, {"maul", "Darth Maul's Lightsaber"}, {"dooku", "Count Dooku's Lightsaber"}, {"ren", "Kylo Ren's Lightsaber"}, {"ahsoka", "Ahsoka's Lightsaber"},

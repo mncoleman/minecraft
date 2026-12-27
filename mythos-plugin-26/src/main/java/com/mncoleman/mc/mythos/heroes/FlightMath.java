@@ -56,4 +56,11 @@ public final class FlightMath {
 
     /** Jetpack thrust with the wings open: settles at 1.7 blocks a tick the way you look. */
     public static org.bukkit.util.Vector cruise(org.bukkit.util.Vector v, org.bukkit.util.Vector look) { return v.clone().multiply(.8).add(look.clone().multiply(.34)); }
+
+    /** The throw of the kinetic burst: away from the middle and up, about ten blocks on flat ground. Someone standing in the middle goes where you look. */
+    static org.bukkit.util.Vector shove(org.bukkit.util.Vector from, org.bukkit.util.Vector to, float yaw) {
+        var away = to.clone().subtract(from).setY(0);
+        if (away.lengthSquared() < 1e-4) { double y = Math.toRadians(yaw); away = new org.bukkit.util.Vector(-Math.sin(y), 0, Math.cos(y)); }
+        return away.normalize().multiply(1.77).setY(.5);
+    }
 }
