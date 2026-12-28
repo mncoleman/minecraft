@@ -24,10 +24,10 @@ services:
       - .env
 
     # --- HARD resource caps (crash isolation) -------------------------------
-    # Production: 3 of 4 cores, 10 GB of 24 GB (raised from 6 on 2026-12-20 after an OOM hang). Keep mem_limit at least 2 GB
+    # Production: 3 of 4 cores, 11 GB of 24 GB (6 -> 10 on 2026-12-20 after an OOM hang, 11 for 32-chunk views). Keep mem_limit at least 2 GB
     # more than MEMORY (the Java heap).
-    mem_limit: 10g
-    memswap_limit: 10g
+    mem_limit: 11g
+    memswap_limit: 11g
     cpus: 3.0
     # ------------------------------------------------------------------------
 
@@ -58,9 +58,10 @@ services:
       ENFORCE_WHITELIST: "FALSE"
       SPAWN_PROTECTION: "0"
       # The browser meshes each chunk, so view distance costs the browser.
-      # 16 is the server maximum; each player sets a lower value in-game.
+      # 32 is the server maximum; each player picks their own (2-32) in-game, and
+      # the server only loads as far as that player asked for.
       # Simulation distance 4 keeps the server tick cheap.
-      VIEW_DISTANCE: "16"
+      VIEW_DISTANCE: "32"
       SIMULATION_DISTANCE: "4"
       SYNC_CHUNK_WRITES: "false"
       # Server pack: QualityArmory guns + BetterModel models (Shadewing), merged by

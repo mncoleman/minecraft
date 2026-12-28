@@ -92,7 +92,7 @@ decrease `cpus`, `mem_limit`, `MEMORY` and `VIEW_DISTANCE` in
 `server26/docker-compose.yml`. Keep `mem_limit` at least 2 GB more than `MEMORY`.
 
 Game settings (in `server26/docker-compose.yml`): creative mode, normal
-difficulty, 20 players, view distance 16, simulation distance 4, online mode off.
+difficulty, 20 players, view distance 32 (each player picks their own), simulation distance 4, online mode off.
 
 ## 3. Software versions
 

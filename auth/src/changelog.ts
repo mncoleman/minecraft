@@ -20,6 +20,14 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     date: "2026-12-27",
+    title: "See twice as far",
+    items: [
+      "Render Distance now goes up to 32 chunks instead of 16. Set your own: press Esc, then Options, Video Settings, Quality, Render Distance.",
+      "Your current setting stays as it is. If the game feels slow after raising it, lower it again.",
+    ],
+  },
+  {
+    date: "2026-12-27",
     title: "Build three times as high",
     items: [
       "The build limit is now y 1023 instead of y 319 in every normal world. The Nether and the End stay as they were.",

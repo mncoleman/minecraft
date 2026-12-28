@@ -127,6 +127,20 @@ shim = ('(function () {\n'
 open(page, "wb").write(p.replace(anchor, shim + anchor))
 print("ArchMC -> Home26 ->", ws)
 EOF
+# The Render Distance slider stops at 16 because the client reports under 1 GB of
+# memory (`new IntRange(2, bigMemory ? 32 : 16)`). Make both branches 32, so each
+# player can go as far as the server allows (VIEW_DISTANCE). Defaults don't change.
+python3 -I - "$OUT/classes.wasm" <<'EOF'
+import sys
+p = sys.argv[1]
+d = open(p, "rb").read()
+# i32.const 2; local.get; i32.eqz; if i32 -> 16 else 32 end; i32.const 0; call; local.get; struct.get
+old = bytes.fromhex("4102201945047f41100541200b410010fe2c")
+new = bytes.fromhex("4102201945047f41200541200b410010fe2c")
+if d.count(old) != 1: sys.exit("render distance limit not found exactly once; the client changed, update this script")
+open(p, "wb").write(d.replace(old, new))
+print("render distance slider: up to 32 chunks")
+EOF
 brotli -q 11 -f -o "$OUT/classes.wasm.br" "$OUT/classes.wasm"
 touch "$OUT/classes.wasm.br"
 
