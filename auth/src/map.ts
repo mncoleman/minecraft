@@ -177,7 +177,7 @@ const int = (v: unknown, what: string, min = -29_999_000, max = 29_999_000): num
   if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${what} must be an integer${min > -1e6 ? ` between ${min} and ${max}` : ""}.`);
   return n;
 };
-const yv = (v: unknown, what: string) => int(v, what, -64, 320);
+const yv = (v: unknown, what: string) => int(v, what, -64, 1024);
 function vec3(v: unknown, what: string): V3 {
   if (!Array.isArray(v) || v.length !== 3) throw new Error(`${what} must be [x, y, z].`);
   return [int(v[0], what + " x"), yv(v[1], what + " y"), int(v[2], what + " z")];
@@ -467,7 +467,7 @@ export function secretMasks(srv: ServerId, mv: string): Array<{ from: V3; to: V3
         const a = f.points[i - 1], b = f.points[i];
         const ay = a.length === 3 ? a[1] : f.y, by = b.length === 3 ? b[1] : f.y;
         const ax = a[0], az = a[a.length - 1], bx = b[0], bz = b[b.length - 1];
-        const y0 = ay === null || by === null ? -64 : Math.min(ay!, by!) - 1, y1 = ay === null || by === null ? 320 : Math.max(ay!, by!) + 3;
+        const y0 = ay === null || by === null ? -64 : Math.min(ay!, by!) - 1, y1 = ay === null || by === null ? 1024 : Math.max(ay!, by!) + 3;
         out.push({ from: [Math.min(ax, bx) - 1, y0, Math.min(az, bz) - 1], to: [Math.max(ax, bx) + 1, y1, Math.max(az, bz) + 1] });
       }
     } else if (!f.box && f.x !== null && f.z !== null) {

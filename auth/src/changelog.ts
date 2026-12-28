@@ -20,6 +20,13 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     date: "2026-12-27",
+    title: "Build three times as high",
+    items: [
+      "The build limit is now y 1023 instead of y 319 in every normal world. The Nether and the End stay as they were.",
+    ],
+  },
+  {
+    date: "2026-12-27",
     title: "Black Panther's energy burst",
     items: [
       "In the Black Panther Suit, sneak + right-click with an empty hand or a sword to send out a burst of energy. It throws every mob within 10 blocks back and hurts it. Pets, dragons and named mobs are safe.",

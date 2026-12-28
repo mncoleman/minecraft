@@ -562,7 +562,7 @@ const TOOLS = [
 ];
 
 const INSTRUCTIONS = `You build in a private Minecraft network together with the signed-in player. Two servers; worlds never move between them:
-- "26": Minecraft 26.x (Paper). Modern ids with states ('oak_stairs[facing=east,half=bottom]'), y -64..319. New building happens here, and the survey/plan/template/script tools work only here.
+- "26": Minecraft 26.x (Paper). Modern ids with states ('oak_stairs[facing=east,half=bottom]'), y -64..1023 (Nether and End 0..255). New building happens here, and the survey/plan/template/script tools work only here.
 - "1.8": Paper 1.12.2 for 1.8 browser clients. Legacy names with :data ('oak_stairs:1'), y 0..255.
 World tools take an optional server; omitted, it's the world's server if the name is unique, else wherever the player is (get_status). Both lobbies are called "world".
 Axes: x increases EAST, z SOUTH, y up. Yaw 0 = facing south, 90 west, 180 north, 270 east.
@@ -609,7 +609,7 @@ export function landingProblem([floor, feet, head]: string[]): string | null {
 function v3(a: any, k: string): [number, number, number] {
   const v = a?.[k];
   if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => Number.isInteger(n))) throw new Error(`'${k}' must be [x, y, z] integers.`);
-  if (Math.abs(v[0]) > 29_999_000 || Math.abs(v[2]) > 29_999_000 || v[1] < -64 || v[1] > 320) throw new Error(`'${k}' is out of world bounds.`);
+  if (Math.abs(v[0]) > 29_999_000 || Math.abs(v[2]) > 29_999_000 || v[1] < -64 || v[1] > 1024) throw new Error(`'${k}' is out of world bounds.`);
   return v as [number, number, number];
 }
 
@@ -1069,7 +1069,7 @@ async function callTool(caller: Caller, name: string, a: any): Promise<ToolResul
         const lo = p.map((n, i) => Math.min(n, q[i])), hi = p.map((n, i) => Math.max(n, q[i]));
         const cells = lo.reduce((n, l, i) => n * (hi[i] - l + 1), 1);
         if (cells > 64) return fail(`That box is ${cells} blocks; a portal can be at most 64.`);
-        if (hi[1] > 319) return fail("'to' is above the build limit (319).");
+        if (hi[1] > 1023) return fail("'to' is above the build limit (1023).");
         const dim = dimensionKey(mv), box = `${lo.join(" ")} ${hi.join(" ")}`;
         const run = async (c: string, d = dim) => stripColor(await rcon(`execute in ${d} run ${c}`, 10000, srv)).trim();
         const filled = (s: string) => Number(s.match(/filled (\d+) block/i)?.[1] ?? 0);

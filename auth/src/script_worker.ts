@@ -127,7 +127,7 @@ async function run(code: string, world: string, L: Limits): Promise<any> {
   const blk = (s: string) => { const b = s.trim().toLowerCase(); if (!BLOCK_RE.test(b)) throw new Error(`'${s.slice(0, 80)}' isn't a block id`); return b; };
   const put = (x: number, y: number, z: number, b: string) => {
     if (++blocks > L.blocks) throw new Error(`more than ${L.blocks.toLocaleString("en-US")} blocks in one script`);
-    if (Math.abs(x) > 29_999_000 || Math.abs(z) > 29_999_000 || y < -64 || y > 319) throw new Error(`(${x}, ${y}, ${z}) is outside the world`);
+    if (Math.abs(x) > 29_999_000 || Math.abs(z) > 29_999_000 || y < -64 || y > 1023) throw new Error(`(${x}, ${y}, ${z}) is outside the world`);
     if (!cells) { cells = new Cells(x, z); cells.limit = L.blocks; }
     cells.set(x, y, z, b);
   };

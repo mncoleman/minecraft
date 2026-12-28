@@ -54,7 +54,7 @@ public final class Ops {
         if (e == null || !e.isJsonArray() || e.getAsJsonArray().size() != 3) throw new IllegalArgumentException("'" + k + "' must be [x,y,z]");
         JsonArray a = e.getAsJsonArray();
         long x = a.get(0).getAsLong(), y = a.get(1).getAsLong(), z = a.get(2).getAsLong();
-        if (Math.abs(x) > 29_999_000 || Math.abs(z) > 29_999_000 || y < -64 || y > 320) throw new IllegalArgumentException("'" + k + "' out of world bounds");
+        if (Math.abs(x) > 29_999_000 || Math.abs(z) > 29_999_000 || y < -64 || y > 1024) throw new IllegalArgumentException("'" + k + "' out of world bounds");
         return new int[]{(int) x, (int) y, (int) z};
     }
     private static String str(JsonObject o, String k, String def) { JsonElement e = o.get(k); return e == null || e.isJsonNull() ? def : e.getAsString(); }

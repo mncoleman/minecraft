@@ -573,7 +573,7 @@ public final class ApiServer {
         if (!b.has(k) || !b.get(k).isJsonArray() || b.getAsJsonArray(k).size() != 3) throw new IllegalArgumentException("'" + k + "' must be [x,y,z]");
         JsonArray a = b.getAsJsonArray(k);
         long x = a.get(0).getAsLong(), y = a.get(1).getAsLong(), z = a.get(2).getAsLong();
-        if (Math.abs(x) > 29_999_000 || Math.abs(z) > 29_999_000 || y < -64 || y > 320) throw new IllegalArgumentException("'" + k + "' out of world bounds");
+        if (Math.abs(x) > 29_999_000 || Math.abs(z) > 29_999_000 || y < -64 || y > 1024) throw new IllegalArgumentException("'" + k + "' out of world bounds");
         return new int[]{(int) x, (int) y, (int) z};
     }
     private static JsonObject err(String m) { JsonObject o = new JsonObject(); o.addProperty("error", m == null ? "error" : m); return o; }

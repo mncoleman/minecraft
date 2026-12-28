@@ -10,11 +10,11 @@ export class Cells {
   constructor(public ox: number, public oz: number) {}
   key(x: number, y: number, z: number): number {
     const lx = x - this.ox + SPAN / 2, lz = z - this.oz + SPAN / 2, ly = y + YOFF;
-    if (lx < 0 || lx >= SPAN || lz < 0 || lz >= SPAN || ly < 0 || ly >= 512) throw new Error(`(${x}, ${y}, ${z}) is too far from the rest of the build (keep one plan within ±16000 blocks and y -64..319).`);
-    return (lx * SPAN + lz) * 512 + ly;
+    if (lx < 0 || lx >= SPAN || lz < 0 || lz >= SPAN || ly < 0 || ly >= 2048) throw new Error(`(${x}, ${y}, ${z}) is too far from the rest of the build (keep one plan within ±16000 blocks and y -64..1023).`);
+    return (lx * SPAN + lz) * 2048 + ly;
   }
   unkey(k: number): [number, number, number] {
-    const ly = k % 512, r = (k - ly) / 512, lz = r % SPAN, lx = (r - lz) / SPAN;
+    const ly = k % 2048, r = (k - ly) / 2048, lz = r % SPAN, lx = (r - lz) / SPAN;
     return [lx - SPAN / 2 + this.ox, ly - YOFF, lz - SPAN / 2 + this.oz];
   }
   pi(block: string): number {

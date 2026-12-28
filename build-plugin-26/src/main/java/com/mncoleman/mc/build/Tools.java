@@ -659,7 +659,7 @@ public final class Tools {
     static int[] intArr(JsonObject b, String k, int n) {
         if (!b.has(k) || !b.get(k).isJsonArray() || b.getAsJsonArray(k).size() != n) throw new IllegalArgumentException("'" + k + "' must be " + n + " integers");
         int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = b.getAsJsonArray(k).get(i).getAsInt();
-        if (k.equals("at") && (Math.abs(r[0]) > 29_999_000 || Math.abs(r[2]) > 29_999_000 || r[1] < -64 || r[1] > 320)) throw new IllegalArgumentException("'at' out of world bounds");
+        if (k.equals("at") && (Math.abs(r[0]) > 29_999_000 || Math.abs(r[2]) > 29_999_000 || r[1] < -64 || r[1] > 1024)) throw new IllegalArgumentException("'at' out of world bounds");
         return r;
     }
 }
