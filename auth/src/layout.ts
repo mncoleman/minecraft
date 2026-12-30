@@ -3,7 +3,11 @@
 // every server-rendered page uses. Home (/) is rendered here too, so the static
 // clients/index.html is no longer the Play page.
 
+import { readFileSync } from "node:fs";
 import { multiServer, type ServerId } from "./servers.ts";
+
+// Date plus that day's deploy number; bumped with every deploy (deploy/DEPLOY.md).
+const VERSION = (() => { try { return readFileSync(new URL("../VERSION", import.meta.url), "utf8").trim(); } catch { return ""; } })();
 
 export function esc(s: string): string {
   return (s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -116,6 +120,7 @@ code[data-copy]{cursor:pointer}
 .acct{display:flex;align-items:center;justify-content:space-between;gap:.5rem;color:var(--muted);font-size:.86rem;white-space:nowrap;
   border-top:1px solid var(--line);padding:.8rem .35rem 0;margin-top:.6rem}
 .acct b{color:var(--text)}
+.ver-n{padding:.45rem .35rem 0;font:500 .68rem var(--mono);color:var(--dim)}
 .acct .badge{font-size:.6rem}
 .main{min-width:0}
 .wrap{max-width:1600px;margin:0 auto;padding:1.6rem 1.6rem 5rem}
@@ -321,6 +326,7 @@ body.full.bare .app{grid-template:minmax(0,1fr)/minmax(0,1fr)}
     background:rgba(11,14,18,.92);backdrop-filter:blur(8px);border-right:0;border-bottom:1px solid var(--line);overflow:visible}
   .brand{order:1;margin-right:auto;padding:.1rem .2rem}
   .brand small{display:none}
+  .ver-n{display:none}
   .acct{order:2;border-top:0;padding:0;margin:0;gap:.55rem}
   .tabs{order:3;flex-direction:row;flex:0 0 100%;width:100%;overflow-x:auto;scrollbar-width:none;gap:.2rem;padding-bottom:.1rem}
   .tabs::-webkit-scrollbar{display:none}
@@ -590,6 +596,7 @@ ${o.bare ? "" : `<nav class="nav" aria-label="Panel">
     ${o.admin ? tab("admin", "/admin", "Admin", "shield", "A") : ""}
   </div>
   <div class="acct"><span><b>${esc(o.username)}</b>${o.admin ? ' <span class="badge badge-admin">admin</span>' : ""}</span><form method="post" action="/logout" style="margin:0;display:inline"><button class="tab-btn" type="submit">Log out</button></form></div>
+  ${VERSION ? `<div class="ver-n" title="Panel version: date and that day's deploy number">${esc(VERSION)}</div>` : ""}
 </nav>`}
 <main class="main"><div class="wrap${o.full ? " full" : o.wide ? " wide" : ""}">
   ${o.msg ? `<div class="flash">${esc(o.msg)}</div>` : ""}

@@ -28,6 +28,15 @@ with rsync, not a git clone.
 
 ## Deploy
 
+Set the panel's version first, and commit it with the change. The version is the
+date plus the number of the deploy that day, starting at 1 (`2026.12.30.8`). It
+shows at the bottom left of the panel.
+
+```bash
+V=auth/VERSION; D=$(date +%Y.%m.%d); O=$(cat $V)
+[ "${O%.*}" = "$D" ] && N=$((${O##*.} + 1)) || N=1; echo "$D.$N" > $V
+```
+
 Send the repository (not data, secrets or build output):
 
 ```bash
