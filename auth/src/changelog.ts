@@ -19,6 +19,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-30",
+    title: "Spin the planets, or unroll them",
+    items: [
+      "On Home, drag a planet to spin it any way you like. Planets are sharper up close.",
+      "Point at a planet and press Show as flat map. It unrolls into the world's real 3D terrain, builds included, and you can zoom right down to it. Click the ground to open the map at that spot.",
+      "Download any world: hit Export on the Worlds tab to get a copy you can open in Minecraft Java.",
+      "The 3D map shows real blocks more than twice as far out on computers.",
+    ],
+  },
+  {
     date: "2026-12-27",
     title: "See twice as far",
     items: [
@@ -282,13 +292,14 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
 <div class="uni" id="uni">
   <section class="sky" id="sky" aria-label="Worlds">
     <canvas id="space" aria-hidden="true"></canvas>
-    <div class="orbs" id="orbs">${list.map((p, i) => `<a class="orb" data-i="${i}" href="/map/${p.srv}/${encodeURIComponent(p.mv)}"><span class="orb-n">${esc(p.name)}</span><span class="orb-c"></span><span class="orb-s"></span></a>`).join("")}<button type="button" class="hopbtn uni-hop" id="hop" hidden>Hop in</button></div>
+    <div class="orbs" id="orbs">${list.map((p, i) => `<a class="orb" data-i="${i}" href="/map/${p.srv}/${encodeURIComponent(p.mv)}"><span class="orb-n">${esc(p.name)}</span><span class="orb-c"></span><span class="orb-s"></span></a>`).join("")}<button type="button" class="hopbtn uni-hop" id="hop" hidden>Hop in</button><button type="button" class="hopbtn uni-hop uni-shape" id="shape" hidden>Show as flat map</button></div>
+    <div class="uni-near" id="near" hidden><b id="near-n"></b><button type="button" class="hopbtn" id="near-hop">Hop in</button><button type="button" class="hopbtn alt" id="near-shape">Show as globe</button><a class="hopbtn alt" id="near-map">Open map</a></div>
     <div class="uni-play">
       ${has26 ? `<a class="playbtn" id="play-26" href="/26" target="_blank" rel="noopener" title="Opens the game in a new tab. Shortcut: Y">${icon("play")} Play${multi ? " 26" : ""}</a>` : ""}
       ${has18 ? `<a class="playbtn${has26 ? " alt" : ""}" id="play-primary" href="js/" target="_blank" rel="noopener" title="Opens the game in a new tab">${icon("play")} Play${has26 ? " 1.8" : ""}</a>` : ""}
     </div>
     <div class="uni-find" role="search">${icon("search")}<input id="f-q" type="text" placeholder="Find a world" aria-label="Find a world" role="combobox" aria-expanded="false" aria-controls="f-l" aria-autocomplete="list" autocomplete="off" spellcheck="false"/><ul id="f-l" role="listbox" aria-label="Worlds" hidden></ul></div>
-    <div class="uni-view"><button type="button" id="v-fit" title="Show all worlds" aria-label="Show all worlds">${icon("fit")}</button><button type="button" id="v-in" title="Zoom in" aria-label="Zoom in">${icon("plus")}</button><button type="button" id="v-out" title="Zoom out" aria-label="Zoom out">${icon("minus")}</button></div>
+    <div class="uni-view"><button type="button" id="v-flat" title="Show every world as a flat map" aria-label="Show every world as a flat map" aria-pressed="false">${icon("map")}</button><button type="button" id="v-fit" title="Show all worlds" aria-label="Show all worlds">${icon("fit")}</button><button type="button" id="v-in" title="Zoom in" aria-label="Zoom in">${icon("plus")}</button><button type="button" id="v-out" title="Zoom out" aria-label="Zoom out">${icon("minus")}</button></div>
     <div class="uni-tools">
       <button type="button" class="pill" data-draw="d-new" aria-expanded="false">${icon("megaphone")} What's new</button>
       <button type="button" class="pill" data-draw="d-how" aria-expanded="false">${icon("book")} How it works</button>
@@ -300,7 +311,8 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       <li><b>Play</b> opens the game in a new tab and connects you by itself.</li>
       <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
       <li>Each planet is a world. ${WORLD_EXPLAINER}</li>
-      <li>Drag to look around, scroll or pinch to zoom. The frame button brings every world back into view.</li>
+      <li>Drag the space to look around, or drag a planet to spin it. Scroll or pinch to zoom. The frame button brings every world back into view.</li>
+      <li>Point at a planet and press <b>Show as flat map</b> to unroll it into its real 3D terrain. Zoom in as far as you like: drag to move over it, right-drag to turn, and click the ground to open the map there.</li>
       <li>Point at a planet and press <b>Hop in</b> to go there, or <b>Join</b> beside a person to go to them. If the game isn't open yet, it opens and drops you there.</li>
       <li>Click a planet to open its map and see who is there. Click a person to go to where they are.</li>
       <li>A grey-rimmed planet hasn't been mapped yet, so its ground is worked out from the world's seed.</li>
@@ -338,6 +350,11 @@ const HOME_CSS = `
 .hopbtn{height:28px;min-height:0;margin:0;padding:0 .8rem;border:0;border-radius:8px;background:var(--accent);color:#06140c;font-weight:750;font-size:.8rem;line-height:28px;white-space:nowrap;cursor:pointer}
 .hopbtn:hover{background:#62e096;color:#06140c}.hopbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}.hopbtn:disabled{opacity:.6}
 .uni-hop{position:absolute;left:0;top:0;z-index:1002;pointer-events:auto;box-shadow:0 2px 12px rgba(0,0,0,.55)}.uni-hop[hidden],.sky.grab .uni-hop,.uni.fly .uni-hop{display:none}
+.uni-shape,.hopbtn.alt{background:#1a2029;color:var(--text);border:1px solid var(--line2);line-height:26px}.uni-shape:hover,.hopbtn.alt:hover{background:var(--line2);color:#fff}
+.orb.flat,.orb.flat .orb-c{border-radius:12px}.orb.flat .orb-c{display:none}
+.uni-near{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:.45rem;padding:.45rem .5rem .45rem .9rem;border-radius:12px;border:1px solid var(--line2);background:rgba(17,21,27,.92);white-space:nowrap}.uni-near[hidden]{display:none}.uni-near b{margin-right:.3rem;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.uni-view button[aria-pressed="true"]{border-color:var(--accent-b);color:var(--accent)}
+.uni.fly .uni-near{opacity:0;pointer-events:none}
 .orb-c{position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent;transition:border-color .15s}
 .orb.hov .orb-c{border-color:rgba(230,233,238,.55)}
 .orb:focus-visible .orb-c{border-color:var(--accent)}
@@ -396,6 +413,7 @@ const HOME_CSS = `
   .orb-n{font-size:.8rem;max-width:104px;bottom:calc(100% + 4px)}.orb-s{font-size:.72rem;top:calc(100% + 3px)}
   .uni-find{top:auto;bottom:54px;left:10px;width:min(230px,calc(100% - 70px))}.uni-find input{font-size:16px}.uni-find ul{top:auto;bottom:46px}
   .uni-view{right:10px;bottom:54px}#v-in,#v-out{display:none}
+  .uni-near{bottom:104px}.uni-near b{max-width:90px}
   .uni-play{top:12px}.playbtn{height:46px;min-width:150px}
   .uni-tools{left:10px;right:0;bottom:10px;max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.35rem}.uni-tools .pill{flex:none;padding:0 .55rem;font-size:.8rem}.uni-draw{left:10px;bottom:54px;width:calc(100% - 20px)}
 }

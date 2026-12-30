@@ -2,6 +2,8 @@ import type { Hono, Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { $ } from "bun";
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmSync, statSync, statfsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { currentSession } from "./session.ts";
 import { db, type User } from "./db.ts";
 import {
@@ -11,7 +13,7 @@ import {
   isLobby, provisionWorld, shareWorld, unshareWorld, reassignWorldOwner, deleteWorld, isProtectedWorld, teleportTo, setPendingDestination,
   getNote, saveNote, getLocation, fetchWorldSeed, readMvWorld, liveWorldExists, worldDir,
   recordTeleport, recentTeleports, listSavedLocations, saveLocation, updateSavedLocation, deleteSavedLocation,
-  createWorldCommand, difficultyCommand, tpCoordsCommand, newWorldKey, worldLabel, setWorldAlias,
+  createWorldCommand, difficultyCommand, tpCoordsCommand, newWorldKey, worldLabel, setWorldAlias, dimensionKey,
 } from "./worlds.ts";
 import { getPresence, serverOfPlayer, type OnlinePlayer } from "./presence.ts";
 import { SERVERS, enabledServers, isEnabled, parseServer, serverLabel, multiServer, WORLD_EXPLAINER, DEFAULT_SERVER, type ServerId } from "./servers.ts";
@@ -37,6 +39,14 @@ const uploadsInProgress = new Set<string>();
 // New worlds get a random folder id, so a double-submitted Create would make two
 // worlds: hold the owner+name while one is being made, and keep names unique per owner.
 const createsInProgress = new Set<string>();
+// World exports, by world id: anyone asking for the same world shares one file.
+interface ExportJob { state: "working" | "ready" | "error"; file: string; at: number; error?: string }
+const exportJobs = new Map<string, ExportJob>();
+const EXPORT_SCRIPT = new URL("../export/world_export.py", import.meta.url).pathname;
+const EXPORT_DIR = `${tmpdir()}/mc-exports`;
+const EXPORT_FRESH = 10 * 60_000, EXPORT_KEEP = 20 * 60_000, EXPORT_LIMIT = 10 * 60_000;
+const EXPORT_MIN_FREE = 15e9;   // bytes: never pack a world onto a disk that's getting full
+let lastSaveAll = 0;
 function ownerHasWorldNamed(ownerId: string, name: string, exceptId?: string): boolean {
   const q = name.trim().toLowerCase();
   return listAllWorlds().some((w) => w.owner_user_id === ownerId && w.status === "active" && w.id !== exceptId && w.name.trim().toLowerCase() === q);
@@ -333,6 +343,7 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
       <a class="pill" href="/worlds/${w.id}/notes">${icon("note")} Notes</a>
       <a class="pill" href="/worlds/${w.id}/console">${icon("terminal")} Command</a>
       ${w.seed ? `<a class="pill" href="${mapUrl(w.seed, w.server)}" target="_blank" rel="noopener" title="Open the Chunkbase seed map${w.server === "18" ? " — set the version to Java 1.12" : ""}">${icon("map")} Map</a>` : ""}
+      ${SERVERS[w.server].modern ? `<button type="button" class="pill mc-exp" data-id="${w.id}" title="Download ${esc(w.name)} as a .zip you can open in Minecraft Java">${icon("download")} <span>Export</span></button>` : ""}
       ${hopButton(w)}
     </span>`;
 
@@ -642,6 +653,23 @@ function worldsPage(me: { sub: string; username: string; admin: boolean; owner: 
         });
       }
       wireProgress('create-form', 'create-progress', 'create-fill', 'create-label', {determinate:false, busyLabel:'Creating your world…'});
+      // Export: the panel packs the world, then the download starts by itself.
+      document.addEventListener('click', async function (e) {
+        var b = e.target.closest && e.target.closest('.mc-exp'); if (!b || b.disabled) return;
+        var t = b.querySelector('span'), url = '/worlds/' + b.dataset.id + '/export', nap = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        b.disabled = true; t.textContent = 'Packing…';
+        try {
+          var j = await (await fetch(url, { method: 'POST' })).json(), miss = 0;
+          while (j.state === 'working') {
+            await nap(1500);
+            try { j = await (await fetch(url, { cache: 'no-store' })).json(); miss = 0; } catch (x) { if (++miss > 5) throw x; }
+            if (j.state === 'working' && j.mb) t.textContent = 'Packing… ' + j.mb + ' MB';
+          }
+          if (j.state !== 'ready') throw new Error(j.error || 'Export failed.');
+          t.textContent = 'Downloading'; location.href = url + '/file'; await nap(4000); t.textContent = 'Export';
+        } catch (x) { t.textContent = x.message; }
+        b.disabled = false;
+      });
       // World upload: 50 MB pieces (Cloudflare caps one request at 100 MB), each
       // retried on its own, then one finish call that imports the world.
       (function(){
@@ -1326,6 +1354,65 @@ export function mountWorlds(app: Hono): void {
     } catch (e: any) {
       return out("?err=" + encodeURIComponent("Join failed: " + (e?.message || e)));
     }
+  });
+
+  // ── Export: any player can download any world as a singleplayer save ──
+  // Packed to a temp file first, then sent from disk: Cloudflare ends a request that
+  // is silent for 100 s, and Bun buffers a piped body in memory without limit when
+  // the downloader is slow. The page starts it, polls, then opens /export/file.
+  rmSync(EXPORT_DIR, { recursive: true, force: true });   // files from before a restart
+  app.post("/worlds/:id/export", async (c) => {
+    const m = await me(c); if (!m) return c.json({ state: "error", error: "Sign in first." }, 401);
+    const w = getWorld(c.req.param("id")), fail = (error: string) => c.json({ state: "error", error }, 400);
+    if (!w || w.status !== "active" || !canAccess(w, m)) return fail("World not found.");
+    if (!isEnabled(w.server) || !SERVERS[w.server].modern) return fail("Worlds on that server can't be exported.");
+    const had = exportJobs.get(w.id);
+    if (had && (had.state === "working" || (had.state === "ready" && Date.now() - had.at < EXPORT_FRESH && existsSync(had.file)))) return c.json({ state: had.state });
+    // One at a time: packing uses a good part of this container's memory and CPU.
+    if ([...exportJobs.values()].some((j) => j.state === "working")) return fail("Another world is being packed. Try again in a minute.");
+    const save = `${SERVERS[w.server].gamedataDir}/world`, key = (mv: string) => dimensionKey(mv).replace("minecraft:", "");
+    const side = (mv: string) => existsSync(`${save}/dimensions/minecraft/${key(mv)}/region`) ? key(mv) : "";
+    if (!side(w.mv_world_name)) return fail("That world has nothing saved yet.");
+    mkdirSync(EXPORT_DIR, { recursive: true });
+    const disk = statfsSync(EXPORT_DIR);
+    if (disk.bavail * disk.bsize < EXPORT_MIN_FREE) return fail("The server is low on disk space. Try again later.");
+    if (had) rmSync(had.file, { force: true });
+    const job: ExportJob = { state: "working", file: `${EXPORT_DIR}/${randomUUID()}.zip`, at: Date.now() };
+    exportJobs.set(w.id, job);
+    void (async () => {
+      try {
+        // Put what's in memory on disk first; if the server is down, the last save is used.
+        if (Date.now() - lastSaveAll > 120_000) { lastSaveAll = Date.now(); try { await rcon("save-all", 8000, w.server); await Bun.sleep(2500); } catch { /* last autosave */ } }
+        const proc = Bun.spawn(["nice", "-n", "15", "python3", "-I", EXPORT_SCRIPT, job.file, save, side(w.mv_world_name), w.name, side(w.mv_world_name + "_nether"), side(w.mv_world_name + "_the_end")], { stdout: "ignore", stderr: "pipe", timeout: EXPORT_LIMIT, killSignal: "SIGKILL" });
+        const said = await new Response(proc.stderr).text();
+        if ((await proc.exited) !== 0) throw new Error(said.slice(-500) || "stopped");
+        job.state = "ready";
+      } catch (e: any) {
+        console.error("[export]", w.mv_world_name, e?.message || e);
+        rmSync(job.file, { force: true });
+        job.state = "error"; job.error = "Packing that world failed. Try again in a minute.";
+      }
+      job.at = Date.now();
+      // Kept a while so the next person gets it straight away; a download already running finishes either way.
+      setTimeout(() => { rmSync(job.file, { force: true }); if (exportJobs.get(w.id) === job) exportJobs.delete(w.id); }, EXPORT_KEEP);
+    })();
+    return c.json({ state: "working" });
+  });
+  app.get("/worlds/:id/export", async (c) => {
+    const m = await me(c); if (!m) return c.json({ state: "error", error: "Sign in first." }, 401);
+    const j = exportJobs.get(c.req.param("id"));
+    if (!j) return c.json({ state: "error", error: "That export isn't running any more. Try again." });
+    return c.json({ state: j.state, error: j.error, mb: existsSync(j.file) ? Math.round(statSync(j.file).size / 1e6) : 0 }, 200, { "Cache-Control": "no-store" });
+  });
+  app.get("/worlds/:id/export/file", async (c) => {
+    const m = await me(c); if (!m) return c.redirect("/login");
+    const w = getWorld(c.req.param("id")), j = w && exportJobs.get(w.id);
+    if (!w || w.status !== "active" || !canAccess(w, m) || !j || j.state !== "ready" || !existsSync(j.file)) return redirect(c, "?err=" + encodeURIComponent("That export has expired. Hit Export again."));
+    const file = `${w.name.replace(/[^A-Za-z0-9_ .()'-]+/g, "").trim() || "World"}.zip`;
+    return new Response(Bun.file(j.file), { headers: {
+      "Content-Type": "application/zip", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(w.name + ".zip").replace(/['()*]/g, (x) => "%" + x.charCodeAt(0).toString(16))}`,
+    } });
   });
 
   // ── Notes (shared per-world; anyone with access can read/edit) ──

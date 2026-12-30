@@ -231,7 +231,9 @@
         var anchor = null;
         (data ? data.features : []).forEach(function (f) { if (!anchor && f.kind === 'area' && f.x != null) anchor = f; });
         var who = person(want);
-        if (who && who.x != null) frame.src = '/map/3d/#' + B.mv + ':' + (who.x + 0.5) + ':' + who.y + ':' + (who.z + 0.5) + ':90:0:0.9:0:0:perspective';
+        var at = /^#at=(-?\d+),(-?\d+),(-?\d+)$/.exec(location.hash);   // Home's flat maps open the spot you clicked
+        if (at) frame.src = '/map/3d/#' + B.mv + ':' + at[1] + ':' + at[2] + ':' + at[3] + ':220:0:0.85:0:0:perspective';
+        else if (who && who.x != null) frame.src = '/map/3d/#' + B.mv + ':' + (who.x + 0.5) + ':' + who.y + ':' + (who.z + 0.5) + ':90:0:0.9:0:0:perspective';
         else frame.src = '/map/3d/#' + B.mv + (anchor ? ':' + (anchor.x + 0.5) + ':' + (anchor.y || 80) + ':' + (anchor.z + 0.5) + ':450:0:0.75:0:0:perspective' : '');
         frame.addEventListener('load', function () {
           try {
@@ -296,7 +298,7 @@
       return getJ(B.api).then(function (j) {
         if (j.error) { $('mp-status').textContent = j.error; $('mp-status').className = 'mp-status err'; return; }
         data = j;
-        if (first) { var pref = null; try { pref = localStorage.getItem('mp-view:' + B.srv + '/' + B.mv); } catch (e) { /* private mode */ } setView(data.bluemap && pref !== '2d' ? '3d' : '2d'); }
+        if (first) { var pref = null; try { pref = localStorage.getItem('mp-view:' + B.srv + '/' + B.mv); } catch (e) { /* private mode */ } setView(data.bluemap && (pref !== '2d' || /^#at=/.test(location.hash)) ? '3d' : '2d'); }
         var openGroups = [].map.call(document.querySelectorAll('.mp-cg[open] summary span:first-child'), function (x) { return x.textContent; });
         renderStatus(); renderTiles(); renderLayers(); drawFeatures(); renderUpdates(); renderControls(); renderSel();
         document.querySelectorAll('.mp-cg').forEach(function (d) { if (openGroups.indexOf(d.querySelector('summary span').textContent) >= 0) d.open = true; });
@@ -991,7 +993,7 @@
     var orbs = [].slice.call(document.querySelectorAll('.orb')), W = 1, H = 1, dpr = 1, dirty = true;
     var TAU = 6.2831853, cam = { x: 0, y: 0, z: 0, yaw: 0.5, pitch: 0.6, d: 30 }, far = 60, fitted = true, move = null, folk = U.people, box = { l: 0, t: 0, r: 1, b: 1 }, F = 1;
     var S = U.planets.map(function (p, i) {
-      return { p: p, a: orbs[i], n: orbs[i].querySelector('.orb-n'), sub: orbs[i].querySelector('.orb-s'), x: 0, y: 0, z: 0, h: hash(p.srv + p.mv), rot: 0, spin: 0.05 + (hash(p.mv) % 40) / 1000, tex: null };
+      return { p: p, a: orbs[i], n: orbs[i].querySelector('.orb-n'), sub: orbs[i].querySelector('.orb-s'), x: 0, y: 0, z: 0, h: hash(p.srv + p.mv), rot: 0, spin: 0.05 + (hash(p.mv) % 40) / 1000, tex: null, own: null, vx: 0, vy: 0, m: 0, flat: false, py: 0 };
     });
 
     // ── places: the Lobby in the middle, everyone else on rings around it. Same places every visit. ──
@@ -1013,7 +1015,9 @@
     /** Where a planet lands on screen: centre, radius in pixels, depth. */
     function seen(c, B, s) {
       var x = s.x - c.x, y = s.y - c.y, z = s.z - c.z, w = c.d - dot(B.b, x, y, z);
-      return w < 1.05 ? null : { s: s, w: w, x: (box.l + box.r) / 2 + F * dot(B.r, x, y, z) / w, y: (box.t + box.b) / 2 - F * dot(B.u, x, y, z) / w, r: F / Math.sqrt(w * w - 1) };
+      if (w < 1.05) return null;
+      var r = F / Math.sqrt(w * w - 1);
+      return { s: s, w: w, x: (box.l + box.r) / 2 + F * dot(B.r, x, y, z) / w, y: (box.t + box.b) / 2 - F * dot(B.u, x, y, z) / w, r: r, ry: s.flat ? r * Math.min(1, 0.3 + Math.abs(Math.sin(c.pitch))) : r };
     }
     function measure() {
       W = sky.clientWidth; H = sky.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1030,7 +1034,7 @@
     function names(list, set) {
       var taken = [], lost = 0;
       list.sort(function (a, b) { return a.w - b.w; }).forEach(function (v, i) {
-        var s = v.s, y = v.y - v.r, ok = true, b = [v.x - s.lw, y - s.up + 2, v.x + s.lw, y - 7], q = s.a.classList.contains('live') || s.a.classList.contains('focus') ? [v.x - 30, v.y + v.r + 4, v.x + 30, v.y + v.r + 24] : null;
+        var s = v.s, y = v.y - v.ry, ok = true, b = [v.x - s.lw, y - s.up + 2, v.x + s.lw, y - 7], q = s.a.classList.contains('live') || s.a.classList.contains('focus') ? [v.x - 30, v.y + v.ry + 4, v.x + 30, v.y + v.ry + 24] : null;
         function free(b) {
           for (var k = 0; k < taken.length; k++) { var t = taken[k]; if (b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]) return false; }
           for (var m = 0; m < i; m++) { var o = list[m], dx = Math.max(b[0] - o.x, 0, o.x - b[2]), dy = Math.max(b[1] - o.y, 0, o.y - b[3]); if (dx * dx + dy * dy < o.r * o.r) return false; }
@@ -1072,7 +1076,7 @@
     }
     /** A close-up of one world, from the nearest angle with no other planet in the way. */
     function near(s, px) {
-      var c = { x: s.x, y: s.y, z: s.z, yaw: cam.yaw, pitch: Math.max(0.12, Math.min(cam.pitch, 0.45)), d: Math.sqrt(1 + F * F / (px * px)) }, low = 1e9, pick = cam.yaw;
+      var c = { x: s.x, y: s.y, z: s.z, yaw: cam.yaw, pitch: s.flat ? 0.75 : Math.max(0.12, Math.min(cam.pitch, 0.45)), d: Math.sqrt(1 + F * F / (px * px)) * (s.flat ? 1.25 : 1) }, low = 1e9, pick = cam.yaw;
       for (var i = -18; i <= 18; i++) {
         c.yaw = cam.yaw + i * TAU / 36; var B = basis(c), me = seen(c, B, s), cost = Math.abs(i) * 0.03;
         S.forEach(function (o) {
@@ -1089,13 +1093,14 @@
     function facing(s, yaw) { var b = -yaw / TAU; return b + Math.round(s.rot - b); }
     /** Move the links onto their planets. */
     function place() {
-      var B = basis(cam), v = [];
+      var B = basis(cam), v = []; settle();
       S.forEach(function (s) {
         var q = seen(cam, B, s), on = q && q.x + q.r > 0 && q.x - q.r < W && q.y + q.r > 0 && q.y - q.r < H;
         s.at = q; s.a.classList.toggle('away', !on);
         if (!on) return;
-        v.push(q); var d = Math.round(2 * q.r);
-        s.a.style.width = s.a.style.height = d + 'px'; s.a.style.transform = 'translate(' + (q.x - q.r).toFixed(1) + 'px,' + (q.y - q.r).toFixed(1) + 'px)'; s.a.style.zIndex = 1000 - Math.round(q.w * 5);
+        if (inside === s) { s.a.classList.add('away'); return; }
+        v.push(q);
+        s.a.style.width = Math.round(2 * q.r) + 'px'; s.a.style.height = Math.round(2 * q.ry) + 'px'; s.a.style.transform = 'translate(' + (q.x - q.r).toFixed(1) + 'px,' + (q.y - q.ry).toFixed(1) + 'px)'; s.a.style.zIndex = 1000 - Math.round(q.w * 5);
       });
       names(v, true); hopFor();
       return v;
@@ -1138,7 +1143,7 @@
     sky.addEventListener('click', function (e) { if (!e.target.closest('.uni-draw,[data-draw]')) draw(null); });
 
     // ── WebGL ──
-    var gl = cv.getContext('webgl2', { alpha: false, antialias: false }), P1, P2, P3, quad, stars, ring, nStars = 0;
+    var gl = cv.getContext('webgl2', { alpha: false, antialias: true }), P1, P2, P3, P4, quad, stars, ring, nStars = 0;
     function prog(v, f) {
       var p = gl.createProgram();
       [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].forEach(function (d) { var s = gl.createShader(d[0]); gl.shaderSource(s, '#version 300 es\nprecision highp float;' + d[1]); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
@@ -1149,13 +1154,13 @@
     }
     function start() {
       P1 = prog('in vec2 a;uniform vec2 res,c;uniform float r;out vec2 v;void main(){v=a*1.35;vec2 q=(c+v*vec2(r,-r))/res*2.-1.;gl_Position=vec4(q.x,-q.y,0,1);}',
-        'in vec2 v;out vec4 o;uniform sampler2D t;uniform float r,rot,aa,raw,tilt;' +
+        'in vec2 v;out vec4 o;uniform sampler2D t;uniform float r,aa,raw,fade;uniform mat3 M;' +
         'void main(){float e=length(v);vec3 L=normalize(vec3(-.5,.55,.67));' +
         'float side=clamp(dot(v/max(e,.001),L.xy)*.8+.45,0.,1.);vec3 air=mix(vec3(.36,.62,1.),vec3(.5,.52,.56),raw);' +
         'float edge=clamp((1.-e)/aa+.5,0.,1.);float halo=exp(-max(e-1.,0.)*13.)*.5*side*smoothstep(1.35,1.15,e);' +
-        'if(edge<=0.){o=vec4(air,halo);return;}' +
-        'float z=sqrt(max(0.,1.-e*e));vec3 n=vec3(v,z);float ct=cos(tilt),st=sin(tilt);vec3 m=vec3(n.x,n.y*ct+n.z*st,n.z*ct-n.y*st);' +
-        'vec2 uv=vec2(atan(m.x,m.z)/6.2831853+.25+rot,.5-asin(clamp(m.y,-1.,1.))/3.14159265);' +
+        'if(edge<=0.){o=vec4(air,halo*fade);return;}' +
+        'float z=sqrt(max(0.,1.-e*e));vec3 n=vec3(v,z);vec3 m=M*n;' +
+        'vec2 uv=vec2(atan(m.x,m.z)/6.2831853+.25,.5-asin(clamp(m.y,-1.,1.))/3.14159265);' +
         // even squares when close, smooth when far: blend only across the last screen pixel of each block
         'vec2 sz=vec2(textureSize(t,0));float tp=sz.y/3.14159265*aa;float lod=max(0.,log2(tp)-.35+clamp(-log2(max(z,.05))*.5,0.,1.6));' +
         'vec2 p=uv*sz,i=floor(p+.5);if(tp<1.)p=i+clamp((p-i)/max(tp,.02),-.5,.5);vec3 c=textureLod(t,p/sz,lod).rgb;' +
@@ -1163,7 +1168,8 @@
         'float d=dot(n,L),l=smoothstep(-.28,.75,d);' +
         'float sp=pow(max(dot(reflect(-L,n),vec3(0,0,1)),0.),38.)*sea;' +
         'c=c*mix(vec3(.045,.06,.12),vec3(1.16,1.12,1.05),l)+vec3(1.,.95,.82)*sp*.4;' +
-        'float fr=pow(1.-z,3.2);c=mix(c,air*(.12+.95*l),fr*.7);o=vec4(mix(air,c,edge),mix(halo,1.,edge));}');
+        'float fr=pow(1.-z,3.2);c=mix(c,air*(.12+.95*l),fr*.7);o=vec4(mix(air,c,edge),mix(halo,1.,edge)*fade);}');
+      P4 = prog(LAND_V, LAND_F);
       P2 = prog('in vec4 a;uniform vec2 res,ctr;uniform float f,t,dpr;uniform mat3 V;out float b;void main(){vec3 q=V*a.xyz;float m=abs(a.w);gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*-q.z+q.xy*f*2./res,0,-q.z);gl_PointSize=max(1.,floor((.8+m*m*2.4)*dpr+.5));b=(.22+.78*m)*(.82+.18*sin(t*(.4+m)+a.x*90.));}',
         'in float b;out vec4 o;void main(){o=vec4(mix(vec3(.62,.72,1.),vec3(1.,.96,.88),b)*b,1.);}');
       P3 = prog('in vec2 a;uniform vec2 res,ctr;uniform float f,R,d;uniform vec3 T;uniform mat3 V;out float k;void main(){vec3 q=V*(vec3(a.x*R,0.,a.y*R)-T);float w=d-q.z;k=clamp(1.5-w/d*.95,.12,1.);gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*w+q.xy*f*2./res,0,w);}',
@@ -1185,13 +1191,326 @@
     // Surface: ground from the seed, then the world's real map tiles over the parts people have explored.
     // The far side is a mirror image, so the two halves meet without a seam.
     function paint(s) {
-      var p = s.p, c = document.createElement('canvas'), g = c.getContext('2d'), N = 512; c.width = 2 * N; c.height = N; g.imageSmoothingEnabled = false;
+      var p = s.p, c = document.createElement('canvas'), g = c.getContext('2d'), N = small ? 512 : 1024; c.width = 2 * N; c.height = N; g.imageSmoothingEnabled = false;
       Promise.all([img(p.ground)].concat(p.tiles.map(function (t) { return img(t[0]); }))).then(function (im) {
+        s.ground = im[0]; if (s.gt) groundTex(s);
         if (im[0]) g.drawImage(im[0], 0, 0, N, N);
         g.imageSmoothingEnabled = true;
         p.tiles.forEach(function (t, i) { if (im[i + 1]) g.drawImage(im[i + 1], (t[1] - p.x0) / p.side * N, (t[2] - p.z0) / p.side * N, t[3] / p.side * N, t[3] / p.side * N); });
-        g.clearRect(N, 0, N, N); g.save(); g.translate(2 * N, 0); g.scale(-1, 1); g.drawImage(c, 0, 0, N, N, 0, 0, N, N); g.restore();
-        put(s, c);
+        mirror(c, g, N); s.pic = c; if (!s.sharp) put(s, c);
+      });
+    }
+    function mirror(c, g, N) { g.clearRect(N, 0, N, N); g.save(); g.translate(2 * N, 0); g.scale(-1, 1); g.drawImage(c, 0, 0, N, N, 0, 0, N, N); g.restore(); }
+    // ── how each planet is turned ── 3x3 matrices, row by row.
+    function mul(A, B) { var o = []; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) o.push(A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]); return o; }
+    function flip3(A) { return [A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]]; }
+    function about(k, a) { var c = Math.cos(a), s = Math.sin(a); return k ? [c, 0, s, 0, 1, 0, -s, 0, c] : [1, 0, 0, 0, c, -s, 0, s, c]; }
+    function camera(B) { return [B.r[0], B.u[0], B.b[0], B.r[1], B.u[1], B.b[1], B.r[2], B.u[2], B.b[2]]; }   // seen from the camera -> space
+    /** From what the camera sees to the planet's own map. A planet nobody has spun keeps its map side in view. */
+    function orient(s, B) {
+      if (s.own) return mul(flip3(s.own), camera(B));
+      var auto = mul(about(1, s.rot * TAU + cam.yaw), about(0, -cam.pitch * 0.3));
+      if (!s.back) return auto;
+      // On the way home after a spin: turn the shortest way round.
+      var D = mul(auto, flip3(s.back.M)), a = Math.acos(Math.max(-1, Math.min(1, (D[0] + D[4] + D[8] - 1) / 2))), n = 2 * Math.sin(a);
+      if (Math.abs(n) < 1e-3) return auto;
+      var x = (D[7] - D[5]) / n, y = (D[2] - D[6]) / n, z = (D[3] - D[1]) / n, g = a * s.back.e, c = Math.cos(g), q = Math.sin(g), t = 1 - c;
+      return mul([t * x * x + c, t * x * y - q * z, t * x * z + q * y, t * x * y + q * z, t * y * y + c, t * y * z - q * x, t * x * z - q * y, t * y * z + q * x, t * z * z + c], s.back.M);
+    }
+    /** Which planet a press landed on, if it's one that can be spun. */
+    function held(e) { var a = e.target.closest('.orb'), i = a ? orbs.indexOf(a) : -1; return i < 0 ? null : S[i]; }
+    function grip(s) { s.vx = s.vy = 0; if (!s.flat && !s.own) { var B = basis(cam); s.own = mul(camera(B), flip3(orient(s, B))); s.back = null; } }
+    function swing(s, ax, ay) {
+      if (s.flat) { s.py += ax; tip(ay); dirty = true; return; }
+      var C = camera(basis(cam)); s.own = mul(C, mul(mul(about(0, ay), about(1, ax)), mul(flip3(C), s.own)));
+    }
+    function roll(s, dx, dy, dt) {
+      var r = s.at ? Math.max(40, s.at.r) : 200, ax = dx / r, ay = dy / r; swing(s, ax, ay);
+      s.vx = s.vx * 0.6 + ax / dt * 0.4; s.vy = s.vy * 0.6 + ay / dt * 0.4; vel.x = vel.y = 0;
+    }
+    /** Give a spun planet back its usual turn, gliding there. */
+    function home(s) { if (!s.own) return; var B = basis(cam); s.back = { M: orient(s, B), t0: performance.now(), e: 0 }; s.own = null; s.vx = s.vy = 0; }
+    function turning() { return S.some(function (s) { return s.back || s.m !== (s.flat ? 1 : 0) || (!grab && Math.abs(s.vx) + Math.abs(s.vy) > 0.02); }); }
+    function turn(dt, now) {
+      S.forEach(function (s) {
+        if (s.back) { var t = still ? 1 : Math.min(1, (now - s.back.t0) / 900); s.back.e = t * t * (3 - 2 * t); if (t >= 1) s.back = null; }
+        if (!grab && Math.abs(s.vx) + Math.abs(s.vy) > 0.02) { if (s.own || s.flat) swing(s, s.vx * dt, s.vy * dt); var k = Math.exp(-dt * 2.6); s.vx *= k; s.vy *= k; }
+        var to = s.flat ? 1 : 0;
+        if (s.m !== to && (!to || s.set)) s.m = still ? to : to ? Math.min(1, s.m + dt / 1.5) : Math.max(0, s.m - dt / 1.2);
+      });
+    }
+
+    // ── flat maps ── The same world laid out as it really is: a square of ground. BlueMap's
+    // far-view tiles carry a colour and a height for every column, at 1, 5 and 25 blocks
+    // apart; the ones the camera is near are fetched as it gets there.
+    var small = narrow.matches || matchMedia('(pointer:coarse)').matches, WIDE = 3, SEA = 62, CAP = small ? 36 : 110, LANES = 5;
+    var grids = {}, busyTiles = 0, wanted = [], cached = [], tick = 0, inside = null;
+    var LAND_V = 'in vec3 a;uniform sampler2D ht;uniform vec4 tl,rg,vw;uniform vec3 at,T,lv;uniform float m,K,own,f,d,zn,zf;uniform mat3 O,R,V;uniform vec2 res,ctr;out vec3 wp,lp;out vec2 bl;out float sk,up;' +
+      'void main(){vec2 b=clamp(tl.xy+a.xy*tl.z,rg.xy,rg.xy+rg.z),p=(b-tl.xy)/tl.z*500.;float h=lv.x;if(own>.5){h=texelFetch(ht,ivec2(p+.5),0).r;if(h<-9000.)h=lv.x;}h=max(h,lv.y+1.);' +
+      // Tile edges hang down a little, to hide cracks between levels; the edge of the map goes all the way down.
+      'bool rim=any(lessThanEqual(b,rg.xy+.5))||any(greaterThanEqual(b,rg.xy+rg.z-.5));if(a.z>.5)h=rim?lv.y:max(lv.y,h-tl.z*.06);sk=a.z;up=h;lp=vec3(b.x-tl.x,h,b.y-tl.y);' +
+      'vec3 q=vec3((b.x-rg.x-rg.z*.5)*K,(h-62.)*K,(b.y-rg.y-rg.z*.5)*K);vec2 uv=(b-vw.xy)/vw.z;float lo=(uv.x*.5-.25)*6.2831853,la=(.5-uv.y)*3.14159265;' +
+      'vec3 s=vec3(sin(lo)*cos(la),sin(la),cos(lo)*cos(la))*(1.+max(h-62.,-20.)*K*.4);' +
+      // Unrolls from the middle outwards.
+      'float w0=length((b-rg.xy)/rg.z-.5)*.5,e=smoothstep(0.,1.,clamp(m*1.36-w0,0.,1.));wp=at+mix(O*s,R*q,e)+vec3(0.,sin(e*3.14159)*.25,0.);bl=b;' +
+      'vec3 c=V*(wp-T);float w=d-c.z;gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*w+c.xy*f*2./res,(w*(zf+zn)-2.*zf*zn)/(zf-zn),w);}';
+    var LAND_F = 'in vec3 wp,lp;in vec2 bl;in float sk,up;out vec4 o;uniform sampler2D ct;uniform vec4 tl,rg,vw;uniform vec3 lv,eye;uniform float own,m;uniform mat3 R;uniform int mask,part;' +
+      'void main(){if(part==1&&sk>0.)discard;if(part==2&&sk<=0.)discard;vec3 c;vec2 r=(bl-tl.xy)/tl.z;' +
+      'if(own>.5){ivec2 q=clamp(ivec2(floor(r*5.)),0,4);if(((mask>>(q.y*5+q.x))&1)==1)discard;vec2 u=(r*500.+.5)/501.;if(textureLod(ct,u,0.).a<.5)discard;c=texture(ct,u).rgb;}' +
+      'else if(part==3)c=vec3(.13,.13,.15);else{c=texture(ct,(bl-vw.xy)/vw.z).rgb;c=mix(c,vec3(dot(c,vec3(.33))),.4)*.55;}' +
+      // Slopes come from block positions: positions in space are too coarse this close up.
+      'vec3 n=m<1.?cross(dFdx(wp),dFdy(wp)):R*cross(dFdx(lp),dFdy(lp));n/=max(length(n),1e-12);if(dot(n,eye-wp)<0.)n=-n;float l=max(dot(n,normalize(vec3(-.5,.75,.42))),0.)*.8+max(dot(n,normalize(vec3(.75,.2,-.6))),0.)*.28+max(dot(n,normalize(vec3(.3,.1,.95))),0.)*.18+max(n.y,0.)*.08;' +
+      // Up close every block is a slightly different shade, so cliffs and walls read as blocks.
+      'if(own>.5){vec3 g=floor(vec3(bl,up)+.01);float near=1.-smoothstep(.25,.7,max(fwidth(bl.x)+fwidth(bl.y),fwidth(up)*.6));c*=1.+(fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453)-.5)*.2*near;}' +
+      'bool rim=any(lessThanEqual(bl,rg.xy+1.))||any(greaterThanEqual(bl,rg.xy+rg.z-1.));' +
+      'if(sk>0.&&rim){float y=floor(up/8.);c=mix(vec3(.2,.19,.2),vec3(.33,.31,.31),fract(sin(y*12.99)*43758.5));}' +
+      'c*=.4+.78*l;o=vec4(c,1.);}';
+    /** A square of N by N cells with a skirt round it. */
+    function grid(N) {
+      if (grids[N]) return grids[N];
+      var v = [], ix = [], n = N + 1, i, j;
+      for (j = 0; j < n; j++) for (i = 0; i < n; i++) v.push(i / N, j / N, 0);
+      for (j = 0; j < N; j++) for (i = 0; i < N; i++) { var a = j * n + i; ix.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+      function wall(p, q) { var k = v.length / 3; v.push(v[p * 3], v[p * 3 + 1], 1, v[q * 3], v[q * 3 + 1], 1); ix.push(p, q, k, q, k + 1, k); }
+      for (i = 0; i < N; i++) { wall(i, i + 1); wall(N * n + i, N * n + i + 1); wall(i * n, (i + 1) * n); wall(i * n + N, (i + 1) * n + N); }
+      var g = { v: gl.createBuffer(), i: gl.createBuffer(), n: ix.length };
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.v); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(ix), gl.STATIC_DRAW);
+      return grids[N] = g;
+    }
+    function digits(n) { return (n < 0 ? '-' : '') + String(Math.abs(n)).split('').join('/'); }
+    function span(l) { return 500 * Math.pow(5, l - 1); }
+    /** The list of a world's tiles, and the square of ground its flat map shows. */
+    function survey(s) {
+      if (s.asked) return s.asked;
+      var p = s.p;
+      return s.asked = (p.srv === '26' ? fetch('/map/3d/relief/' + encodeURIComponent(p.mv) + '.json', { credentials: 'same-origin', signal: AbortSignal.timeout(15000) }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }) : Promise.resolve({})).then(function (j) {
+        var has = {};
+        [1, 2, 3].forEach(function (l) {
+          var z = span(l); has[l] = {};
+          (j[l] || []).forEach(function (t) {
+            var x = t[0] * z, y = t[1] * z; if (x >= p.x0 + p.side || y >= p.z0 + p.side || x + z <= p.x0 || y + z <= p.z0) return;   // one long trip far away
+            has[l][t[0] + ',' + t[1]] = { l: l, x: t[0], z: t[1], s: s };
+          });
+        });
+        s.has = has;
+        return Promise.all(Object.keys(has[3]).map(function (k) { return unpack(has[3][k]).then(function (u) { return { t: has[3][k], h: u.h }; }).catch(function () { return null; }); }));
+      }).then(function (all) {
+        // Crop to the ground that has really been mapped. The outermost bits (a road out, one long trip) don't count.
+        var cx = new Map(), cz = new Map(), n = 0;
+        all.forEach(function (a) {
+          if (a) for (var j = 0; j < 500; j++) for (var i = 0; i < 500; i++) {
+            if (a.h[j * 501 + i] < -9000) continue;
+            var x = (a.t.x * 500 + i) * 25, z = (a.t.z * 500 + j) * 25; if (x < p.x0 || z < p.z0 || x >= p.x0 + p.side || z >= p.z0 + p.side) continue;
+            n++; cx.set(x, (cx.get(x) || 0) + 1); cz.set(z, (cz.get(z) || 0) + 1);
+          }
+        });
+        function ends(m) { var k = Array.from(m.keys()).sort(function (a, b) { return a - b; }), i = 0, j = k.length - 1, c = 0; while (i < j && (c += m.get(k[i])) < n * 0.012) i++; c = 0; while (j > i && (c += m.get(k[j])) < n * 0.012) j--; return [k[i], k[j] + 25]; }
+        s.any = n > 0;
+        var X = n ? ends(cx) : [p.x0, p.x0 + p.side], Z = n ? ends(cz) : [p.z0, p.z0 + p.side], side = Math.min(p.side, Math.max(600, Math.max(X[1] - X[0], Z[1] - Z[0]) * 1.04));
+        function fitIn(e, lo) { return Math.round(Math.max(lo, Math.min(lo + p.side - side, (e[0] + e[1]) / 2 - side / 2))); }
+        s.set = { x: fitIn(X, p.x0), z: fitIn(Z, p.z0), side: side, K: WIDE / side };
+        dirty = true;
+      });
+    }
+    function groundTex(s) {
+      if (!s.gt) s.gt = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, s.gt);
+      if (s.ground) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s.ground); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([70, 80, 95, 255]));
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    /** One tile, unpacked: a canvas of colours and an array of heights (-9999 where nothing is drawn). */
+    var bench = null;
+    function unpack(t) {
+      return fetch('/map/3d/maps/' + encodeURIComponent(t.s.p.mv) + '/tiles/' + t.l + '/x' + digits(t.x) + '/z' + digits(t.z) + '.png', { credentials: 'same-origin', signal: AbortSignal.timeout(20000) })
+        .then(function (r) { if (!r.ok) throw r.status; return r.blob(); })
+        .then(function (b) { return createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); })
+        .then(function (im) {
+          if (!bench) { bench = document.createElement('canvas'); bench.width = 501; bench.height = 1002; bench = bench.getContext('2d', { willReadFrequently: true }); }
+          bench.clearRect(0, 0, 501, 1002); bench.drawImage(im, 0, 0); im.close();
+          var d = bench.getImageData(0, 0, 501, 1002), px = d.data, n = 501 * 501, h = new Float32Array(n);
+          for (var i = 0; i < n; i++) { var k = (n + i) * 4, y = px[k + 1] * 256 + px[k + 2]; h[i] = px[i * 4 + 3] < 128 ? -9999 : y > 32767 ? y - 65536 : y; }
+          return { rgb: new Uint8Array(px.buffer, 0, n * 4), h: h };
+        });
+    }
+    function want(t, near) { t.used = tick; if (!t.ct && !t.dead && !t.busy) { t.near = near; if (wanted.indexOf(t) < 0) wanted.push(t); } }
+    function pump() {
+      wanted = wanted.filter(function (t) { return t.used >= tick - 2; }).sort(function (a, b) { return b.l - a.l || a.near - b.near; });
+      while (busyTiles < LANES && wanted.length) (function (t) {
+        busyTiles++; t.busy = true;
+        unpack(t).then(function (u) {
+          t.h = u.h; t.ct = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t.ct);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 501, 501, 0, gl.RGBA, gl.UNSIGNED_BYTE, u.rgb); gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          t.ht = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t.ht); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 501, 501, 0, gl.RED, gl.FLOAT, u.h);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          cached.push(t); dirty = true;
+        }).catch(function () { t.dead = true; }).then(function () { busyTiles--; t.busy = false; });
+      })(wanted.shift());
+      if (cached.length > CAP) {
+        cached.sort(function (a, b) { return a.used - b.used; });
+        while (cached.length > CAP && cached[0].used < tick - 1) { var o = cached.shift(); gl.deleteTexture(o.ct); gl.deleteTexture(o.ht); o.ct = o.ht = o.h = null; }
+      }
+    }
+    /** Ground height at a block, from the finest tile loaded. */
+    function heightAt(s, bx, bz) {
+      for (var l = 1; l < 4 && s.has; l++) {
+        var z = span(l), x = Math.floor(bx / z), y = Math.floor(bz / z), t = s.has[l][x + ',' + y];
+        if (t && t.h) { var h = t.h[Math.round((bz / z - y) * 500) * 501 + Math.round((bx / z - x) * 500)]; if (h > -9000) return h; }
+      }
+      return SEA;
+    }
+    /** Space -> block, and back. A flat map only ever turns about its middle, so it stays level. */
+    function ground(s, x, z) { var c = Math.cos(s.py), n = Math.sin(s.py), dx = x - s.x, dz = z - s.z, q = s.set; return { x: (c * dx - n * dz) / q.K + q.x + q.side / 2, z: (n * dx + c * dz) / q.K + q.z + q.side / 2 }; }
+    function space(s, bx, by, bz) { var c = Math.cos(s.py), n = Math.sin(s.py), q = s.set, dx = (bx - q.x - q.side / 2) * q.K, dz = (bz - q.z - q.side / 2) * q.K; return [s.x + c * dx + n * dz, s.y + (by - SEA) * q.K, s.z - n * dx + c * dz]; }
+    function spotUrl(s, b) { return mapUrl(s.p.srv, s.p.mv) + '#at=' + Math.round(b.x) + ',' + Math.round(heightAt(s, b.x, b.z)) + ',' + Math.round(b.z); }
+    function land3(s, B, V, cx, cy) {
+      var q = s.set; if (!q) return;
+      if (!s.gt) groundTex(s);
+      var P = P4, u = P.u, C = camera(B), eye = [cam.x + B.b[0] * cam.d, cam.y + B.b[1] * cam.d, cam.z + B.b[2] * cam.d];
+      var gap = Math.max(cam.d * 0.05, Math.min(1, Math.hypot(eye[0] - s.x, eye[1] - s.y, eye[2] - s.z) - 2.4)), low = SEA - q.side * 0.022;
+      gl.useProgram(P.p); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniform1i(u.ct, 0); gl.uniform1i(u.ht, 1);
+      gl.uniform4f(u.rg, q.x, q.z, q.side, 0); gl.uniform4f(u.vw, s.p.x0, s.p.z0, s.p.side, 0); gl.uniform3f(u.at, s.x, s.y, s.z); gl.uniform3f(u.T, cam.x, cam.y, cam.z); gl.uniform3fv(u.eye, eye);
+      gl.uniform1f(u.m, s.m); gl.uniform1f(u.K, q.K); gl.uniform1f(u.f, F); gl.uniform1f(u.d, cam.d); gl.uniform1f(u.zn, gap * 0.4); gl.uniform1f(u.zf, cam.d + 60);
+      gl.uniform2f(u.res, W, H); gl.uniform2f(u.ctr, cx, cy); gl.uniformMatrix3fv(u.V, false, V);
+      gl.uniformMatrix3fv(u.O, true, mul(C, flip3(orient(s, B)))); gl.uniformMatrix3fv(u.R, true, about(1, s.py));
+      function sheet(N, part) { var g = grid(N); gl.uniform1i(u.part, part); gl.bindBuffer(gl.ARRAY_BUFFER, g.v); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.i); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); }
+      function plain(part, h) { gl.uniform1f(u.own, 0); gl.uniform1i(u.mask, 0); gl.uniform4f(u.tl, q.x, q.z, q.side, 0); gl.uniform3f(u.lv, h, low, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s.gt); sheet(50, part); }
+      // Unmapped ground, worked out from the seed, lies underneath: real terrain always covers it.
+      gl.depthMask(false); plain(1, SEA); gl.depthMask(true);
+      gl.uniform3f(u.lv, SEA, low, 0);
+      function place3(t) {
+        var z = span(t.l), c = space(s, (t.x + 0.5) * z, SEA, (t.z + 0.5) * z), rad = z * q.K * 0.75 + 0.05, x = c[0] - cam.x, y = c[1] - cam.y, w = cam.d - dot(B.b, x, y, c[2] - cam.z);
+        if (s.m === 1) {
+          if (w < -rad) return null;
+          if (w > rad * 1.2) { var sr = F * rad / (w - rad), sx = cx + F * dot(B.r, x, y, c[2] - cam.z) / w, sy = cy - F * dot(B.u, x, y, c[2] - cam.z) / w; if (sx + sr < 0 || sx - sr > W || sy + sr < 0 || sy - sr > H) return null; }
+        }
+        var dist = Math.max(cam.d * 0.25, Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]) - rad * 0.85);
+        return { dist: dist, px: z / 500 * q.K * F * dpr / dist };   // how big one of its columns looks
+      }
+      /** Draw a tile, with finer ones in place of the parts that are close. True if it (or they) covered its ground. */
+      function visit(t, e) {
+        want(t, e.dist); var ready = !!t.ct, mask = 0;
+        if (t.l > 1 && e.px > (small ? 1.8 : 1.15)) for (var j = 0; j < 5; j++) for (var i = 0; i < 5; i++) {
+          var k = s.has[t.l - 1][(t.x * 5 + i) + ',' + (t.z * 5 + j)]; if (!k) continue;
+          var ke = place3(k); if (ke && visit(k, ke)) mask |= 1 << (j * 5 + i);
+        }
+        if (!ready) return false;
+        var N = [50, 125, 250, 500].filter(function (n) { return e.px * 500 / n <= (small ? 4 : 2.5); })[0] || 500; if (small && N > 250) N = 250;
+        var z = span(t.l); gl.uniform1f(u.own, 1); gl.uniform1i(u.mask, mask); gl.uniform4f(u.tl, t.x * z, t.z * z, z, 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t.ht); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.ct); sheet(N, 0);
+        return true;
+      }
+      for (var id in s.has[3]) { var e = place3(s.has[3][id]); if (e) visit(s.has[3][id], e); }
+      plain(2, SEA);
+      if (eye[1] < s.y + (low - SEA) * q.K) { gl.disable(gl.DEPTH_TEST); plain(3, low); }
+      gl.disable(gl.DEPTH_TEST);
+    }
+    /** Globe to flat map, or back. */
+    function morph(s, flat) {
+      if (!gl || s.flat === flat) return;
+      s.vx = s.vy = 0; home(s);
+      if (flat) { survey(s); if (!s.back) s.rot = facing(s, cam.yaw); else s.rot = facing(s, cam.yaw); s.py = cam.yaw; } else if (inside === s) inside = null;
+      s.flat = flat; s.a.classList.toggle('flat', flat); dirty = true; hopFor(); allFlat();
+      try { localStorage.setItem('mc-flat', JSON.stringify(S.filter(function (q) { return q.flat; }).map(function (q) { return q.p.srv + '/' + q.p.mv; }))); } catch (e) { /* private mode */ }
+    }
+    function allFlat() { var all = S.every(function (s) { return s.flat; }), b = $('v-flat'), t = all ? 'Show every world as a globe' : 'Show every world as a flat map'; b.setAttribute('aria-pressed', all ? 'true' : 'false'); b.title = t; b.setAttribute('aria-label', t); }
+    /** Worlds left flat last time open flat. */
+    function recall() {
+      var l = []; try { l = JSON.parse(localStorage.getItem('mc-flat') || '[]'); } catch (e) { /* private mode */ }
+      S.forEach(function (s) { if (Array.isArray(l) && l.indexOf(s.p.srv + '/' + s.p.mv) >= 0) { s.flat = true; s.py = cam.yaw; s.a.classList.add('flat'); survey(s).then(function () { if (s.flat) { s.m = 1; dirty = true; } }); } }); allFlat();
+    }
+
+    // ── moving over a flat map ──
+    function ray(px, py) {
+      var B = basis(cam), x = (px - (box.l + box.r) / 2) / F, y = -(py - (box.t + box.b) / 2) / F;
+      return { o: [cam.x + B.b[0] * cam.d, cam.y + B.b[1] * cam.d, cam.z + B.b[2] * cam.d], d: [B.r[0] * x + B.u[0] * y - B.b[0], B.r[1] * x + B.u[1] * y - B.b[1], B.r[2] * x + B.u[2] * y - B.b[2]] };
+    }
+    /** Where a point on screen meets a flat map, at a given height (the ground under the camera's aim, if it's over this map). */
+    function hit(s, px, py) {
+      if (!s.set) return null;
+      var r = ray(px, py), y = inside === s ? cam.y : s.y, t = (y - r.o[1]) / r.d[1]; if (!(t > 0)) return null;
+      var x = r.o[0] + r.d[0] * t, z = r.o[2] + r.d[2] * t, b = ground(s, x, z), q = s.set;
+      return b.x < q.x || b.z < q.z || b.x > q.x + q.side || b.z > q.z + q.side ? null : { x: x, y: y, z: z, t: t };
+    }
+    /** The first ground a line of sight meets, hills and builds included. */
+    function look(s, px, py) {
+      if (!s.set) return null;
+      var r = ray(px, py), K = s.set.K, q = s.set, y0 = s.y, dy = r.d[1]; if (dy > -1e-4) return hit(s, px, py);
+      var a = Math.max(0, (y0 + (1030 - SEA) * K - r.o[1]) / dy), b = (y0 + (-64 - SEA) * K - r.o[1]) / dy; if (!(b > 0)) return null;
+      for (var i = 0, n = 700, was = a; i <= n; i++) {
+        var t = a + (b - a) * i / n, g = ground(s, r.o[0] + r.d[0] * t, r.o[2] + r.d[2] * t);
+        if (g.x >= q.x && g.z >= q.z && g.x <= q.x + q.side && g.z <= q.z + q.side && (r.o[1] + dy * t - y0) / K + SEA <= heightAt(s, g.x, g.z)) {
+          for (var k = 0; k < 8; k++) { var c = (was + t) / 2, e = ground(s, r.o[0] + r.d[0] * c, r.o[2] + r.d[2] * c); if ((r.o[1] + dy * c - y0) / K + SEA <= heightAt(s, e.x, e.z)) t = c; else was = c; }
+          return { x: r.o[0] + r.d[0] * t, y: r.o[1] + dy * t, z: r.o[2] + r.d[2] * t, t: t };
+        }
+        was = t;
+      }
+      return null;
+    }
+    function aim(s) { var b = ground(s, cam.x, cam.z), q = s.set; b.x = Math.max(q.x, Math.min(q.x + q.side, b.x)); b.z = Math.max(q.z, Math.min(q.z + q.side, b.z)); return b; }
+    /** Zoom towards (or away from) the ground under the pointer. False when there's no flat map there. */
+    function overLand(f, px, py) {
+      var s = inside, h = null;
+      if (!s) S.forEach(function (o) { if (o.flat && o.m === 1) { var k = look(o, px, py); if (k && (!h || k.t < h.t)) { h = k; s = o; } } }); else h = look(s, px, py);
+      if (!s || (!inside && f > 1)) return false;
+      var d = Math.max(110 * s.set.K, Math.min(far * 1.6, cam.d * f)), g = 1 - d / cam.d;
+      if (f > 1) { var out = Math.min(1, -g * 0.5); cam.x += (s.x - cam.x) * out; cam.y += (s.y - cam.y) * out; cam.z += (s.z - cam.z) * out; }
+      else if (h) { cam.x += (h.x - cam.x) * g; cam.y += (h.y - cam.y) * g; cam.z += (h.z - cam.z) * g; }
+      cam.d = d; return true;
+    }
+    /** Dragging close up slides the map along under the pointer. */
+    function walk(a, b) {
+      var p = hit(inside, a.x, a.y), q = hit(inside, b.x, b.y); if (!p || !q) { slide((b.x - a.x), 0); return; }
+      cam.x += p.x - q.x; cam.z += p.z - q.z; vel.x = vel.y = 0; dirty = true;
+    }
+    /** Close over a flat map: keep the aim on its ground and the camera above it. */
+    function settle() {
+      var was = inside; inside = null;
+      if (!uni.classList.contains('fly') || was) S.forEach(function (s) { if (s.flat && s.m === 1 && s.set && cam.d < (was === s ? 2.7 : 2.4) && Math.hypot(cam.x - s.x, cam.y - s.y, cam.z - s.z) < 2.3) inside = s; });
+      var s = inside; if (s !== was) { sky.classList.toggle('near', !!s); if (s) set(null); hopFor(); }
+      if (!s) return;
+      var b = aim(s), k = Math.max(0, Math.min(1, (2.4 - cam.d) / 1.2)), p = space(s, b.x, heightAt(s, b.x, b.z), b.z); cam.x = p[0]; cam.z = p[2]; cam.y += (s.y + (p[1] - s.y) * k - cam.y) * 0.25; if (Math.abs(cam.y - p[1]) > 1e-4) again = true;
+      cam.pitch = Math.max(0.1, cam.pitch);
+      for (var i = 0; i < 40 && cam.pitch < 1.3; i++) { var B = basis(cam), e = ground(s, cam.x + B.b[0] * cam.d, cam.z + B.b[2] * cam.d); if ((cam.y + B.b[1] * cam.d - s.y) / s.set.K + SEA > heightAt(s, e.x, e.z) + 12) break; cam.pitch += 0.03; }
+    }
+    var again = false;
+    /** Would the camera end up inside a planet? */
+    function blocked(d) { var B = basis(cam), x = cam.x + B.b[0] * d, y = cam.y + B.b[1] * d, z = cam.z + B.b[2] * d; return S.some(function (s) { return !s.flat && Math.hypot(x - s.x, y - s.y, z - s.z) < 1.28; }); }
+
+    // ── sharper globes ── A planet that fills a good part of the screen gets its surface
+    // redrawn from the finer tiles, hills shaded. Only the last few keep theirs.
+    var sharp = [];
+    function sharpen() {
+      tick++; pump(); if (again) { again = false; dirty = true; }
+      if (small) return;
+      list.forEach(function (v) { if (!v.s.flat && !v.s.sharp && !sharpBusy && v.r * dpr > 230) { sharpBusy = true; v.s.sharp = true; finer(v.s).catch(function () { /* keep the plain one */ }).then(function () { sharpBusy = false; }); } });
+    }
+    var sharpBusy = false;
+    function finer(s) {
+      return survey(s).then(function () {
+        if (!s.any || !s.pic) { if (!s.pic) s.sharp = false; return; }
+        var p = s.p, N = 2048, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 2 * N; c.height = N; g.drawImage(s.pic, 0, 0, s.pic.width / 2, s.pic.height, 0, 0, N, N);
+        var l = p.side / N > 2.2 ? 2 : 1, todo = Object.keys(s.has[l]).map(function (k) { return s.has[l][k]; }), z = span(l), tmp = document.createElement('canvas'), tg = tmp.getContext('2d'); tmp.width = tmp.height = 501;
+        if (todo.length > 80) { l = 2; z = span(2); todo = Object.keys(s.has[2]).map(function (k) { return s.has[2][k]; }); }
+        g.imageSmoothingQuality = 'high';
+        function next() {
+          var t = todo.shift(); if (!t) return Promise.resolve();
+          return unpack(t).then(function (u) {
+            var im = new ImageData(501, 501), o = im.data, h = u.h, k = 0.05 / Math.pow(5, l - 1);
+            for (var y = 0; y < 501; y++) for (var x = 0; x < 501; x++) {
+              var i = y * 501 + x, a = h[x ? i - 1 : i], b = h[x < 500 ? i + 1 : i], e = h[y ? i - 501 : i], f = h[y < 500 ? i + 501 : i], q = 1; if (Math.min(a, b, e, f) > -9000) q += Math.max(-0.4, Math.min(0.35, (b - a + f - e) * k));
+              o[i * 4] = u.rgb[i * 4] * q; o[i * 4 + 1] = u.rgb[i * 4 + 1] * q; o[i * 4 + 2] = u.rgb[i * 4 + 2] * q; o[i * 4 + 3] = u.rgb[i * 4 + 3];
+            }
+            tg.putImageData(im, 0, 0); g.drawImage(tmp, 0, 0, 500, 500, (t.x * z - p.x0) / p.side * N, (t.z * z - p.z0) / p.side * N, z / p.side * N, z / p.side * N);
+          }).catch(function () { /* that tile stays plain */ }).then(next);
+        }
+        return Promise.all([next(), next(), next()]).then(function () {
+          mirror(c, g, N); put(s, c); sharp.push(s);
+          if (sharp.length > 4) { var o = sharp.shift(); o.sharp = false; if (o.pic) put(o, o.pic); }
+        });
       });
     }
     function put(s, c) {
@@ -1204,11 +1523,12 @@
     var last = 0, clock = 0;
     function frame(now) {
       requestAnimationFrame(frame);
-      var dt = Math.min(0.1, (now - last) / 1000), busy = move || grab || Math.abs(vel.x) + Math.abs(vel.y) > 0.02;
+      var dt = Math.min(0.1, (now - last) / 1000), busy = move || grab || turning() || Math.abs(vel.x) + Math.abs(vel.y) > 0.02;
       if (document.hidden || (!busy && !dirty && (dt < 0.03 || still || !gl))) return;
       last = now; clock += dt;
       if (move) step(now);
       else if (!grab && busy) { cam.yaw += vel.x * dt; tip(vel.y * dt); var k = Math.exp(-dt * 4.5); vel.x *= k; vel.y *= k; dirty = true; } else if (!grab) vel.x = vel.y = 0;
+      if (turning()) turn(dt, now);
       if (dirty || busy) { list = place(); dirty = false; }
       if (gl) paintSpace(dt);
     }
@@ -1224,19 +1544,26 @@
       gl.uniform2f(P3.u.res, W, H); gl.uniform2f(P3.u.ctr, cx, cy); gl.uniform1f(P3.u.f, F); gl.uniform1f(P3.u.d, cam.d); gl.uniform3f(P3.u.T, cam.x, cam.y, cam.z); gl.uniformMatrix3fv(P3.u.V, false, V);
       rings.forEach(function (R) { gl.uniform1f(P3.u.R, R); gl.drawArrays(gl.LINE_LOOP, 0, 192); });
       gl.useProgram(P1.p); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.uniform2f(P1.u.res, W, H);
-      if (!still) S.forEach(function (s) { if (!(move && move.s === s) && !s.hold) s.rot += s.spin * dt / TAU; });
+      if (!still) S.forEach(function (s) { if ((move && move.s === s) || s.hold || s.flat) return; if (s.own) s.own = mul(s.own, about(1, -s.spin * dt)); else s.rot += s.spin * dt / TAU; });
       // Far to near, so closer planets cover the ones behind. The poles lean less than the camera does, to keep the map side in view.
-      gl.uniform1f(P1.u.tilt, cam.pitch * 0.3);
-      for (var i = list.length - 1; i >= 0; i--) {
-        var v = list[i], s = v.s;
-        gl.bindTexture(gl.TEXTURE_2D, s.tex);
-        gl.uniform2f(P1.u.c, v.x, v.y); gl.uniform1f(P1.u.r, v.r); gl.uniform1f(P1.u.aa, 1 / (v.r * dpr)); gl.uniform1f(P1.u.rot, ((s.rot + cam.yaw / TAU) % 1 + 1) % 1); gl.uniform1f(P1.u.raw, s.p.regions ? 0 : 1);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      var all = list.slice(); S.forEach(function (s) { if (s.m > 0 && !list.some(function (v) { return v.s === s; })) all.unshift({ s: s, w: s.at ? s.at.w : 0 }); });
+      for (var i = all.length - 1; i >= 0; i--) {
+        var v = all[i], s = v.s;
+        if (s.m < 0.5 && v.r) globe(v, s, B);
+        if (s.m > 0) land3(s, B, V, cx, cy);
       }
+      sharpen();
+    }
+    function globe(v, s, B) {
+        gl.useProgram(P1.p); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.uniformMatrix3fv(P1.u.M, true, orient(s, B)); gl.uniform1f(P1.u.fade, 1 - Math.min(1, s.m * 2));
+        gl.bindTexture(gl.TEXTURE_2D, s.tex);
+        gl.uniform2f(P1.u.c, v.x, v.y); gl.uniform1f(P1.u.r, v.r * (1 - s.m * 0.5)); gl.uniform1f(P1.u.aa, 1 / (v.r * dpr)); gl.uniform1f(P1.u.raw, s.p.regions ? 0 : 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // ── moving the camera: to a world, back out to everything, or all the way in to a map ──
     function glide(to, ms, s, done) {
-      vel.x = vel.y = 0; var from = Object.assign({}, cam);
+      vel.x = vel.y = 0; var from = Object.assign({}, cam); if (s) home(s);
       to.yaw = from.yaw + Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
       move = { a: from, b: to, s: s, r0: s ? s.rot : 0, r1: s ? facing(s, to.yaw) : 0, t0: performance.now(), ms: still ? 0 : ms, done: done };
       dirty = true;
@@ -1256,7 +1583,9 @@
     function fit() { mark(null); fitted = true; glide(best(), 900); }
     function goTo(s) { fitted = false; mark(s); glide(near(s, Math.min(W, box.b - box.t) * 0.27), 1100, s); }
     function fly(s, inward, done) {
-      var close = near(s, Math.hypot(W, H) * 0.7); uni.classList.add('fly');
+      uni.classList.add('fly');
+      if (s.flat) { if (inward) { s.hold = true; glide(Object.assign({}, cam, inside === s ? { d: cam.d * 0.45 } : { x: s.x, y: s.y, z: s.z, d: 1.1 }), 700, null, done); } else done(); return; }
+      var close = near(s, Math.hypot(W, H) * 0.7);
       if (inward) glide(close, 950, s, function () { s.hold = true; done(); });
       else { var all = best(); cam = close; s.rot = facing(s, close.yaw); glide(all, 1000, s, done); }
     }
@@ -1270,17 +1599,18 @@
       ['x', 'y', 'z'].forEach(function (q, i) { cam[q] = Math.max(-lim, Math.min(lim, cam[q] - B.r[i] * dx * k + B.u[i] * dy * k)); });
     }
     function zoom(f, px, py) {
-      free(); var d = Math.max(2.6, Math.min(far * 1.6, cam.d * f)), g = 1 - d / cam.d;
+      free(); if (overLand(f, px, py)) return;
+      var d = Math.max(1.35, Math.min(far * 1.6, cam.d * f)), g = 1 - d / cam.d; if (f < 1 && blocked(d)) return;
       // Keep what's under the pointer under the pointer.
       slide(-(px - (box.l + box.r) / 2) * g, -(py - (box.t + box.b) / 2) * g); cam.d = d;
     }
     function spot(e) { var o = sky.getBoundingClientRect(); return { x: e.clientX - o.left, y: e.clientY - o.top }; }
-    var ui = '.uni-play,.uni-tools,.uni-draw,.uni-find,.uni-view,.uni-hop';
+    var ui = '.uni-play,.uni-tools,.uni-draw,.uni-find,.uni-view,.uni-hop,.uni-near';
     sky.addEventListener('pointerdown', function (e) {
       if (e.target.closest(ui) || uni.classList.contains('fly') || e.button === 1) return;
       if (!fingers.size) dragged = false;
       fingers.set(e.pointerId, spot(e)); vel.x = vel.y = 0;
-      if (fingers.size === 1) grab = { x: e.clientX, y: e.clientY, t: performance.now(), pan: e.button === 2 || e.shiftKey, on: false };
+      if (fingers.size === 1) grab = { x: e.clientX, y: e.clientY, t: performance.now(), pan: e.button === 2 || e.shiftKey, on: false, s: held(e) };
       pinch = null;
     });
     sky.addEventListener('pointermove', function (e) {
@@ -1288,21 +1618,24 @@
       var p = spot(e);
       if (fingers.size === 1) {
         if (!grab) return;
-        if (!grab.on) { if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5) return; grab.on = dragged = true; free(); sky.setPointerCapture(e.pointerId); sky.classList.add('grab'); }
+        if (!grab.on) { if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5) return; grab.on = dragged = true; if (grab.s && !grab.pan) { if (move) free(); grip(grab.s); } else free(); sky.setPointerCapture(e.pointerId); sky.classList.add('grab'); }
         var dx = p.x - was.x, dy = p.y - was.y, now = performance.now(), dt = Math.max(0.008, (now - grab.t) / 1000); grab.t = now;
-        if (grab.pan) slide(dx, dy);
+        if (inside && !grab.pan) { walk(was, p); }
+        else if (grab.s && !grab.pan) roll(grab.s, dx, dy, dt);
+        else if (grab.pan && !inside) slide(dx, dy);
         else { var yaw = -dx * 0.006, pit = dy * 0.005; cam.yaw += yaw; tip(pit); vel.x = vel.x * 0.6 + yaw / dt * 0.4; vel.y = vel.y * 0.6 + pit / dt * 0.4; }
         fingers.set(e.pointerId, p); dirty = true; return;
       }
       fingers.set(e.pointerId, p); dragged = true;
       var q = Array.from(fingers.values()), mid = { x: (q[0].x + q[1].x) / 2, y: (q[0].y + q[1].y) / 2, d: Math.max(20, Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y)) };
-      if (pinch) { zoom(pinch.d / mid.d, mid.x, mid.y); slide(mid.x - pinch.x, mid.y - pinch.y); }
+      if (pinch) { zoom(pinch.d / mid.d, mid.x, mid.y); if (inside) { cam.yaw -= (mid.x - pinch.x) * 0.006; tip((mid.y - pinch.y) * 0.005); } else slide(mid.x - pinch.x, mid.y - pinch.y); }
       pinch = mid;
     });
     function lift(e) {
       if (!fingers.delete(e.pointerId)) return;
       pinch = null;
-      if (fingers.size) { grab = { x: 0, y: 0, t: performance.now(), pan: false, on: true }; vel.x = vel.y = 0; return; }
+      if (fingers.size) { grab = { x: 0, y: 0, t: performance.now(), pan: false, on: true, s: null }; vel.x = vel.y = 0; return; }
+      if (grab && grab.s && (still || performance.now() - grab.t > 60)) grab.s.vx = grab.s.vy = 0;
       if (still || !grab || grab.pan || performance.now() - grab.t > 60) vel.x = vel.y = 0;   // held still before letting go: no spin
       vel.x = Math.max(-4, Math.min(4, vel.x)); vel.y = Math.max(-3, Math.min(3, vel.y));
       grab = null; sky.classList.remove('grab'); setTimeout(function () { dragged = false; }, 0);
@@ -1316,7 +1649,7 @@
       e.preventDefault(); var p = spot(e), d = e.deltaY * (e.deltaMode === 1 ? 18 : 1); vel.x = vel.y = 0;
       zoom(Math.exp(Math.max(-60, Math.min(60, d)) * (e.ctrlKey ? 0.01 : 0.003)), p.x, p.y);
     }, { passive: false });
-    function nudge(f) { var c = Object.assign({}, cam); c.d = Math.max(2.6, Math.min(far * 1.6, c.d * f)); fitted = false; glide(c, 260); }
+    function nudge(f) { if (inside || S.some(function (s) { return s.flat; }) && !move) { var k = 8, go = function () { zoom(Math.pow(f, 1 / 8), (box.l + box.r) / 2, (box.t + box.b) / 2); if (--k) requestAnimationFrame(go); }; go(); return; } var c = Object.assign({}, cam); c.d = Math.max(1.35, Math.min(far * 1.6, c.d * f)); if (f < 1 && blocked(c.d)) return; fitted = false; glide(c, 260); }
     $('v-in').addEventListener('click', function () { nudge(0.7); }); $('v-out').addEventListener('click', function () { nudge(1.43); }); $('v-fit').addEventListener('click', fit);
     sky.addEventListener('keydown', function (e) {
       if (e.target.closest('input') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1325,23 +1658,36 @@
     });
 
     // ── hopping in: straight there if you're in the game, else the trip is queued and the game opens ──
-    var hop = $('hop'), over = null, on = null;
+    var hop = $('hop'), shape = $('shape'), over = null, on = null;
     function mine() { return who(folk, U.me); }
     function travel(b, url, form, srv, where) { hopTo(b, url, form, srv, where, mine()); }
     function hopFor() {
-      var s = over || S.filter(function (q) { return q.a.classList.contains('focus') || q.a === document.activeElement && q.a.matches(':focus-visible'); })[0] || null, me = mine();
-      if (s && me && me.online && me.srv === s.p.srv && me.world === s.p.mv) s = null;   // already there
-      if (s !== on) { on = s; if (s) { s.a.after(hop); hop.title = 'Go to ' + s.p.name + '\'s spawn point'; } }
-      var q = s && s.at && !s.a.classList.contains('away') ? s.at : null; hop.hidden = !q;
-      if (q) hop.style.transform = 'translate(' + q.x.toFixed(1) + 'px,' + q.y.toFixed(1) + 'px) translate(-50%,-50%)';
+      var s = over || S.filter(function (q) { return q.a.classList.contains('focus') || q.a === document.activeElement && q.a.matches(':focus-visible'); })[0] || null;
+      if (s !== on) { on = s; if (s) { s.a.after(hop, shape); hop.title = 'Go to ' + s.p.name + '\'s spawn point'; } }
+      var q = s && s.at && !s.a.classList.contains('away') ? s.at : null, there = s && here(s);   // already there: nothing to hop to
+      hop.hidden = !q || there; shape.hidden = !q || !gl;
+      if (q) { shape.textContent = s.flat ? 'Show as globe' : 'Show as flat map'; [[hop, shape.hidden ? 0 : -18], [shape, there ? 0 : 18]].forEach(function (b) { b[0].style.transform = 'translate(' + q.x.toFixed(1) + 'px,' + (q.y + b[1]).toFixed(1) + 'px) translate(-50%,-50%)'; }); }
+      $('near').hidden = !inside;
+      if (inside) { $('near-n').textContent = inside.p.name; $('near-hop').hidden = here(inside); }
     }
+    function here(s) { var me = mine(); return !!(me && me.online && me.srv === s.p.srv && me.world === s.p.mv); }
     orbs.forEach(function (a, i) {
       a.addEventListener('mouseenter', function () { set(S[i]); });
-      a.addEventListener('mouseleave', function (e) { if (e.relatedTarget !== hop) set(null); });
-      a.addEventListener('focus', hopFor); a.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== hop) hopFor(); }, 0); });
+      a.addEventListener('mouseleave', function (e) { if (e.relatedTarget !== hop && e.relatedTarget !== shape) set(null); });
+      a.addEventListener('focus', hopFor); a.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== hop && document.activeElement !== shape) hopFor(); }, 0); });
     });
     function set(s) { if (over && over !== s) { over.a.classList.remove('hov'); if (!uni.classList.contains('fly')) over.hold = false; } over = s; if (s) { s.a.classList.add('hov'); s.hold = true; } hopFor(); }
-    hop.addEventListener('mouseleave', function (e) { if (!over || e.relatedTarget !== over.a) set(null); });
+    [hop, shape].forEach(function (b) { b.addEventListener('mouseleave', function (e) { if (!over || e.relatedTarget !== over.a && e.relatedTarget !== hop && e.relatedTarget !== shape) set(null); }); });
+    shape.addEventListener('click', function () { if (on) morph(on, !on.flat); });
+    $('near-shape').addEventListener('click', function () { if (inside) { var s = inside; morph(s, false); goTo(s); } });
+    $('near-hop').addEventListener('click', function () { if (inside) travel($('near-hop'), '/worlds/hop-to', { mv: inside.p.mv }, inside.p.srv, inside.p.name); });
+    $('near-map').addEventListener('click', function (e) { if (inside) { $('near-map').href = spotUrl(inside, ground(inside, cam.x, cam.z)); open(inside, $('near-map').href, e); } });
+    $('v-flat').addEventListener('click', function () { var to = !S.every(function (s) { return s.flat; }); S.forEach(function (s) { morph(s, to); }); if (inside && !to) fit(); });
+    // Over a flat map, a click opens the real map at that spot.
+    sky.addEventListener('click', function (e) {
+      if (!inside || dragged || e.target.closest(ui) || e.target.closest('.orb,.uni-draw')) return;
+      var p = spot(e), h = look(inside, p.x, p.y); if (h) open(inside, spotUrl(inside, ground(inside, h.x, h.z)), e);
+    });
     hop.addEventListener('click', function () { if (on) travel(hop, '/worlds/hop-to', { mv: on.p.mv }, on.p.srv, on.p.name); });
     $('crew-l').addEventListener('click', function (e) {
       var b = e.target.closest('[data-join]'), p = b && folk.filter(function (q) { return q.name === b.getAttribute('data-join'); })[0];
@@ -1390,7 +1736,7 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) { var s = S.filter(function (q) { return q.hold; })[0]; if (s) try { sessionStorage.setItem('mc-back', s.p.srv + '/' + s.p.mv); } catch (x) { /* private mode */ } arrive(); } });
 
     meet(folk); people(); measure(); S.forEach(function (s) { s.rot = facing(s, cam.yaw); });
-    try { if (!gl) throw new Error('no WebGL'); start(); arrive(); requestAnimationFrame(frame); }
+    try { if (!gl) throw new Error('no WebGL'); start(); recall(); arrive(); requestAnimationFrame(frame); }
     catch (err) { gl = null; console.warn('planets: flat view,', err.message); uni.classList.add('nogl'); S.forEach(function (s) { s.a.style.backgroundImage = 'url("' + s.p.ground + '")'; }); requestAnimationFrame(frame); }
     new ResizeObserver(function () { if (sky.clientWidth !== W || sky.clientHeight !== H) measure(); }).observe(sky);
   }

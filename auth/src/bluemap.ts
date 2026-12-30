@@ -10,7 +10,7 @@
 //   * Features (map_features, the source of truth) are pushed as BlueMap markers
 //     through ClaudeBuild's /bluemap_markers (secret ones only while secrets are public).
 import type { Hono, Context } from "hono";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { currentSession } from "./session.ts";
 import { db } from "./db.ts";
 import { SERVERS, isEnabled, type ServerId } from "./servers.ts";
@@ -243,6 +243,27 @@ export async function blueMapMaps(): Promise<string[]> {
   return maps;
 }
 
+// ── relief: which of BlueMap's far-view tiles exist, for Home's flat maps ─────
+// Each tile is a 501x1002 PNG: colours on top, ground heights below. Level 1 is one
+// block per pixel, 2 is five, 3 is twenty-five.
+const reliefMemo = new Map<string, { at: number; v: Record<string, Array<[number, number]>> }>();
+function reliefTiles(mv: string): Record<string, Array<[number, number]>> {
+  const hit = reliefMemo.get(mv);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const v: Record<string, Array<[number, number]>> = {};
+  for (const lod of ["1", "2", "3"]) {
+    v[lod] = [];
+    try {
+      for (const f of readdirSync(`${SERVERS[SRV].gamedataDir}/bluemap/web/maps/${mv}/tiles/${lod}`, { recursive: true }) as string[]) {
+        const m = /^x(-?\d+)z(-?\d+)\.png$/.exec(String(f).replace(/\//g, ""));   // x-1/2/z3.png is tile -12, 3
+        if (m) v[lod].push([Number(m[1]), Number(m[2])]);
+      }
+    } catch { /* not drawn yet */ }
+  }
+  reliefMemo.set(mv, { at: Date.now(), v });
+  return v;
+}
+
 // ── proxy ────────────────────────────────────────────────────────────────────
 const SAFE_STATIC = /^(?:index\.html|settings\.json|favicon\.(?:ico|png|svg)|manifest\.json|(?:assets|lang|js|css)\/[A-Za-z0-9._\/-]{1,200})$/;
 const SAFE_MAP = /^maps\/([A-Za-z0-9_-]{1,32})\/[A-Za-z0-9._\/-]{1,200}$/;
@@ -261,6 +282,8 @@ export function mountBlueMap(app: Hono): void {
         .map((p) => ({ uuid: offlineUuid(p.name), name: p.name, foreign: p.world !== lp[1], position: { x: p.x, y: p.y, z: p.z }, rotation: { pitch: 0, yaw: 0, roll: 0 } }));
       return c.json({ players }, 200, { "Cache-Control": "private, no-store" });
     }
+    const rl = /^relief\/([A-Za-z0-9_-]{1,32})\.json$/.exec(rel);
+    if (rl) return c.json(mappedWorlds().includes(rl[1]) ? reliefTiles(rl[1]) : {}, 200, { "Cache-Control": "private, max-age=60" });
     if (/\/live\/players/.test(rel)) return c.text("not found", 404);
     const mm = SAFE_MAP.exec(rel);
     if (!(SAFE_STATIC.test(rel) || (mm && mappedWorlds().includes(mm[1])))) return c.text("not found", 404);

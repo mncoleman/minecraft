@@ -5,3 +5,5 @@ data
 *.sqlite
 *.sqlite-*
 .git
+
+__pycache__
