@@ -322,7 +322,7 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
   <aside class="crew" id="crew" aria-label="People">
     <button type="button" class="crew-h" id="crew-h" aria-expanded="true" aria-controls="crew-l"><span>People</span><span class="crew-n" id="crew-n"></span></button>
     <div class="crew-l" id="crew-l"></div>
-    <a class="crew-f" href="/worlds?view=people">All players and time played</a>
+    <div class="crew-f"><a class="pill" href="/worlds?view=people">${icon("users")} All players and time played</a></div>
   </aside>
 </div>
 <script>window.UNI=${boot}</script><script src="/map/assets/universe.js?v=${mapAssetV()}"></script>
@@ -405,7 +405,7 @@ const HOME_CSS = `
 .per-b i{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 @media (hover:none){.per-j{opacity:1;pointer-events:auto}.per-r.can .per-t{padding-right:60px}.hopbtn.per-j{height:34px;line-height:34px}}
 .per em.on{color:var(--accent);font-weight:650}
-.crew-f{display:flex;align-items:center;margin:0 .75rem;padding:0 .6rem;height:60px;border-top:1px solid var(--line);font-size:.84rem}
+.crew-f{margin:0 .75rem;padding:.75rem 0;border-top:1px solid var(--line)}.crew-f .pill{display:flex;justify-content:center;width:100%;min-height:38px;font-size:.8rem;white-space:nowrap}
 @media (max-width:900px){
   .uni{position:relative;display:block}.sky{height:calc(100% - 57px)}
   .crew{position:absolute;left:0;right:0;bottom:0;border-left:0;border-top:1px solid var(--line)}
