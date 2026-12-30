@@ -23,6 +23,7 @@ export const CHANGELOG: Release[] = [
     title: "Spin the planets, or unroll them",
     items: [
       "On Home, drag a planet to spin it any way you like. Planets are sharper up close.",
+      "Everywhere else on Home, drag to move and right-drag to turn (two fingers on a phone).",
       "Point at a planet and press Show as flat map. It unrolls into the world's real 3D terrain, builds included, and you can zoom right down to it. Click the ground to open the map at that spot.",
       "Download any world: hit Export on the Worlds tab to get a copy you can open in Minecraft Java.",
       "The 3D map shows real blocks more than twice as far out on computers.",
@@ -311,8 +312,8 @@ async function homePage(me: { sub: string; username: string; admin: boolean }): 
       <li><b>Play</b> opens the game in a new tab and connects you by itself.</li>
       <li><b>First time only:</b> on the title screen, open <b>Edit Profile</b> and set your name to <b>${esc(me.username)}</b> so it matches your account.</li>
       <li>Each planet is a world. ${WORLD_EXPLAINER}</li>
-      <li>Drag the space to look around, or drag a planet to spin it. Scroll or pinch to zoom. The frame button brings every world back into view.</li>
-      <li>Point at a planet and press <b>Show as flat map</b> to unroll it into its real 3D terrain. Zoom in as far as you like: drag to move over it, right-drag to turn, and click the ground to open the map there.</li>
+      <li>Drag to move, right-drag (two fingers on a phone) to turn, and scroll or pinch to zoom. Drag a planet to spin it. The frame button brings every world back into view.</li>
+      <li>Point at a planet and press <b>Show as flat map</b> to unroll it into its real 3D terrain. Zoom in as far as you like, and click the ground to open the map there.</li>
       <li>Point at a planet and press <b>Hop in</b> to go there, or <b>Join</b> beside a person to go to them. If the game isn't open yet, it opens and drops you there.</li>
       <li>Click a planet to open its map and see who is there. Click a person to go to where they are.</li>
       <li>A grey-rimmed planet hasn't been mapped yet, so its ground is worked out from the world's seed.</li>

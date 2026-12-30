@@ -1232,7 +1232,6 @@
     function held(e) { if (!gl) return null; var p = spot(e); return front(p.x, p.y); }
     function grip(s) { s.vx = s.vy = 0; if (!s.flat && !s.own) { var B = basis(cam); s.own = mul(camera(B), flip3(orient(s, B))); s.back = null; } }
     function swing(s, ax, ay) {
-      if (s.flat) { s.py += ax; tip(ay); dirty = true; return; }
       var C = camera(basis(cam)); s.own = mul(C, mul(mul(about(0, ay), about(1, ax)), mul(flip3(C), s.own)));
     }
     function roll(s, dx, dy, dt) {
@@ -1245,7 +1244,7 @@
     function turn(dt, now) {
       S.forEach(function (s) {
         if (s.back) { var t = still ? 1 : Math.min(1, (now - s.back.t0) / 900); s.back.e = t * t * (3 - 2 * t); if (t >= 1) s.back = null; }
-        if (!grab && Math.abs(s.vx) + Math.abs(s.vy) > 0.02) { if (s.own || s.flat) swing(s, s.vx * dt, s.vy * dt); var k = Math.exp(-dt * 2.6); s.vx *= k; s.vy *= k; }
+        if (!grab && Math.abs(s.vx) + Math.abs(s.vy) > 0.02) { if (s.own) swing(s, s.vx * dt, s.vy * dt); var k = Math.exp(-dt * 2.6); s.vx *= k; s.vy *= k; }
         var to = s.flat ? 1 : 0;
         if (s.m !== to && (!to || s.set)) s.m = still ? to : to ? Math.min(1, s.m + dt / 1.5) : Math.max(0, s.m - dt / 1.2);
       });
@@ -1492,10 +1491,12 @@
       else if (h) { cam.x += (h.x - cam.x) * g; cam.y += (h.y - cam.y) * g; cam.z += (h.z - cam.z) * g; }
       cam.d = d; return true;
     }
-    /** Dragging close up slides the map along under the pointer. */
-    function walk(a, b) {
-      var p = hit(inside, a.x, a.y), q = hit(inside, b.x, b.y); if (!p || !q) { slide((b.x - a.x), 0); return; }
-      cam.x += p.x - q.x; cam.z += p.z - q.z; vel.x = vel.y = 0; dirty = true;
+    /** Dragging moves the view: over a flat map the ground stays under the pointer, elsewhere everything slides. */
+    function walk(s, a, b) {
+      vel.x = vel.y = 0; dirty = true;
+      var p = s && hit(s, a.x, a.y), q = p && hit(s, b.x, b.y), x = q && p.x - q.x, z = q && p.z - q.z;
+      if (!q || Math.hypot(x, z) > cam.d * 0.6) { slide(b.x - a.x, inside ? 0 : b.y - a.y); return; }   // off the map, or skimming the horizon
+      cam.x += x; cam.z += z;
     }
     /** Close over a flat map: keep the aim on its ground and the camera above it. */
     function settle() {
@@ -1622,7 +1623,7 @@
     }
     function land() { uni.classList.remove('fly'); S.forEach(function (s) { s.hold = false; }); mark(null); fitted = true; cam = best(); dirty = true; }
 
-    // ── hands: drag to look around, wheel or pinch to zoom, right-drag or two fingers to slide ──
+    // ── hands: drag to move, right-drag (or two fingers) to turn, wheel or pinch to zoom, drag a globe to spin it ──
     var fingers = new Map(), dragged = false, pinch = null;
     function free() { fitted = false; move = null; mark(null); dirty = true; }
     function slide(dx, dy) {
@@ -1638,11 +1639,12 @@
     function spot(e) { var o = sky.getBoundingClientRect(); return { x: e.clientX - o.left, y: e.clientY - o.top }; }
     var ui = '.uni-play,.uni-tools,.uni-draw,.uni-find,.uni-view,.uni-hop,.uni-near';
     sky.addEventListener('pointerdown', function (e) {
-      if (e.target.closest(ui) || uni.classList.contains('fly') || e.button === 1) return;
+      // A drag may start on a planet's hover buttons: they sit right in the middle of it.
+      if ((e.target.closest(ui) && !e.target.closest('.uni-hop')) || uni.classList.contains('fly') || e.button === 1) return;
       if (e.pointerType === 'mouse') fingers.clear();   // one mouse: anything left over is a release we never heard about
       if (!fingers.size) dragged = false;
       fingers.set(e.pointerId, spot(e)); vel.x = vel.y = 0;
-      if (fingers.size === 1) grab = { x: e.clientX, y: e.clientY, t: performance.now(), pan: e.button === 2 || e.shiftKey, on: false, s: held(e) };
+      if (fingers.size === 1) grab = { x: e.clientX, y: e.clientY, t: performance.now(), turn: e.button === 2 || e.shiftKey, on: false, s: held(e) };
       pinch = null;
     });
     // The links are plain circles over the picture: only the world really in front may take the pointer.
@@ -1656,25 +1658,24 @@
       var p = spot(e);
       if (fingers.size === 1) {
         if (!grab) return;
-        if (!grab.on) { if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5) return; grab.on = dragged = true; if (grab.s && !grab.pan) { if (move) free(); grip(grab.s); } else free(); sky.setPointerCapture(e.pointerId); sky.classList.add('grab'); }
+        if (!grab.on) { if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5) return; grab.on = dragged = true; if (grab.s && !grab.s.flat && !grab.turn) { if (move) free(); grip(grab.s); } else free(); sky.setPointerCapture(e.pointerId); sky.classList.add('grab'); }
         var dx = p.x - was.x, dy = p.y - was.y, now = performance.now(), dt = Math.max(0.008, (now - grab.t) / 1000); grab.t = now;
-        if (inside && !grab.pan) { walk(was, p); }
-        else if (grab.s && !grab.pan) roll(grab.s, dx, dy, dt);
-        else if (grab.pan && !inside) slide(dx, dy);
-        else { var yaw = -dx * 0.006, pit = dy * 0.005; cam.yaw += yaw; tip(pit); vel.x = vel.x * 0.6 + yaw / dt * 0.4; vel.y = vel.y * 0.6 + pit / dt * 0.4; }
+        if (grab.turn) { var yaw = -dx * 0.006, pit = dy * 0.005; cam.yaw += yaw; tip(pit); vel.x = vel.x * 0.6 + yaw / dt * 0.4; vel.y = vel.y * 0.6 + pit / dt * 0.4; }
+        else if (grab.s && !grab.s.flat) roll(grab.s, dx, dy, dt);
+        else walk(inside || grab.s, was, p);
         fingers.set(e.pointerId, p); dirty = true; return;
       }
       fingers.set(e.pointerId, p); dragged = true;
       var q = Array.from(fingers.values()), mid = { x: (q[0].x + q[1].x) / 2, y: (q[0].y + q[1].y) / 2, d: Math.max(20, Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y)) };
-      if (pinch) { zoom(pinch.d / mid.d, mid.x, mid.y); if (inside) { cam.yaw -= (mid.x - pinch.x) * 0.006; tip((mid.y - pinch.y) * 0.005); } else slide(mid.x - pinch.x, mid.y - pinch.y); }
+      if (pinch) { zoom(pinch.d / mid.d, mid.x, mid.y); cam.yaw -= (mid.x - pinch.x) * 0.006; tip((mid.y - pinch.y) * 0.005); }
       pinch = mid;
     });
     function lift(e) {
       if (!fingers.delete(e.pointerId)) return;
       pinch = null;
-      if (fingers.size) { grab = { x: 0, y: 0, t: performance.now(), pan: false, on: true, s: null }; vel.x = vel.y = 0; return; }
+      if (fingers.size) { grab = { x: 0, y: 0, t: performance.now(), turn: false, on: true, s: null }; vel.x = vel.y = 0; return; }
       if (grab && grab.s && (still || performance.now() - grab.t > 60)) grab.s.vx = grab.s.vy = 0;
-      if (still || !grab || grab.pan || performance.now() - grab.t > 60) vel.x = vel.y = 0;   // held still before letting go: no spin
+      if (still || !grab || !grab.turn || performance.now() - grab.t > 60) vel.x = vel.y = 0;   // held still before letting go: no spin
       vel.x = Math.max(-4, Math.min(4, vel.x)); vel.y = Math.max(-3, Math.min(3, vel.y));
       grab = null; sky.classList.remove('grab'); setTimeout(function () { dragged = false; }, 0);
     }
