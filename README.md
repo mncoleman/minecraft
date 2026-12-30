@@ -484,6 +484,7 @@ Back up these items regularly:
 | Feedback to GitHub issues | `GITHUB_ISSUES_TOKEN`, `GITHUB_REPO`. Make the labels `panel-feedback`, `feedback`, `enhancement`, `bug`, `complete`, `could-not-fulfil`, `in-progress`. |
 | Voice relay | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` (Cloudflare Realtime TURN key). Without them voice still works, but only between players whose networks allow direct connections. |
 | AI MCP connector (Claude, ChatGPT) | Endpoint `https://<panel host>/mcp`. Setup and tokens at `/ai` (`/claude` redirects). |
+| Daily logs | `/players/<name>` (`auth/src/daylog.ts`). AIs add bullets with the `daily_log` MCP tool; builds and block counts come from the job records. Days follow `PANEL_TZ` (default `America/Denver`). |
 | 3D map | BlueMap. Turn on the map for each world in the panel. mc-auth writes `plugins/BlueMap/maps/<world>.conf`. The Map tab shows render progress for both views: the top-down renderer's queue, and BlueMap's state, which mc-auth reads over RCON (`bluemap`, `bluemap maps`). *Clean view* hides the panel and shows only BlueMap's own controls. |
 
 To update the gun icons after a change to the gun pack, see "Guns" in

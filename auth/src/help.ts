@@ -57,6 +57,7 @@ const FAQS: { q: string; a: string }[] = [
   { q: "What is a world?", a: "A world is its own separate map with its own builds, like a separate save file. Everyone starts in the Lobby. You can visit any world from the Worlds tab." },
   { q: "How do I get my own world instead of the Lobby?", a: "Open the Worlds tab and create a world. Your builds there save automatically." },
   { q: "Can I download a world?", a: "Yes, any world. Open the Worlds tab and hit Export to get a .zip. Unzip it into your Minecraft Java saves folder and open it in singleplayer. Player inventories aren't included." },
+  { q: "Can I see what everyone did today?", a: "Yes. Open Worlds, then People, and click a name for their daily log: a calendar, what their AI wrote about its work, every build with its block counts, where they were and what they did by hand." },
   { q: "Is there a map of my world?", a: "Yes: the Map tab draws each world from its save in Minecraft map colours, with walls, buildings and places on top. Areas like the fortress open floor by floor, with every lever, wire and lamp. Hit Render now on a world that has no map yet." },
   { q: "Can other people build in my world?", a: "Yes. Every world is open: anyone on the server can visit and build in it, the same way you can in theirs." },
   { q: "Why can I not craft a crossbow, a shield, or some other newer item?", a: "Because this is the 1.8 version of Minecraft, and those were added later. See the version section above for what is and is not in this version." },

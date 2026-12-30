@@ -151,7 +151,7 @@ function peopleView(
       : '<span class="hint">No worlds</span>';
     const joined = r.u.created_at ? new Date(r.u.created_at * 1000) : null;
     return `<div class="ppl-row${isMe ? " me" : ""}" data-q="${esc(`${r.u.username} ${r.worlds.map((w) => w.name).join(" ")}`.toLowerCase())}">
-      <div class="ppl-name" title="${esc(r.u.username)}"><b>${esc(r.u.username)}</b>${isMe ? '<span class="ppl-you">you</span>' : ""}</div>
+      <div class="ppl-name" title="See ${esc(r.u.username)}'s daily log"><a href="/players/${encodeURIComponent(r.u.username)}"><b>${esc(r.u.username)}</b></a>${isMe ? '<span class="ppl-you">you</span>' : ""}</div>
       <div class="ppl-status">${status}</div>
       <div class="ppl-worlds">${worlds}</div>
       <div class="ppl-num" title="Time played"><a href="/worlds?view=stats">${r.pl ? fmtDuration(r.pl.sec) : "—"}</a></div>
@@ -179,6 +179,7 @@ function peopleView(
       .ppl-row:hover{background:var(--panel2)}
       .ppl-row.me{box-shadow:inset 3px 0 0 var(--accent)}
       .ppl-name{display:flex;align-items:center;gap:.45rem;min-width:0}
+      .ppl-name a{color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis}.ppl-name a:hover{color:var(--accent)}
       .ppl-name b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
       .ppl-you{flex:none;font:700 .6rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);border:1px solid #244a36;border-radius:999px;padding:.05rem .4rem}
       .ppl-status{min-width:0}
@@ -274,7 +275,7 @@ function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi
   ];
   const isMe = (r: PlayerStats) => r.name.toLowerCase() === me.username.toLowerCase();
   const tr = (r: PlayerStats) => `<tr${isMe(r) ? ' style="background:rgba(70,209,127,.06)"' : ""}>
-      <td data-label="Player" data-v="${esc(r.name.toLowerCase())}"><b>${esc(r.name)}</b>${isMe(r) ? ' <span class="hint">(you)</span>' : ""}</td>
+      <td data-label="Player" data-v="${esc(r.name.toLowerCase())}"><a href="/players/${encodeURIComponent(r.name)}" title="See their daily log"><b>${esc(r.name)}</b></a>${isMe(r) ? ' <span class="hint">(you)</span>' : ""}</td>
       ${cols.map((c) => `<td data-label="${c.label}" data-v="${c.v(r)}" style="text-align:right;font-variant-numeric:tabular-nums">${c.fmt(c.v(r))}</td>`).join("")}
     </tr>`;
   const mine = rows.find(isMe);
@@ -284,7 +285,7 @@ function statsView(me: { username: string }, srv: ServerId, unit: DistUnit = "mi
       { k: "Players", v: rows.length, f: multiServer() ? `have played on ${serverLabel(srv)}` : "have played here", tone: srv, icon: "users", href: "/worlds?view=people" },
       { k: "Time played", v: fmtDuration(tot((r) => r.playSec)), f: "everyone together", icon: "activity" },
       { k: "Distance", v: fmtDistance(tot((r) => r.distanceCm), unit), f: "everyone together", icon: "map" },
-      { k: "Blocks broken", v: tot((r) => r.mined).toLocaleString("en-US"), f: `${tot((r) => r.placed).toLocaleString("en-US")} placed`, tone: "acc", icon: "pickaxe" },
+      { k: "Blocks placed", v: tot((r) => r.placed).toLocaleString("en-US"), f: `${tot((r) => r.mined).toLocaleString("en-US")} broken`, tone: "acc", icon: "pickaxe" },
     ])}
     ${mine ? `<p class="hint" style="margin:.2rem 0 .8rem">You: ${fmtDuration(mine.playSec)} played, ${fmtDistance(mine.distanceCm, unit)} travelled, ${mine.mined.toLocaleString("en-US")} blocks broken, ${mine.placed.toLocaleString("en-US")} placed.</p>` : ""}
     ${rows.length ? `<div class="card"><table class="adm" id="stats-table">

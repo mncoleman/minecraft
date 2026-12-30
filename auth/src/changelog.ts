@@ -20,6 +20,15 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     date: "2026-12-30",
+    title: "See what everyone built today",
+    items: [
+      "Every player has a daily log. Open Worlds, then People, and click a name: pick a day on the calendar to see what they and their AI did.",
+      "If you build with Claude or another AI, it now keeps your log for you: one short line for each thing it finishes. Every build is listed with its block counts, going back to November.",
+      "From today it also shows what you placed and broke by hand, and how long you spent in each world.",
+    ],
+  },
+  {
+    date: "2026-12-30",
     title: "Spin the planets, or unroll them",
     items: [
       "On Home, drag a planet to spin it any way you like. Planets are sharper up close.",

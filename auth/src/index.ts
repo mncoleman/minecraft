@@ -10,6 +10,7 @@ import { mountGoogle } from "./providers/google.ts";
 import { mountEmail } from "./providers/email.ts";
 import { mountAdmin } from "./admin.ts";
 import { mountHelp } from "./help.ts";
+import { mountDayLog, startDayLog } from "./daylog.ts";
 import { mountWorlds } from "./worlds_admin.ts";
 import { mountInvites } from "./invites.ts";
 import { mountProfile } from "./profile.ts";
@@ -136,6 +137,7 @@ mountEmail(app);
 mountAdmin(app);
 mountHelp(app);
 mountWorlds(app);
+mountDayLog(app);
 mountInvites(app);
 mountProfile(app);
 mountGameLink(app);
@@ -208,6 +210,7 @@ warmGlobes();
 // BlueMap (26): map configs with secret masks + Map-tab markers, every 10 minutes.
 startBlueMapSync();
 startClaudeJournalSweep();
+startDayLog();
 
 // Owner-only Telegram presence notifications (no-op unless the bot env is set).
 startTelegramNotifications();

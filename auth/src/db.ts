@@ -577,6 +577,7 @@ export function deleteUser(userId: string): { username: string } | null {
     db.run("DELETE FROM tokens WHERE user_id = ?", [userId]);
     db.run("DELETE FROM mcp_tokens WHERE user_id = ?", [userId]); // Claude connector tokens (table created by mcp.ts at boot)
     db.run("DELETE FROM mcp_jobs WHERE user_id = ?", [userId]);
+    for (const t of ["ai_log", "player_days", "player_day_worlds"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, [userId]);
     db.run("DELETE FROM users WHERE id = ?", [userId]);
   })();
   return { username: u.username };

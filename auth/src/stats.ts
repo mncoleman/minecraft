@@ -169,7 +169,7 @@ export function claudeStats(srv: ServerId): Map<string, { placed: number; broken
   if (srv === "26") sweepClaudeJournals();
   const rows = db.query(`SELECT u.username AS name, COUNT(j.job_id) AS jobs, COALESCE(SUM(c.placed),0) AS placed, COALESCE(SUM(c.broken),0) AS broken
     FROM mcp_jobs j JOIN users u ON u.id = j.user_id LEFT JOIN claude_job_blocks c ON c.job_id = j.job_id
-    WHERE j.server = ? AND j.label NOT LIKE 'undo %' GROUP BY u.id`).all(srv) as Array<{ name: string; jobs: number; placed: number; broken: number }>;
+    WHERE j.server = ? AND j.undone = 0 GROUP BY u.id`).all(srv) as Array<{ name: string; jobs: number; placed: number; broken: number }>;
   return new Map(rows.map((r) => [r.name.toLowerCase(), { placed: r.placed, broken: r.broken, jobs: r.jobs }]));
 }
 
