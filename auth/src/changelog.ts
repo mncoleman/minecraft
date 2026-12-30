@@ -351,6 +351,7 @@ const HOME_CSS = `
 .hopbtn:hover{background:#62e096;color:#06140c}.hopbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}.hopbtn:disabled{opacity:.6}
 .uni-hop{position:absolute;left:0;top:0;z-index:1002;pointer-events:auto;box-shadow:0 2px 12px rgba(0,0,0,.55)}.uni-hop[hidden],.sky.grab .uni-hop,.uni.fly .uni-hop{display:none}
 .uni-shape,.hopbtn.alt{background:#1a2029;color:var(--text);border:1px solid var(--line2);line-height:26px}.uni-shape:hover,.hopbtn.alt:hover{background:var(--line2);color:#fff}
+.orb.behind{pointer-events:none}.orb.cut .orb-c,.orb.cut .orb-s{display:none}
 .orb.flat,.orb.flat .orb-c{border-radius:12px}.orb.flat .orb-c{display:none}
 .uni-near{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:.45rem;padding:.45rem .5rem .45rem .9rem;border-radius:12px;border:1px solid var(--line2);background:rgba(17,21,27,.92);white-space:nowrap}.uni-near[hidden]{display:none}.uni-near b{margin-right:.3rem;max-width:180px;overflow:hidden;text-overflow:ellipsis}
 .uni-view button[aria-pressed="true"]{border-color:var(--accent-b);color:var(--accent)}

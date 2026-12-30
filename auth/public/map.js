@@ -1102,7 +1102,18 @@
         v.push(q);
         s.a.style.width = Math.round(2 * q.r) + 'px'; s.a.style.height = Math.round(2 * q.ry) + 'px'; s.a.style.transform = 'translate(' + (q.x - q.r).toFixed(1) + 'px,' + (q.y - q.ry).toFixed(1) + 'px)'; s.a.style.zIndex = 1000 - Math.round(q.w * 5);
       });
-      names(v, true); hopFor();
+      names(v, true);
+      S.forEach(function (s) {
+        var q = s.at, cut = false; s.clear = q ? q.y : 0;
+        if (inside && inside !== s && q && !s.a.classList.contains('away')) {
+          if (hidden(q.x, q.y - q.ry - 16, q.w)) s.n.classList.add('off');
+          for (var k = -1; k <= 1 && !cut; k += 0.5) cut = hidden(q.x + q.r * 0.9 * Math.sqrt(Math.max(0, 1 - k * k)) * (k ? 1 : 0), q.y + q.ry * 0.9 * k, q.w);
+          // Buttons go on the part that can be seen.
+          s.clear = null; for (var j = 0; j < 9; j++) { var y = q.y - q.ry * j / 9; if (y > box.t && !hidden(q.x, y + 34, q.w)) { s.clear = y; break; } }
+        }
+        s.a.classList.toggle('cut', cut);
+      });
+      hopFor();
       return v;
     }
 
@@ -1218,7 +1229,7 @@
       return mul([t * x * x + c, t * x * y - q * z, t * x * z + q * y, t * x * y + q * z, t * y * y + c, t * y * z - q * x, t * x * z - q * y, t * y * z + q * x, t * z * z + c], s.back.M);
     }
     /** Which planet a press landed on, if it's one that can be spun. */
-    function held(e) { var a = e.target.closest('.orb'), i = a ? orbs.indexOf(a) : -1; return i < 0 ? null : S[i]; }
+    function held(e) { if (!gl) return null; var p = spot(e); return front(p.x, p.y); }
     function grip(s) { s.vx = s.vy = 0; if (!s.flat && !s.own) { var B = basis(cam); s.own = mul(camera(B), flip3(orient(s, B))); s.back = null; } }
     function swing(s, ax, ay) {
       if (s.flat) { s.py += ax; tip(ay); dirty = true; return; }
@@ -1435,21 +1446,41 @@
       var x = r.o[0] + r.d[0] * t, z = r.o[2] + r.d[2] * t, b = ground(s, x, z), q = s.set;
       return b.x < q.x || b.z < q.z || b.x > q.x + q.side || b.z > q.z + q.side ? null : { x: x, y: y, z: z, t: t };
     }
-    /** The first ground a line of sight meets, hills and builds included. */
+    /** The first ground a line of sight meets, hills and builds included. t is how deep into the picture it is. */
     function look(s, px, py) {
       if (!s.set) return null;
-      var r = ray(px, py), K = s.set.K, q = s.set, y0 = s.y, dy = r.d[1]; if (dy > -1e-4) return hit(s, px, py);
-      var a = Math.max(0, (y0 + (1030 - SEA) * K - r.o[1]) / dy), b = (y0 + (-64 - SEA) * K - r.o[1]) / dy; if (!(b > 0)) return null;
-      for (var i = 0, n = 700, was = a; i <= n; i++) {
-        var t = a + (b - a) * i / n, g = ground(s, r.o[0] + r.d[0] * t, r.o[2] + r.d[2] * t);
-        if (g.x >= q.x && g.z >= q.z && g.x <= q.x + q.side && g.z <= q.z + q.side && (r.o[1] + dy * t - y0) / K + SEA <= heightAt(s, g.x, g.z)) {
-          for (var k = 0; k < 8; k++) { var c = (was + t) / 2, e = ground(s, r.o[0] + r.d[0] * c, r.o[2] + r.d[2] * c); if ((r.o[1] + dy * c - y0) / K + SEA <= heightAt(s, e.x, e.z)) t = c; else was = c; }
-          return { x: r.o[0] + r.d[0] * t, y: r.o[1] + dy * t, z: r.o[2] + r.d[2] * t, t: t };
+      var r = ray(px, py), o = r.o, d = r.d, q = s.set, K = q.K, top = 1030, low = SEA - q.side * 0.022;
+      // Only the stretch that passes this map: a ball round it, then its lowest and highest ground.
+      var x = o[0] - s.x, y = o[1] - s.y, z = o[2] - s.z, A = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], b = x * d[0] + y * d[1] + z * d[2], D = b * b - A * (x * x + y * y + z * z - 5.5);
+      if (D < 0) return null;
+      D = Math.sqrt(D); var t0 = Math.max(0, (-b - D) / A), t1 = (-b + D) / A;
+      if (Math.abs(d[1]) > 1e-6) { var a = ((top - SEA) * K - y) / d[1], c = ((low - SEA) * K - y) / d[1]; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); }
+      function under(t) {
+        var g = ground(s, o[0] + d[0] * t, o[2] + d[2] * t);
+        return g.x >= q.x && g.z >= q.z && g.x <= q.x + q.side && g.z <= q.z + q.side && (y + d[1] * t) / K + SEA <= heightAt(s, g.x, g.z);
+      }
+      for (var t = t0, was = t0, n = 0; t <= t1 && n < 2500; n++) {
+        if (under(t)) {
+          for (var k = 0; k < 8; k++) { var m = (was + t) / 2; if (under(m)) t = m; else was = m; }
+          return { x: o[0] + d[0] * t, y: o[1] + d[1] * t, z: o[2] + d[2] * t, t: t };
         }
-        was = t;
+        was = t; t += Math.max(3 * K, t * 0.003, 0.0012);
       }
       return null;
     }
+    /** The world that's really in front at a point on screen: its globe, or its ground. */
+    function front(px, py) {
+      var r = ray(px, py), A = r.d[0] * r.d[0] + r.d[1] * r.d[1] + r.d[2] * r.d[2], best = null, near = 1e9;
+      S.forEach(function (s) {
+        var t = null;
+        if (s.m >= 0.5) { var h = look(s, px, py); t = h && h.t; }
+        else { var x = r.o[0] - s.x, y = r.o[1] - s.y, z = r.o[2] - s.z, b = x * r.d[0] + y * r.d[1] + z * r.d[2], D = b * b - A * (x * x + y * y + z * z - 1); if (D >= 0) t = (-b - Math.sqrt(D)) / A; }
+        if (t !== null && t > 0 && t < near) { near = t; best = s; }
+      });
+      return best;
+    }
+    /** Is this point, that deep, hidden by the map we're over? */
+    function hidden(px, py, depth) { var h = inside && look(inside, px, py); return !!h && h.t < depth; }
     function aim(s) { var b = ground(s, cam.x, cam.z), q = s.set; b.x = Math.max(q.x, Math.min(q.x + q.side, b.x)); b.z = Math.max(q.z, Math.min(q.z + q.side, b.z)); return b; }
     /** Zoom towards (or away from) the ground under the pointer. False when there's no flat map there. */
     function overLand(f, px, py) {
@@ -1614,6 +1645,11 @@
       if (fingers.size === 1) grab = { x: e.clientX, y: e.clientY, t: performance.now(), pan: e.button === 2 || e.shiftKey, on: false, s: held(e) };
       pinch = null;
     });
+    // The links are plain circles over the picture: only the world really in front may take the pointer.
+    sky.addEventListener('pointermove', function (e) {
+      if (!gl || (grab && grab.on) || e.target.closest(ui) || uni.classList.contains('fly')) return;
+      var p = spot(e), f = front(p.x, p.y); S.forEach(function (s) { s.a.classList.toggle('behind', s !== f); });
+    });
     sky.addEventListener('pointermove', function (e) {
       var was = fingers.get(e.pointerId); if (!was) return;
       if (e.pointerType === 'mouse' && !e.buttons) { lift(e); return; }
@@ -1668,7 +1704,7 @@
     function hopFor() {
       var s = over || S.filter(function (q) { return q.a.classList.contains('focus') || q.a === document.activeElement && q.a.matches(':focus-visible'); })[0] || null;
       if (s !== on) { on = s; if (s) { s.a.after(hop, shape); hop.title = 'Go to ' + s.p.name + '\'s spawn point'; } }
-      var q = s && s.at && !s.a.classList.contains('away') ? s.at : null, there = s && here(s);   // already there: nothing to hop to
+      var q = s && s.at && s.clear !== null && !s.a.classList.contains('away') ? { x: s.at.x, y: s.clear || s.at.y } : null, there = s && here(s);   // already there: nothing to hop to
       hop.hidden = !q || there; shape.hidden = !q || !gl;
       if (q) { shape.textContent = s.flat ? 'Show as globe' : 'Show as flat map'; [[hop, shape.hidden ? 0 : -18], [shape, there ? 0 : 18]].forEach(function (b) { b[0].style.transform = 'translate(' + q.x.toFixed(1) + 'px,' + (q.y + b[1]).toFixed(1) + 'px) translate(-50%,-50%)'; }); }
       $('near').hidden = !inside;
@@ -1676,7 +1712,8 @@
     }
     function here(s) { var me = mine(); return !!(me && me.online && me.srv === s.p.srv && me.world === s.p.mv); }
     orbs.forEach(function (a, i) {
-      a.addEventListener('mouseenter', function () { set(S[i]); });
+      // Mouse only: on a phone the buttons would pop up under the finger and take the tap.
+      a.addEventListener('pointerenter', function (e) { if (e.pointerType === 'touch') return; var p = spot(e); if (!gl || front(p.x, p.y) === S[i]) set(S[i]); });
       a.addEventListener('mouseleave', function (e) { if (e.relatedTarget !== hop && e.relatedTarget !== shape) set(null); });
       a.addEventListener('focus', hopFor); a.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== hop && document.activeElement !== shape) hopFor(); }, 0); });
     });
@@ -1689,8 +1726,9 @@
     $('v-flat').addEventListener('click', function () { var to = !S.every(function (s) { return s.flat; }); S.forEach(function (s) { morph(s, to); }); if (inside && !to) fit(); });
     // Over a flat map, a click opens the real map at that spot.
     sky.addEventListener('click', function (e) {
-      if (!inside || dragged || e.target.closest(ui) || e.target.closest('.orb,.uni-draw')) return;
-      var p = spot(e), h = look(inside, p.x, p.y); if (h) open(inside, spotUrl(inside, ground(inside, h.x, h.z)), e);
+      if (!inside || dragged || e.target.closest(ui) || e.target.closest('.uni-draw')) return;
+      var p = spot(e); if (front(p.x, p.y) !== inside) return;
+      var h = look(inside, p.x, p.y); if (h) open(inside, spotUrl(inside, ground(inside, h.x, h.z)), e);
     });
     hop.addEventListener('click', function () { if (on) travel(hop, '/worlds/hop-to', { mv: on.p.mv }, on.p.srv, on.p.name); });
     $('crew-l').addEventListener('click', function (e) {
@@ -1729,7 +1767,13 @@
       e.preventDefault(); if (uni.classList.contains('fly')) return;
       fly(s, true, function () { location.href = url; });
     }
-    orbs.forEach(function (a, i) { a.addEventListener('click', function (e) { open(S[i], a.href, e); }); });
+    orbs.forEach(function (a, i) {
+      a.addEventListener('click', function (e) {
+        // A tap can land on a link whose planet is behind something else. (Enter has no position: detail is 0.)
+        if (gl && e.detail) { var p = spot(e), f = front(p.x, p.y); if (f !== S[i]) { e.preventDefault(); if (f && f !== inside) { if (still) location.href = f.a.href; else open(f, f.a.href, e); } return; } }
+        open(S[i], a.href, e);
+      });
+    });
     $('crew-l').addEventListener('click', function (e) { var r = e.target.closest('a[data-w]'); if (r) open(byKey(r.getAttribute('data-w')), r.href, e); });
     function arrive() {
       var k = null; try { k = sessionStorage.getItem('mc-back'); sessionStorage.removeItem('mc-back'); } catch (e) { /* private mode */ }
