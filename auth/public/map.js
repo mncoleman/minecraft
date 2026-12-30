@@ -1608,14 +1608,14 @@
     /** Is this point, that deep, hidden by the map we're over? */
     function hidden(px, py, depth) { var h = inside && look(inside, px, py); return !!h && h.t < depth; }
     function aim(s) { var b = ground(s, cam.x, cam.z), q = s.set; b.x = Math.max(q.x, Math.min(q.x + q.side, b.x)); b.z = Math.max(q.z, Math.min(q.z + q.side, b.z)); return b; }
-    /** Zoom towards (or away from) the ground under the pointer. False when there's no flat map there. */
+    /** Zoom about the ground under the pointer: out is exactly in, reversed. False when there's no flat map there. */
     function overLand(f, px, py) {
       var s = inside, h = null;
       if (!s) S.forEach(function (o) { if (o.flat && o.m === 1) { var k = look(o, px, py); if (k && (!h || k.t < h.t)) { h = k; s = o; } } }); else h = look(s, px, py);
-      if (!s || (!inside && f > 1)) return false;
-      var d = Math.max(45 * s.set.K, Math.min(far * 1.6, cam.d * f)), g = 1 - d / cam.d;
-      if (f > 1) { var out = Math.min(1, -g * 0.5); cam.x += (s.x - cam.x) * out; cam.y += (s.y - cam.y) * out; cam.z += (s.z - cam.z) * out; }
-      else if (h) { cam.x += (h.x - cam.x) * g; cam.y += (h.y - cam.y) * g; cam.z += (h.z - cam.z) * g; }
+      if (!s) return false;
+      if (f < 1) f = Math.max(f, Math.min(1, 45 * s.set.K / (h ? h.t : cam.d)));
+      var d = Math.min(far * 1.6, cam.d * f), g = 1 - d / cam.d;
+      if (h) { cam.x += (h.x - cam.x) * g; cam.y += (h.y - cam.y) * g; cam.z += (h.z - cam.z) * g; }
       cam.d = d; return true;
     }
     /** Dragging moves the view: over a flat map the ground stays under the pointer, elsewhere everything slides. */
@@ -1624,18 +1624,25 @@
       var p = s && hit(s, a.x, a.y), q = p && hit(s, b.x, b.y), x = q && p.x - q.x, z = q && p.z - q.z;
       if (!q || Math.hypot(x, z) > cam.d * 0.6) { slide(b.x - a.x, inside ? 0 : b.y - a.y); return; }   // off the map, or skimming the horizon
       cam.x += x; cam.z += z;
+      if (inside) { var b0 = aim(s), c0 = space(s, b0.x, SEA, b0.z); cam.x = c0[0]; cam.z = c0[2]; }   // stay over the map
     }
-    /** Close over a flat map: keep the aim on its ground and the camera above it. */
+    /** Close over a flat map: aim at the ground in the middle of the picture, and stay above the hills.
+     *  Neither may move the picture by itself, or zooming out wouldn't undo zooming in. */
     function settle() {
       var was = inside; inside = null;
       if (!uni.classList.contains('fly') || was) S.forEach(function (s) { if (s.flat && s.m === 1 && s.set && cam.d < (was === s ? 2.7 : 2.4) && Math.hypot(cam.x - s.x, cam.y - s.y, cam.z - s.z) < 2.3) inside = s; });
       var s = inside; if (s !== was) { sky.classList.toggle('near', !!s); if (s) set(null); hopFor(); }
-      if (!s) return;
-      var b = aim(s), k = Math.max(0, Math.min(1, (2.4 - cam.d) / 1.2)), p = space(s, b.x, heightAt(s, b.x, b.z), b.z); cam.x = p[0]; cam.z = p[2]; cam.y += (s.y + (p[1] - s.y) * k - cam.y) * 0.25; if (Math.abs(cam.y - p[1]) > 1e-4) again = true;
-      cam.pitch = Math.max(0.1, cam.pitch);
-      for (var i = 0; i < 40 && cam.pitch < 1.3; i++) { var B = basis(cam), e = ground(s, cam.x + B.b[0] * cam.d, cam.z + B.b[2] * cam.d); if ((cam.y + B.b[1] * cam.d - s.y) / s.set.K + SEA > heightAt(s, e.x, e.z) + 12) break; cam.pitch += 0.03; }
+      if (s && !move) {
+        // Slide the aim along the line of sight to the ground: the camera itself stays where it is.
+        var h = look(s, (box.l + box.r) / 2, (box.t + box.b) / 2); if (h && h.t > 1e-5) { cam.x = h.x; cam.y = h.y; cam.z = h.z; cam.d = h.t; }
+        cam.pitch = Math.max(0.1, cam.pitch);
+      }
+      // Lifted straight up over a hill in the way, and let down again by as much once it's past.
+      if (cam.up) { cam.y -= cam.up; cam.up = 0; }
+      if (!s || move) return;
+      var B = basis(cam), e = ground(s, cam.x + B.b[0] * cam.d, cam.z + B.b[2] * cam.d), over = (heightAt(s, e.x, e.z) + 12 - SEA) * s.set.K + s.y - (cam.y + B.b[1] * cam.d);
+      if (over > 0) { cam.up = over; cam.y += over; }
     }
-    var again = false;
     /** Would the camera end up inside a planet? */
     function blocked(d) { var B = basis(cam), x = cam.x + B.b[0] * d, y = cam.y + B.b[1] * d, z = cam.z + B.b[2] * d; return S.some(function (s) { return !s.flat && Math.hypot(x - s.x, y - s.y, z - s.z) < 1.28; }); }
 
@@ -1643,7 +1650,7 @@
     // redrawn from the finer tiles, hills shaded. Only the last few keep theirs.
     var sharp = [];
     function sharpen() {
-      tick++; pump(); if (again) { again = false; dirty = true; }
+      tick++; pump(); 
       if (small) return;
       list.forEach(function (v) { if (!v.s.flat && !v.s.sharp && !sharpBusy && v.r * dpr > 230) { sharpBusy = true; v.s.sharp = true; finer(v.s).catch(function () { /* keep the plain one */ }).then(function () { sharpBusy = false; }); } });
     }
@@ -1722,7 +1729,7 @@
     }
     // ── moving the camera: to a world, back out to everything, or all the way in to a map ──
     function glide(to, ms, s, done) {
-      vel.x = vel.y = 0; var from = Object.assign({}, cam); if (s) home(s);
+      vel.x = vel.y = 0; var from = Object.assign({}, cam); cam.up = 0; if (s) home(s);
       to.yaw = from.yaw + Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
       move = { a: from, b: to, s: s, r0: s ? s.rot : 0, r1: s ? facing(s, to.yaw) : 0, t0: performance.now(), ms: still ? 0 : ms, done: done };
       dirty = true;
