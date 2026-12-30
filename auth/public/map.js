@@ -209,11 +209,23 @@
 
     // ── 3D view (BlueMap, proxied at /map/3d/) over the same cards ──
     var view = null, frame = null, bmStyle = null, clean = false;
+    // BlueMap draws real blocks only this far out (its own default is 120, kept on touch
+    // devices); past it there is only a stretched height map. Never replaces a distance
+    // the player picked. BlueMap can also save an untouched 120, so that is raised once.
+    function seedHires() {
+      if (PHONE || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
+      try {
+        var k = 'bluemap-hiresViewDistance', have = localStorage.getItem(k);
+        if (have === null || (have === '120' && !localStorage.getItem('mp-hires-seeded'))) localStorage.setItem(k, '300');
+        localStorage.setItem('mp-hires-seeded', '1');
+      } catch (e) { /* private mode */ }
+    }
     function setView(v) {
       view = v;
       try { localStorage.setItem('mp-view:' + B.srv + '/' + B.mv, v); } catch (e) { /* private mode */ }
       var three = v === '3d';
       if (three && !frame) {
+        seedHires();
         frame = document.createElement('iframe');
         frame.id = 'mp-3d'; frame.className = 'mpf-3d'; frame.title = '3D map of ' + (data ? data.world.name : B.mv);
         var anchor = null;
