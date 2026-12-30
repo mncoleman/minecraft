@@ -1,1 +1,29 @@
+2026.12.30.9
+- Point at the version number to see what came out in it.
+
 2026.12.30.8
+- The panel's version now shows at the bottom left.
+
+2026.12.30.7
+- Flat maps: zooming out now exactly reverses zooming in.
+
+2026.12.30.6
+- Flat maps: statues, towers and ships show as real blocks, and so does everything around you up close.
+
+2026.12.30.5
+- Home: left-drag moves and right-drag turns everywhere. Dragging a planet still spins it.
+- Drags can start on the Hop in and Show as flat map buttons.
+
+2026.12.30.4
+- Home: planets behind a map can't be clicked through it.
+- Phones: tapping a planet opens its map instead of pressing Hop in.
+
+2026.12.30.3
+- Home: right-drag works on the first press and no longer gets stuck.
+
+2026.12.30.2
+- Home: spin planets, or unroll them into flat 3D maps.
+- Worlds: anyone can export any world as a .zip for Minecraft Java.
+
+2026.12.30.1
+- 3D map: real blocks show out to 300 blocks on computers, up from 120.

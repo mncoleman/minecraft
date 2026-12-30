@@ -15,9 +15,10 @@ leave live code that exists only locally or on an unpushed branch. If a deploy
 is rolled back, push the rollback too. Push with the personal `mncoleman` gh
 account (`gh auth switch -u mncoleman`, then switch back).
 
-Every panel deploy gets a new version in `auth/VERSION` (date plus that day's
-deploy number, e.g. `2026.12.30.8`), committed with the change and sent to the
-box. The two-line bump is in `deploy/DEPLOY.md`, "Deploy".
+Every panel deploy adds a version to the top of `auth/VERSION` (date plus that
+day's deploy number, e.g. `2026.12.30.8`) with a plain-English line for each
+change; players see those lines when they point at the version. Commit it with
+the change and send it to the box. The command is in `deploy/DEPLOY.md`, "Deploy".
 
 ## Panel feedback → GitHub issues
 

@@ -28,13 +28,16 @@ with rsync, not a git clone.
 
 ## Deploy
 
-Set the panel's version first, and commit it with the change. The version is the
-date plus the number of the deploy that day, starting at 1 (`2026.12.30.8`). It
-shows at the bottom left of the panel.
+Add the version to the top of `auth/VERSION` first, and commit it with the
+change. The version is the date plus the number of the deploy that day, starting
+at 1 (`2026.12.30.8`). Give one short, plain-English line for each thing players
+will notice. The panel shows the version at the bottom left, and these lines when
+you point at it.
 
 ```bash
-V=auth/VERSION; D=$(date +%Y.%m.%d); O=$(cat $V)
-[ "${O%.*}" = "$D" ] && N=$((${O##*.} + 1)) || N=1; echo "$D.$N" > $V
+V=auth/VERSION; D=$(date +%Y.%m.%d); O=$(head -1 $V)
+[ "${O%.*}" = "$D" ] && N=$((${O##*.} + 1)) || N=1
+printf '%s\n- %s\n\n%s\n' "$D.$N" "What changed, in one line." "$(cat $V)" > $V
 ```
 
 Send the repository (not data, secrets or build output):

@@ -6,8 +6,14 @@
 import { readFileSync } from "node:fs";
 import { multiServer, type ServerId } from "./servers.ts";
 
-// Date plus that day's deploy number; bumped with every deploy (deploy/DEPLOY.md).
-const VERSION = (() => { try { return readFileSync(new URL("../VERSION", import.meta.url), "utf8").trim(); } catch { return ""; } })();
+// auth/VERSION: newest first, a line with the version (date plus that day's deploy
+// number) and a "- " line for each thing in it. Added to with every deploy (deploy/DEPLOY.md).
+const [VERSION, NOTES] = ((): [string, string[]] => {
+  try {
+    const top = readFileSync(new URL("../VERSION", import.meta.url), "utf8").trim().split(/\n\s*\n/)[0].split("\n").map((l) => l.trim()).filter(Boolean);
+    return [top[0] ?? "", top.slice(1).map((l) => l.replace(/^-\s*/, ""))];
+  } catch { return ["", []]; }
+})();
 
 export function esc(s: string): string {
   return (s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -101,7 +107,7 @@ a{color:var(--link);text-decoration:none}
 code[data-copy]{cursor:pointer}
 /* ── app frame: sidebar (desktop) / top bar (phones) ─────────────────────── */
 .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:100vh}
-.nav{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:.2rem;padding:1rem .75rem;
+.nav{position:sticky;top:0;z-index:20;height:100vh;display:flex;flex-direction:column;gap:.2rem;padding:1rem .75rem;
   background:linear-gradient(180deg,#0f1318,#0b0e12);border-right:1px solid var(--line);overflow-y:auto}
 .brand{display:flex;align-items:center;gap:.5rem;font-weight:800;letter-spacing:-.02em;font-size:1.02rem;padding:.25rem .55rem .9rem;white-space:nowrap;color:var(--text)}
 .brand .ic{font-size:1.25rem}
@@ -120,7 +126,13 @@ code[data-copy]{cursor:pointer}
 .acct{display:flex;align-items:center;justify-content:space-between;gap:.5rem;color:var(--muted);font-size:.86rem;white-space:nowrap;
   border-top:1px solid var(--line);padding:.8rem .35rem 0;margin-top:.6rem}
 .acct b{color:var(--text)}
-.ver-n{padding:.45rem .35rem 0;font:500 .68rem var(--mono);color:var(--dim)}
+.ver-n{padding:.3rem 0 0}.ver-n button{min-height:0;margin:0;padding:.15rem .35rem;border:0;border-radius:6px;background:none;font:500 .68rem var(--mono);color:var(--dim);cursor:default}.ver-n:hover button,.ver-n button:focus-visible{color:var(--text)}
+/* The outer box reaches down to the number, so the pointer can move into the window. */
+.ver-w{position:fixed;left:12px;bottom:36px;z-index:60;width:min(340px,calc(100vw - 24px));padding-bottom:10px;visibility:hidden;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,visibility .15s}
+.ver-n:hover .ver-w,.ver-n:focus-within .ver-w{visibility:visible;opacity:1;transform:none;transition-delay:.12s}
+.ver-w>div{max-height:min(420px,70vh);overflow:auto;padding:.85rem 1rem;border-radius:12px;border:1px solid var(--line2);background:#11151b;box-shadow:0 18px 50px rgba(0,0,0,.6);font-size:.86rem;line-height:1.45;color:#c3cad4}
+.ver-w b{color:var(--text)}.ver-w ul{margin:.5rem 0 0;padding-left:1.05rem}.ver-w li{margin:.3rem 0}.ver-w p{margin:.4rem 0 0}
+@media (prefers-reduced-motion:reduce){.ver-w{transition:none}}
 .acct .badge{font-size:.6rem}
 .main{min-width:0}
 .wrap{max-width:1600px;margin:0 auto;padding:1.6rem 1.6rem 5rem}
@@ -596,7 +608,7 @@ ${o.bare ? "" : `<nav class="nav" aria-label="Panel">
     ${o.admin ? tab("admin", "/admin", "Admin", "shield", "A") : ""}
   </div>
   <div class="acct"><span><b>${esc(o.username)}</b>${o.admin ? ' <span class="badge badge-admin">admin</span>' : ""}</span><form method="post" action="/logout" style="margin:0;display:inline"><button class="tab-btn" type="submit">Log out</button></form></div>
-  ${VERSION ? `<div class="ver-n" title="Panel version: date and that day's deploy number">${esc(VERSION)}</div>` : ""}
+  ${VERSION ? `<div class="ver-n"><button type="button" aria-describedby="ver-w">${esc(VERSION)}</button><div class="ver-w" id="ver-w" role="tooltip"><div><b>What's in ${esc(VERSION)}</b>${NOTES.length ? `<ul>${NOTES.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : "<p>Small fixes.</p>"}</div></div></div>` : ""}
 </nav>`}
 <main class="main"><div class="wrap${o.full ? " full" : o.wide ? " wide" : ""}">
   ${o.msg ? `<div class="flash">${esc(o.msg)}</div>` : ""}
