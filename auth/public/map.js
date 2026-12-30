@@ -1154,7 +1154,7 @@
     sky.addEventListener('click', function (e) { if (!e.target.closest('.uni-draw,[data-draw]')) draw(null); });
 
     // ── WebGL ──
-    var gl = cv.getContext('webgl2', { alpha: false, antialias: true }), P1, P2, P3, P4, quad, stars, ring, nStars = 0;
+    var gl = cv.getContext('webgl2', { alpha: false, antialias: true }), P1, P2, P3, P4, P5, quad, stars, ring, nStars = 0;
     function prog(v, f) {
       var p = gl.createProgram();
       [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].forEach(function (d) { var s = gl.createShader(d[0]); gl.shaderSource(s, '#version 300 es\nprecision highp float;' + d[1]); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
@@ -1180,7 +1180,7 @@
         'float sp=pow(max(dot(reflect(-L,n),vec3(0,0,1)),0.),38.)*sea;' +
         'c=c*mix(vec3(.045,.06,.12),vec3(1.16,1.12,1.05),l)+vec3(1.,.95,.82)*sp*.4;' +
         'float fr=pow(1.-z,3.2);c=mix(c,air*(.12+.95*l),fr*.7);o=vec4(mix(air,c,edge),mix(halo,1.,edge)*fade);}');
-      P4 = prog(LAND_V, LAND_F);
+      P4 = prog(LAND_V, LAND_F); P5 = prog(BLOCK_V, BLOCK_F);
       P2 = prog('in vec4 a;uniform vec2 res,ctr;uniform float f,t,dpr;uniform mat3 V;out float b;void main(){vec3 q=V*a.xyz;float m=abs(a.w);gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*-q.z+q.xy*f*2./res,0,-q.z);gl_PointSize=max(1.,floor((.8+m*m*2.4)*dpr+.5));b=(.22+.78*m)*(.82+.18*sin(t*(.4+m)+a.x*90.));}',
         'in float b;out vec4 o;void main(){o=vec4(mix(vec3(.62,.72,1.),vec3(1.,.96,.88),b)*b,1.);}');
       P3 = prog('in vec2 a;uniform vec2 res,ctr;uniform float f,R,d;uniform vec3 T;uniform mat3 V;out float k;void main(){vec3 q=V*(vec3(a.x*R,0.,a.y*R)-T);float w=d-q.z;k=clamp(1.5-w/d*.95,.12,1.);gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*w+q.xy*f*2./res,0,w);}',
@@ -1264,9 +1264,9 @@
       // Unrolls from the middle outwards.
       'float w0=length((b-rg.xy)/rg.z-.5)*.5,e=smoothstep(0.,1.,clamp(m*1.36-w0,0.,1.));wp=at+mix(O*s,R*q,e)+vec3(0.,sin(e*3.14159)*.25,0.);bl=b;' +
       'vec3 c=V*(wp-T);float w=d-c.z;gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*w+c.xy*f*2./res,(w*(zf+zn)-2.*zf*zn)/(zf-zn),w);}';
-    var LAND_F = 'in vec3 wp,lp;in vec2 bl;in float sk,up;out vec4 o;uniform sampler2D ct;uniform vec4 tl,rg,vw;uniform vec3 lv,eye;uniform float own,m;uniform mat3 R;uniform int mask,part;' +
+    var LAND_F = 'in vec3 wp,lp;in vec2 bl;in float sk,up;out vec4 o;uniform sampler2D ct;uniform vec4 tl,rg,vw;uniform vec3 lv,eye;uniform float own,m;uniform mat3 R;uniform int mask,part;uniform sampler2D cut;uniform vec3 cg;' +
       'void main(){if(part==1&&sk>0.)discard;if(part==2&&sk<=0.)discard;vec3 c;vec2 r=(bl-tl.xy)/tl.z;' +
-      'if(own>.5){ivec2 q=clamp(ivec2(floor(r*5.)),0,4);if(((mask>>(q.y*5+q.x))&1)==1)discard;vec2 u=(r*500.+.5)/501.;if(textureLod(ct,u,0.).a<.5)discard;c=texture(ct,u).rgb;}' +
+      'if(own>.5){if(cg.z>.5&&texelFetch(cut,ivec2(floor((bl-2.)/32.)-cg.xy),0).r>.5)discard;ivec2 q=clamp(ivec2(floor(r*5.)),0,4);if(((mask>>(q.y*5+q.x))&1)==1)discard;vec2 u=(r*500.+.5)/501.;if(textureLod(ct,u,0.).a<.5)discard;c=texture(ct,u).rgb;}' +
       'else if(part==3)c=vec3(.13,.13,.15);else{c=texture(ct,(bl-vw.xy)/vw.z).rgb;c=mix(c,vec3(dot(c,vec3(.33))),.4)*.55;}' +
       // Slopes come from block positions: positions in space are too coarse this close up.
       'vec3 n=m<1.?cross(dFdx(wp),dFdy(wp)):R*cross(dFdx(lp),dFdy(lp));n/=max(length(n),1e-12);if(dot(n,eye-wp)<0.)n=-n;float l=max(dot(n,normalize(vec3(-.5,.75,.42))),0.)*.8+max(dot(n,normalize(vec3(.75,.2,-.6))),0.)*.28+max(dot(n,normalize(vec3(.3,.1,.95))),0.)*.18+max(n.y,0.)*.08;' +
@@ -1349,7 +1349,7 @@
       while (busyTiles < LANES && wanted.length) (function (t) {
         busyTiles++; t.busy = true;
         unpack(t).then(function (u) {
-          t.h = u.h; t.ct = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t.ct);
+          t.h = u.h; if (t.l === 1) jumps(t); t.ct = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t.ct);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 501, 501, 0, gl.RGBA, gl.UNSIGNED_BYTE, u.rgb); gl.generateMipmap(gl.TEXTURE_2D);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -1392,13 +1392,17 @@
       gl.depthMask(false); plain(1, SEA); gl.depthMask(true);
       gl.uniform3f(u.lv, SEA, low, 0);
       function place3(t) {
-        var z = span(t.l), c = space(s, (t.x + 0.5) * z, SEA, (t.z + 0.5) * z), rad = z * q.K * 0.75 + 0.05, x = c[0] - cam.x, y = c[1] - cam.y, w = cam.d - dot(B.b, x, y, c[2] - cam.z);
+        var z = span(t.l), dist = sight(space(s, (t.x + 0.5) * z, SEA, (t.z + 0.5) * z), z * q.K * 0.75 + 0.05);
+        return dist === null ? null : { dist: dist, px: z / 500 * q.K * F * dpr / dist };   // how big one of its columns looks
+      }
+      /** How far a ball is from the camera, or null if it's out of the picture. */
+      function sight(c, rad) {
+        var x = c[0] - cam.x, y = c[1] - cam.y, w = cam.d - dot(B.b, x, y, c[2] - cam.z);
         if (s.m === 1) {
           if (w < -rad) return null;
           if (w > rad * 1.2) { var sr = F * rad / (w - rad), sx = cx + F * dot(B.r, x, y, c[2] - cam.z) / w, sy = cy - F * dot(B.u, x, y, c[2] - cam.z) / w; if (sx + sr < 0 || sx - sr > W || sy + sr < 0 || sy - sr > H) return null; }
         }
-        var dist = Math.max(cam.d * 0.25, Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]) - rad * 0.85);
-        return { dist: dist, px: z / 500 * q.K * F * dpr / dist };   // how big one of its columns looks
+        return Math.max(cam.d * 0.25, Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]) - rad * 0.85);
       }
       /** Draw a tile, with finer ones in place of the parts that are close. True if it (or they) covered its ground. */
       function visit(t, e) {
@@ -1413,10 +1417,133 @@
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t.ht); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.ct); sheet(N, 0);
         return true;
       }
+      var real = s.m === 1 ? blocks(s, sight) : [];
+      gl.uniform3f(u.cg, s.cutX || 0, s.cutZ || 0, real.length ? 1 : 0); gl.uniform1i(u.cut, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, s.cut || null); gl.activeTexture(gl.TEXTURE0);
       for (var id in s.has[3]) { var e = place3(s.has[3][id]); if (e) visit(s.has[3][id], e); }
       plain(2, SEA);
+      if (real.length) { build(s, real, V, cx, cy, gap); gl.useProgram(P.p); }
       if (eye[1] < s.y + (low - SEA) * q.K) { gl.disable(gl.DEPTH_TEST); plain(3, low); }
       gl.disable(gl.DEPTH_TEST);
+    }
+    // ── real blocks ── One height per column can't show a statue's arms or a ship's sails, so
+    // where the ground jumps, and anywhere close, BlueMap's own block models (32x32 tiles)
+    // take over from the ground. Biggest on screen first, up to a fixed budget.
+    var TILES = small ? 24 : 170, VERTS = small ? 1.0e6 : 7e6, LAYERS = 1024, blockList = [], blockBusy = 0, skins = null, skinOf = {}, nSkin = 1;
+    var BLOCK_V = 'layout(location=1) in vec3 p;layout(location=2) in float skin;layout(location=3) in vec4 tint;layout(location=4) in vec2 uv;layout(location=5) in float lit;layout(location=6) in vec3 nor;' +
+      'uniform vec3 at,T,off;uniform float K,f,d,zn,zf;uniform mat3 R,V;uniform vec2 res,ctr;out vec2 u;out vec3 c;out vec3 n;flat out float k,see,wet;' +
+      'void main(){vec3 w=at+R*((p/32.+off)*K);n=R*nor;u=uv;c=tint.rgb*(.35+.65*tint.a)*(.45+.55*lit);see=step(2048.,skin);k=skin-see*2048.;wet=see*step(.15,tint.b-tint.r);' +
+      'vec3 q=V*(w-T);float z=d-q.z;gl_Position=vec4((ctr/res*2.-1.)*vec2(1,-1)*z+q.xy*f*2./res,(z*(zf+zn)-2.*zf*zn)/(zf-zn),z);}';
+    var BLOCK_F = 'precision mediump sampler2DArray;in vec2 u;in vec3 c;in vec3 n;flat in float k,see,wet;out vec4 o;uniform sampler2DArray t;' +
+      'void main(){vec4 x=texture(t,vec3(u,k));if(x.a<(see>.5?.02:.35))discard;vec3 m=normalize(n);' +
+      'float l=max(dot(m,normalize(vec3(-.5,.75,.42))),0.)*.8+max(dot(m,normalize(vec3(.75,.2,-.6))),0.)*.28+max(dot(m,normalize(vec3(.3,.1,.95))),0.)*.18+max(m.y,0.)*.08;' +
+      // Water as dark and deep as the plain ground draws it, so the two meet without a step.
+      'o=vec4(x.rgb*c*(.5+.78*l)*(1.-.27*wet),see>.5?mix(x.a,.93,wet):1.);}';
+    /** Note how much the ground jumps in each 32x32 block tile of a fresh ground tile. */
+    function jumps(t) {
+      var s = t.s, h = t.h, m = s.cells || (s.cells = new Map()), X = t.x * 500, Z = t.z * 500;
+      if (t.jumped) return; t.jumped = true;
+      for (var j = 0; j < 500; j++) for (var i = 0; i < 500; i++) {
+        var k = j * 501 + i, a = h[k]; if (a < -9000) continue;
+        var x = Math.floor((X + i - 2) / 32), z = Math.floor((Z + j - 2) / 32), id = x + ',' + z, c = (i && c && c.x === x && c.z === z) ? c : m.get(id);
+        if (!c) m.set(id, c = { x: x, z: z, jump: 0, top: -64 });
+        if (a > c.top) c.top = a;
+        var b = Math.abs(a - h[k + 1]), e = Math.abs(a - h[k + 501]); if (b > 10 && b < 2000) c.jump += b - 10; if (e > 10 && e < 2000) c.jump += e - 10;
+      }
+    }
+    /** The block tiles to draw now; asks for the ones still missing. */
+    function blocks(s, sight) {
+      if (!s.cells || !gl) return [];
+      var K = s.set.K, q = s.set, pick = [], at = performance.now();
+      if (!s.pick || at - s.pickAt > 160) {
+        s.cells.forEach(function (c) {
+          if (c.dead) return;
+          var bx = c.x * 32 + 18, bz = c.z * 32 + 18; if (bx < q.x || bz < q.z || bx > q.x + q.side || bz > q.z + q.side) return;
+          var tall = c.jump > 400, mid = (c.top + SEA) / 2, dist = sight(space(s, bx, mid, bz), (24 + Math.abs(c.top - SEA) / 2) * K); if (dist === null) return;
+          var px = K * F * dpr / dist; if (px < (tall ? 0.9 : 10)) return;
+          pick.push({ c: c, v: px * (tall ? 1 + Math.log2(c.jump / 200) : 1) });
+        });
+        pick.sort(function (a, b) { return b.v - a.v; });
+        var room = VERTS, out = []; for (var i = 0; i < pick.length && out.length < TILES; i++) { var n = pick[i].c.n || 40000; if (n > room) continue; room -= n; out.push(pick[i].c); }
+        s.pick = out; s.pickAt = at;
+        for (var j = 0; j < out.length && blockBusy < 4; j++) if (!out[j].vao && !out[j].busy) fetchBlocks(s, out[j]);
+        // Let go of what hasn't been looked at for a while.
+        if (blockList.length > TILES * 1.3) { blockList.sort(function (a, b) { return a.used - b.used; }); while (blockList.length > TILES * 1.3 && blockList[0].used < tick - 60) { var o = blockList.shift(); gl.deleteVertexArray(o.vao); gl.deleteBuffer(o.buf); o.vao = o.buf = null; } }
+      }
+      var live = s.pick.filter(function (c) { return c.vao; }), sig = live.map(function (c) { return c.x + ',' + c.z; }).sort().join(' ');
+      live.forEach(function (c) { c.used = tick; });
+      if (sig !== s.cutSig) {
+        s.cutSig = sig; s.cutX = Math.floor((q.x - 2) / 32) - 1; s.cutZ = Math.floor((q.z - 2) / 32) - 1;
+        var G = Math.ceil(q.side / 32) + 3, d = new Uint8Array(G * G); live.forEach(function (c) { d[(c.z - s.cutZ) * G + c.x - s.cutX] = 255; });
+        if (!s.cut) s.cut = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, s.cut); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, G, G, 0, gl.RED, gl.UNSIGNED_BYTE, d); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.activeTexture(gl.TEXTURE0);
+      }
+      return live;
+    }
+    function fetchBlocks(s, c) {
+      var base = '/map/3d/maps/' + encodeURIComponent(s.p.mv) + '/', ask = { credentials: 'same-origin', signal: AbortSignal.timeout(30000) };
+      blockBusy++; c.busy = true;
+      if (!s.stuff) s.stuff = fetch(base + 'textures.json', ask).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).catch(function (e) { s.stuff = null; throw e; });
+      s.stuff.then(function (stuff) {
+        return fetch(base + 'tiles/0/x' + digits(c.x) + '/z' + digits(c.z) + '.prbm', ask).then(function (r) { if (r.status === 404) { c.dead = true; return null; } if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(function (b) { if (b) pack(c, b, stuff); });
+      }).catch(function () { c.fails = (c.fails || 0) + 1; if (c.fails > 2) c.dead = true; }).then(function () { blockBusy--; c.busy = false; });
+    }
+    /** BlueMap's tile file (PRBM), repacked to 20 bytes a corner. */
+    function pack(c, buf, stuff) {
+      var a = new Uint8Array(buf), fl = a[1], n = a[2] | a[3] << 8 | a[4] << 16, pos = 8, at = {}, size = [0, 4, 0, 1, 2, 0, 4, 1, 2, 0, 4];
+      if (a[0] !== 1 || fl & 0xa0) throw 'format';   // indexed or big-endian: BlueMap writes neither
+      for (var i = 0; i < (fl & 31); i++) { var nm = ''; while (a[pos]) nm += String.fromCharCode(a[pos++]); var f = a[++pos]; pos = Math.ceil((pos + 1) / 4) * 4; at[nm] = pos; pos += size[f & 15] * ((f >> 4 & 3) + 1) * n; }
+      pos = Math.ceil(pos / 4) * 4;
+      c.n = n; if (!n) { c.dead = true; return; }
+      var P = new Float32Array(buf, at.position, n * 3), U = new Float32Array(buf, at.uv, n * 2), N = new Int8Array(buf, at.normal, n * 3), C = new Uint8Array(buf, at.color, n * 3), A = new Uint8Array(buf, at.ao, n), sun = new Int8Array(buf, at.sunlight, n), lamp = new Int8Array(buf, at.blocklight, n);
+      var out = new ArrayBuffer(n * 20), s16 = new Int16Array(out), u16 = new Uint16Array(out), u8 = new Uint8Array(out), g = new DataView(buf), parts = [], w = 0;
+      while (pos + 12 <= a.length) { var mat = g.getInt32(pos, true); if (mat === -1) break; parts.push({ m: mat, s: g.getInt32(pos + 4, true), n: g.getInt32(pos + 8, true), t: !!(stuff[mat] && stuff[mat].halfTransparent) }); pos += 12; }
+      parts.sort(function (x, y) { return x.t - y.t; });   // water and glass last
+      parts.forEach(function (p) {
+        var skin = skinFor(stuff[p.m]) + (p.t ? 2048 : 0);
+        for (var v = p.s, e = Math.min(n, p.s + p.n); v < e && w < n; v++, w++) {
+          var h = w * 10, b = w * 20; s16[h] = P[v * 3] * 32; s16[h + 1] = P[v * 3 + 1] * 32; s16[h + 2] = P[v * 3 + 2] * 32; u16[h + 3] = skin;
+          u8[b + 8] = C[v * 3]; u8[b + 9] = C[v * 3 + 1]; u8[b + 10] = C[v * 3 + 2]; u8[b + 11] = A[v];
+          u16[h + 6] = Math.max(0, Math.min(1, U[v * 2])) * 65535; u16[h + 7] = Math.max(0, Math.min(1, U[v * 2 + 1])) * 65535;
+          u8[b + 16] = Math.max(sun[v], lamp[v]) * 17; u8[b + 17] = N[v * 3]; u8[b + 18] = N[v * 3 + 1]; u8[b + 19] = N[v * 3 + 2];
+        }
+      });
+      c.count = w; c.vao = gl.createVertexArray(); c.buf = gl.createBuffer(); gl.bindVertexArray(c.vao); gl.bindBuffer(gl.ARRAY_BUFFER, c.buf); gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW);
+      [[1, 3, gl.SHORT, false, 0], [2, 1, gl.UNSIGNED_SHORT, false, 6], [3, 4, gl.UNSIGNED_BYTE, true, 8], [4, 2, gl.UNSIGNED_SHORT, true, 12], [5, 1, gl.UNSIGNED_BYTE, true, 16], [6, 3, gl.BYTE, true, 17]].forEach(function (x) { gl.enableVertexAttribArray(x[0]); gl.vertexAttribPointer(x[0], x[1], x[2], x[3], 20, x[4]); });
+      gl.bindVertexArray(null); c.used = tick; blockList.push(c); dirty = true;
+    }
+    /** The layer holding a block's picture. It shows the block's average colour until the picture is ready. */
+    function skinFor(x) {
+      if (!skins) {
+        skins = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, skins); LAYERS = Math.min(LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, 16, 16, LAYERS);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        coat(0, [0.6, 0.6, 0.6, 1]);
+      }
+      if (!x) return 0;
+      var id = x.resourcePath; if (skinOf[id] !== undefined) return skinOf[id]; if (nSkin >= LAYERS) return 0;
+      var k = skinOf[id] = nSkin++; coat(k, x.color || [0.6, 0.6, 0.6, 1]);
+      if (x.texture) img(x.texture).then(function (im) {
+        if (!im) return;
+        var cv2 = document.createElement('canvas'), g = cv2.getContext('2d', { willReadFrequently: true }), w = im.naturalWidth, h = x.animation ? Math.min(w, im.naturalHeight) : im.naturalHeight; cv2.width = cv2.height = 16; g.imageSmoothingEnabled = w > 16;
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, skins);
+        g.drawImage(im, 0, 0, w, h, 0, 0, 16, 16); var a = g.getImageData(0, 0, 16, 16).data;
+        for (var l = 0, z = 16; l < 5; l++, z >>= 1) {
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, k, z, z, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(a));
+          // Next size down, by hand: see-through dots mustn't darken their neighbours.
+          var y = z >> 1, b = new Uint8Array(y * y * 4); for (var j = 0; j < y; j++) for (var i = 0; i < y; i++) { var R = 0, G = 0, B = 0, A = 0; [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (o) { var q = ((j * 2 + o[1]) * z + i * 2 + o[0]) * 4, m = a[q + 3]; R += a[q] * m; G += a[q + 1] * m; B += a[q + 2] * m; A += m; }); var t = (j * y + i) * 4; if (A) { b[t] = R / A; b[t + 1] = G / A; b[t + 2] = B / A; } b[t + 3] = A / 4; } a = b;
+        }
+        dirty = true;
+      });
+      return k;
+    }
+    function coat(k, c) { for (var l = 0, z = 16; l < 5; l++, z >>= 1) { var d = new Uint8Array(z * z * 4); for (var i = 0; i < d.length; i++) d[i] = Math.round(c[i % 4] * 255); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, k, z, z, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); } }
+    function build(s, list, V, cx, cy, gap) {
+      var u = P5.u, q = s.set; gl.useProgram(P5.p); gl.enable(gl.CULL_FACE);
+      gl.uniform3f(u.at, s.x, s.y, s.z); gl.uniform3f(u.T, cam.x, cam.y, cam.z); gl.uniform1f(u.K, q.K); gl.uniform1f(u.f, F); gl.uniform1f(u.d, cam.d); gl.uniform1f(u.zn, gap * 0.4); gl.uniform1f(u.zf, cam.d + 60);
+      gl.uniform2f(u.res, W, H); gl.uniform2f(u.ctr, cx, cy); gl.uniformMatrix3fv(u.V, false, V); gl.uniformMatrix3fv(u.R, true, about(1, s.py)); gl.uniform1i(u.t, 3);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, skins); gl.activeTexture(gl.TEXTURE0);
+      list.forEach(function (c) { gl.uniform3f(u.off, c.x * 32 + 2 - q.x - q.side / 2, -SEA, c.z * 32 + 2 - q.z - q.side / 2); gl.bindVertexArray(c.vao); gl.drawArrays(gl.TRIANGLES, 0, c.count); });
+      gl.bindVertexArray(null); gl.disable(gl.CULL_FACE);
     }
     /** Globe to flat map, or back. */
     function morph(s, flat) {
@@ -1486,7 +1613,7 @@
       var s = inside, h = null;
       if (!s) S.forEach(function (o) { if (o.flat && o.m === 1) { var k = look(o, px, py); if (k && (!h || k.t < h.t)) { h = k; s = o; } } }); else h = look(s, px, py);
       if (!s || (!inside && f > 1)) return false;
-      var d = Math.max(110 * s.set.K, Math.min(far * 1.6, cam.d * f)), g = 1 - d / cam.d;
+      var d = Math.max(45 * s.set.K, Math.min(far * 1.6, cam.d * f)), g = 1 - d / cam.d;
       if (f > 1) { var out = Math.min(1, -g * 0.5); cam.x += (s.x - cam.x) * out; cam.y += (s.y - cam.y) * out; cam.z += (s.z - cam.z) * out; }
       else if (h) { cam.x += (h.x - cam.x) * g; cam.y += (h.y - cam.y) * g; cam.z += (h.z - cam.z) * g; }
       cam.d = d; return true;

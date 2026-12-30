@@ -24,7 +24,7 @@ export const CHANGELOG: Release[] = [
     items: [
       "On Home, drag a planet to spin it any way you like. Planets are sharper up close.",
       "Everywhere else on Home, drag to move and right-drag to turn (two fingers on a phone).",
-      "Point at a planet and press Show as flat map. It unrolls into the world's real 3D terrain, builds included, and you can zoom right down to it. Click the ground to open the map at that spot.",
+      "Point at a planet and press Show as flat map. It unrolls into the world's real 3D terrain, with statues, towers and ships in real blocks, and you can zoom right down to it. Click the ground to open the map at that spot.",
       "Download any world: hit Export on the Worlds tab to get a copy you can open in Minecraft Java.",
       "The 3D map shows real blocks more than twice as far out on computers.",
     ],
@@ -415,7 +415,7 @@ const HOME_CSS = `
   .orb-n{font-size:.8rem;max-width:104px;bottom:calc(100% + 4px)}.orb-s{font-size:.72rem;top:calc(100% + 3px)}
   .uni-find{top:auto;bottom:54px;left:10px;width:min(230px,calc(100% - 70px))}.uni-find input{font-size:16px}.uni-find ul{top:auto;bottom:46px}
   .uni-view{right:10px;bottom:54px}#v-in,#v-out{display:none}
-  .uni-near{bottom:104px}.uni-near b{max-width:90px}
+  .uni-near{bottom:150px;max-width:calc(100% - 16px)}.uni-near b{max-width:74px}.uni-near .hopbtn{padding:0 .6rem}
   .uni-play{top:12px}.playbtn{height:46px;min-width:150px}
   .uni-tools{left:10px;right:0;bottom:10px;max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.35rem}.uni-tools .pill{flex:none;padding:0 .55rem;font-size:.8rem}.uni-draw{left:10px;bottom:54px;width:calc(100% - 20px)}
 }
