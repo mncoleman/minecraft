@@ -1608,6 +1608,7 @@
     var ui = '.uni-play,.uni-tools,.uni-draw,.uni-find,.uni-view,.uni-hop,.uni-near';
     sky.addEventListener('pointerdown', function (e) {
       if (e.target.closest(ui) || uni.classList.contains('fly') || e.button === 1) return;
+      if (e.pointerType === 'mouse') fingers.clear();   // one mouse: anything left over is a release we never heard about
       if (!fingers.size) dragged = false;
       fingers.set(e.pointerId, spot(e)); vel.x = vel.y = 0;
       if (fingers.size === 1) grab = { x: e.clientX, y: e.clientY, t: performance.now(), pan: e.button === 2 || e.shiftKey, on: false, s: held(e) };
@@ -1615,6 +1616,7 @@
     });
     sky.addEventListener('pointermove', function (e) {
       var was = fingers.get(e.pointerId); if (!was) return;
+      if (e.pointerType === 'mouse' && !e.buttons) { lift(e); return; }
       var p = spot(e);
       if (fingers.size === 1) {
         if (!grab) return;
@@ -1643,7 +1645,9 @@
     window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift);
     sky.addEventListener('click', function (e) { if (dragged) { e.preventDefault(); e.stopPropagation(); } }, true);
     sky.addEventListener('dragstart', function (e) { e.preventDefault(); });
-    sky.addEventListener('contextmenu', function (e) { if (dragged || !e.target.closest('a,input')) e.preventDefault(); });
+    // Right-drag is a camera move here, so no browser menu over the space or its planets. (A Mac
+    // opens it on press, before any drag, and then never tells the page the button came up.)
+    sky.addEventListener('contextmenu', function (e) { if (!e.target.closest('input,.uni-draw,.uni-tools,.uni-play,.uni-near')) e.preventDefault(); });
     sky.addEventListener('wheel', function (e) {
       if (e.target.closest('.uni-draw,.uni-find') || uni.classList.contains('fly')) return;
       e.preventDefault(); var p = spot(e), d = e.deltaY * (e.deltaMode === 1 ? 18 : 1); vel.x = vel.y = 0;
