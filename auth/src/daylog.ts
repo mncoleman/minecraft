@@ -213,33 +213,33 @@ function page(me: { username: string; admin: boolean }, who: { id: string; usern
   for (let d = 1; d <= len; d++) {
     const k = `${month}-${String(d).padStart(2, "0")}`, x = all.get(k), blocks = x ? x.placed + x.broken + x.hand.placed + x.hand.mined : 0;
     const lv = !x ? 0 : blocks >= 1_000_000 ? 4 : blocks >= 100_000 ? 3 : blocks >= 10_000 ? 2 : 1;
-    const say = x ? `${longDay(k)}: ${[x.notes ? `${x.notes} note${x.notes > 1 ? "s" : ""}` : "", x.builds ? `${n0(x.builds)} AI build${x.builds > 1 ? "s" : ""}` : "", blocks ? `${n0(blocks)} blocks` : ""].filter(Boolean).join(", ") || "played"}` : "";
+    const say = x ? `${longDay(k)}: ${[x.notes ? `${x.notes} note${x.notes > 1 ? "s" : ""}` : "", x.builds ? `${n0(x.builds)} AI build${x.builds > 1 ? "s" : ""}` : "", x.placed + x.hand.placed ? `${n0(x.placed + x.hand.placed)} blocks placed` : "", x.broken + x.hand.mined ? `${n0(x.broken + x.hand.mined)} broken` : ""].filter(Boolean).join(", ") || "played"}` : "";
     const cls = `dl-d l${lv}${k === day ? " on" : ""}${k === today ? " now" : ""}`;
     cells.push(x || k === day ? `<a class="${cls}" href="${href("day=" + k)}" title="${esc(say || longDay(k))}" aria-label="${esc(say || longDay(k))}"${k === day ? ' aria-current="date"' : ""}>${d}${x?.notes ? "<i></i>" : ""}</a>` : `<span class="${cls}">${d}</span>`);
   }
   const first = active[active.length - 1]?.slice(0, 7) ?? month;
   const cal = `<div class="card dl-cal"><div class="dl-ch">${month > first ? `<a class="pill" href="${href(`day=${day}&month=${step(-1)}`)}" aria-label="Earlier month">←</a>` : "<span></span>"}<b>${longDay(month + "-01", { month: "long", year: "numeric" })}</b>${month < today.slice(0, 7) ? `<a class="pill" href="${href(`day=${day}&month=${step(1)}`)}" aria-label="Later month">→</a>` : "<span></span>"}</div>
     <div class="dl-g dl-w">${["S", "M", "T", "W", "T", "F", "S"].map((d) => `<span>${d}</span>`).join("")}</div><div class="dl-g">${cells.join("")}</div>
-    <p class="hint dl-key">Greener means more blocks. A dot means their AI wrote notes.</p></div>`;
+    <p class="hint dl-key">Greener means more blocks placed and broken that day. A dot means their AI wrote notes.</p></div>`;
   const recent = active.slice(0, 7).map((k) => { const x = all.get(k)!; return `<a class="dl-r${k === day ? " on" : ""}" href="${href("day=" + k)}"><b>${k === today ? "Today" : longDay(k, { weekday: "short", month: "short", day: "numeric" })}</b><span>${x.notes ? `${x.notes} note${x.notes > 1 ? "s" : ""}` : x.builds ? `${n0(x.builds)} build${x.builds > 1 ? "s" : ""}` : "played"}</span></a>`; }).join("");
 
   // the day
   const notes = notesOf(who.id, day), groups = grouped(buildsOf(who.id, day));
-  const where = new Map<string, { server: ServerId; world: string; minutes: number; blocks: number }>();
-  const put = (server: ServerId, world: string) => { const k = server + "/" + world; let w = where.get(k); if (!w) where.set(k, w = { server, world, minutes: 0, blocks: 0 }); return w; };
-  for (const g of groups) put(g.server, g.world).blocks += g.placed + g.broken;
+  const where = new Map<string, { server: ServerId; world: string; minutes: number; placed: number; broken: number }>();
+  const put = (server: ServerId, world: string) => { const k = server + "/" + world; let w = where.get(k); if (!w) where.set(k, w = { server, world, minutes: 0, placed: 0, broken: 0 }); return w; };
+  for (const g of groups) { const w = put(g.server, g.world); w.placed += g.placed; w.broken += g.broken; }
   for (const w of db.query("SELECT server, world, minutes FROM player_day_worlds WHERE user_id = ? AND day = ?").all(who.id, day) as Array<{ server: ServerId; world: string; minutes: number }>) put(w.server, w.world).minutes += w.minutes;
   for (const x of notes) if (x.world && x.server) put(x.server, x.world);
   const name = (w: { server: ServerId; world: string }) => esc(worldLabel(w.world, w.server)) + (multiServer() ? ` (${serverLabel(w.server)})` : "");
   const mapHref = (server: ServerId, world: string, at?: number[]) => `/map/${server}/${encodeURIComponent(world)}${at ? `#at=${at.join(",")}` : ""}`;
-  const places = [...where.values()].sort((a, b) => b.minutes - a.minutes || b.blocks - a.blocks)
-    .map((w) => `<a class="pill" href="${mapHref(w.server, w.world)}" title="Open the map">${icon("map")} ${name(w)}${w.minutes || w.blocks ? ` <span class="hint">${[w.minutes ? mins(w.minutes) : "", w.blocks ? `${n0(w.blocks)} AI blocks` : ""].filter(Boolean).join(", ")}</span>` : ""}</a>`).join("");
+  const places = [...where.values()].sort((a, b) => b.minutes - a.minutes || b.placed + b.broken - a.placed - a.broken)
+    .map((w) => `<a class="pill" href="${mapHref(w.server, w.world)}" title="Open the map">${icon("map")} ${name(w)}${w.minutes || w.placed || w.broken ? ` <span class="hint">${[w.minutes ? mins(w.minutes) : "", w.placed ? `AI placed ${n0(w.placed)}` : "", w.broken ? `${w.placed ? "" : "AI "}broke ${n0(w.broken)}` : ""].filter(Boolean).join(", ")}</span>` : ""}</a>`).join("");
   const noteLi = (x: Note) => `<li><time>${timeFmt.format(new Date(x.at * 1000))}</time><span>${esc(x.note)}${x.world && x.server ? ` <a href="${mapHref(x.server, x.world, x.x !== null ? [x.x, x.y!, x.z!] : undefined)}" title="${x.x !== null ? "See the spot on the map" : "Open the map"}">${name({ server: x.server, world: x.world })}</a>` : ""}</span></li>`;
   const groupLi = (g: Group) => `<li><span>${esc(g.label)}${g.n > 1 ? ` <em>×${n0(g.n)}</em>` : ""}<small>${name(g)}</small></span><span class="dl-n">${counts(g)}</span></li>`;
   const TOP = 12, MAX = 300, unknown = groups.filter((g) => !g.known).length;
   const h = s.hand, played = Math.max(Math.round(h.playSec / 60), s.minutes);
   const stat: Tile[] = [
-    { k: "AI blocks placed", v: big(s.placed), f: `in ${n0(s.builds)} build${s.builds === 1 ? "" : "s"}`, tone: "acc", icon: "sparkles" },
+    { k: "AI blocks placed", v: big(s.placed), f: `this day, in ${n0(s.builds)} build${s.builds === 1 ? "" : "s"}`, tone: "acc", icon: "sparkles" },
     { k: "AI blocks broken", v: big(s.broken), f: "cleared or replaced with air", icon: "sparkles" },
     day < START ? { k: "By hand", v: "—", f: "not recorded yet back then", icon: "pickaxe" } : { k: "By hand", v: `${n0(h.placed)} placed`, f: `${n0(h.mined)} broken`, icon: "pickaxe" },
     day < START ? { k: "Time played", v: "—", f: "not recorded yet back then", icon: "activity" } : { k: "Time played", v: played ? mins(played) : "0m", f: [h.distanceCm > 10_000 ? `${(h.distanceCm / 160934.4).toFixed(1)} mi travelled` : "", h.mobKills ? `${n0(h.mobKills)} mobs` : ""].filter(Boolean).join(", ") || "in the game", icon: "activity" },
